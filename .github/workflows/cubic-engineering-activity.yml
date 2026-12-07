@@ -1,11 +1,6 @@
 name: Cubic Music Engineering Activity
 
 on:
-  schedule:
-    # 8 runs every UTC hour: 192 runs per day
-    - cron: "6,13,20,27,34,41,48,55 * * * *"
-    # 8 additional runs spread across the day: 200 planned runs
-    - cron: "0 1,4,7,10,13,16,19,22 * * *"
   workflow_dispatch:
     inputs:
       preview_only:
