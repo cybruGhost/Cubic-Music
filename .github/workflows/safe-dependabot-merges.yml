@@ -1,8 +1,6 @@
 name: Safe Dependabot Patch Merges
 
 on:
-  schedule:
-    - cron: "37 * * * *"
   workflow_dispatch:
 
 permissions:
