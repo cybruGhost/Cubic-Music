@@ -7,7 +7,7 @@ Thank you for your interest in contributing to **Cubic Music**! ❤️ Every con
 >
 > My local development branch is often **ahead of the public repository**, so GitHub may not always reflect what I'm actively building. Starting a discussion first helps avoid duplicate work, conflicts, or implementing features that are already in progress.
 
-## Project Philosophy
+## Project Philosophy and progress
 
 Cubic Music prioritizes **stability, usability, and long-term quality** over rushing out features.
 
