@@ -194,7 +194,7 @@ android {
         minSdk = 23
         targetSdk = 36
         versionCode = 110
-        versionName = "2.0.2"
+        versionName = "3.0.5"
 
         /*
                 UNIVERSAL VARIABLES
