@@ -1,30 +1,31 @@
 package app.kreate.android.service
 
 import android.content.ContentResolver
+import android.content.Context as AndroidContext
 import android.net.Uri
 import androidx.core.net.toUri
+import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.ResolvingDataSource
-import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR
-import androidx.media3.datasource.cache.ContentMetadata
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import app.kreate.android.R
 import app.kreate.android.Threads
 import app.cubic.android.core.network.Store
 import app.kreate.android.utils.CharUtils
 import com.google.gson.Gson
 import com.grack.nanojson.JsonObject
-import io.ktor.client.statement.bodyAsText
 import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.plugins.ServerResponseException
 import it.fast4x.innertube.Innertube
 import it.fast4x.innertube.clients.YouTubeClient
 import it.fast4x.innertube.clients.YouTubeLocale
 import app.it.fast4x.rimusic.models.Song
-import it.fast4x.innertube.Innertube.createPoTokenChallenge
+import app.it.fast4x.rimusic.radio.RADIO_MEDIA_ID_PREFIX
 import it.fast4x.innertube.Innertube.SearchFilter
 import it.fast4x.innertube.models.Context
 import it.fast4x.innertube.models.PlayerResponse
@@ -36,7 +37,6 @@ import app.it.fast4x.rimusic.Database
 import app.it.fast4x.rimusic.appContext
 import app.it.fast4x.rimusic.cleanPrefix
 import app.it.fast4x.rimusic.enums.AudioQualityFormat
-import app.it.fast4x.rimusic.isConnectionMeteredEnabled
 import app.it.fast4x.rimusic.models.Format
 import app.it.fast4x.rimusic.service.LoginRequiredException
 import app.it.fast4x.rimusic.service.MyDownloadHelper
@@ -45,14 +45,11 @@ import app.it.fast4x.rimusic.service.PlayableFormatNotFoundException
 import app.it.fast4x.rimusic.service.UnknownException
 import app.it.fast4x.rimusic.service.UnplayableException
 import app.it.fast4x.rimusic.service.modern.PlayerServiceModern
-import app.it.fast4x.rimusic.extensions.youtubelogin.YouTubeSessionStore
-import app.it.fast4x.rimusic.ui.screens.settings.isYouTubeLoggedIn
-import app.it.fast4x.rimusic.utils.SecureApiConfig
 import app.it.fast4x.rimusic.utils.isNetworkConnected
 import app.it.fast4x.rimusic.utils.isYouTubeVideoId
 import app.it.fast4x.rimusic.extensions.youtubelogin.YouTubeRequestThrottler
 import app.it.fast4x.rimusic.utils.isConnectionMetered
-import app.it.fast4x.rimusic.utils.okHttpDataSourceFactory
+import app.it.fast4x.rimusic.utils.MobileDataPolicy
 import app.it.fast4x.rimusic.utils.getPipedSession
 import app.it.fast4x.rimusic.utils.preferences
 import app.cubic.android.core.network.NetworkClientFactory
@@ -60,29 +57,32 @@ import app.cubic.android.core.utils.cipher.CipherDeobfuscator
 import app.cubic.android.core.utils.potoken.PoTokenGenerator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import app.kreate.android.me.knighthat.utils.Toaster
 import it.fast4x.invidious.Invidious
 import it.fast4x.piped.Piped
 import org.jetbrains.annotations.Blocking
 import org.jetbrains.annotations.NonBlocking
-import org.json.JSONArray
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
-import org.schabi.newpipe.extractor.services.youtube.PoTokenResult
 import org.schabi.newpipe.extractor.services.youtube.YoutubeStreamHelper
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
 import java.net.UnknownHostException
+import java.text.Normalizer
+import java.util.Locale
 import it.fast4x.innertube.requests.player
 import it.fast4x.innertube.utils.NewPipeUtils
 import it.fast4x.innertube.utils.from
@@ -92,38 +92,131 @@ import timber.log.Timber
 private const val CHUNK_LENGTH = 8 * 1024 * 1024L // ArchiveTune-sized range; usually one request per song
 private const val STREAM_RESOLVE_RETRIES = 2
 private const val FORMAT_CACHE_EXPIRY_SAFETY_MS = 30_000L
+private const val STREAM_CACHE_FALLBACK_TTL_MS = 5 * 60 * 1000L
+
+/** Signed CDN URLs can pass a probe and still expire before Media3's next range request. */
+internal fun Uri.isPlaybackStreamNearExpiry(nowMs: Long = System.currentTimeMillis()): Boolean {
+    if (!isHierarchical) return false
+    val expirySeconds = getQueryParameter("expire")?.toLongOrNull() ?: return false
+    return expirySeconds <= (nowMs + FORMAT_CACHE_EXPIRY_SAFETY_MS) / 1_000L
+}
+private const val ANONYMOUS_IDENTITY_RENEWAL_COOLDOWN_MS = 3 * 60 * 1000L
+private const val CIPHER_RESOLVE_TIMEOUT_MS = 2_500L
+// NewPipe calls are blocking network/JS work; never let one stall a whole client pass.
+private const val NEWPIPE_RESOLVE_TIMEOUT_MS = 3_500L
 private const val INNERTUBE_CLIENT_TIMEOUT_MS = 10_000L
 private const val STREAM_CLIENT_FAILURE_BACKOFF_MS = 10 * 60 * 1000L
+private const val STREAM_CLIENT_PROTOCOL_BACKOFF_MS = 15 * 60 * 1000L
 private const val STREAM_CLIENT_REJECTION_WINDOW_MS = 2 * 60 * 1000L
-private const val LAST_SUCCESSFUL_YT_CLIENT_AUTH_KEY = "last_successful_yt_client_auth"
+private const val VIDEO_INNERTUBE_CLIENT_TIMEOUT_MS = 6_000L
 private const val LAST_SUCCESSFUL_YT_CLIENT_NOAUTH_KEY = "last_successful_yt_client_noauth"
+private const val LAST_SUCCESSFUL_YT_VIDEO_CLIENT_NOAUTH_KEY = "last_successful_yt_video_client_noauth"
+private const val VIDEO_STREAM_CACHE_TTL_MS = 8L * 60L * 1_000L
+private const val VIDEO_STREAM_CACHE_MAX_ENTRIES = 48
+private const val VIDEO_RESOLVER_CLIENT_TRUST_MS = 10L * 60L * 1_000L
+
+private data class CachedVideoStream(
+    val createdAtMs: Long,
+    val stream: ResolvedVideoStream,
+)
 
 private val formatCache = mutableMapOf<String, Uri>()
+private val formatExpiryByUrl = java.util.concurrent.ConcurrentHashMap<String, Long>()
 private val formatCacheLock = Any()
 private val forceFormatResolveIds = mutableSetOf<String>()
 private val failedStreamClientsUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+private val failedStreamClientProtocolsUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
 private val streamClientPlaybackRejections = java.util.concurrent.ConcurrentHashMap<String, Long>()
+private val innertubeVideoStreamCache = java.util.concurrent.ConcurrentHashMap<String, CachedVideoStream>()
+private val failedVideoResolverClientsUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+private val trustedVideoResolverClientsUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
 private val sessionRecoveryLock = Any()
-private var lastSessionRecoveryMs = 0L
-private var playbackAuthQuarantinedUntilMs = 0L
+private var lastAnonymousIdentityRenewalMs = 0L
 
+// Playback order adapted from Blazify's resolver. Account cookies are intentionally excluded:
+// they remain available to browse/library calls, while media resolution uses a renewable visitor.
 private val FALLBACK_CLIENTS = listOf(
-    YouTubeClient.IOS,
     YouTubeClient.VISIONOS,
-    YouTubeClient.IOS_MUSIC,
+    YouTubeClient.WEB_CREATOR,
+    YouTubeClient.TVHTML5,
+    YouTubeClient.ANDROID_VR_1_43_32,
+    YouTubeClient.ANDROID_VR_1_61_48,
+    YouTubeClient.TVHTML5_SIMPLY_EMBEDDED_PLAYER,
+    YouTubeClient.IOS,
+    YouTubeClient.IPADOS,
+    YouTubeClient.ANDROID_CREATOR,
+    YouTubeClient.ANDROID_VR_NO_AUTH,
     YouTubeClient.MOBILE,
+    YouTubeClient.WEB,
+    YouTubeClient.WEB_REMIX,
+    YouTubeClient.IOS_MUSIC,
     YouTubeClient.ANDROID_MUSIC,
     YouTubeClient.ANDROID_TESTSUITE,
     YouTubeClient.ANDROID_UNPLUGGED,
-    YouTubeClient.ANDROID_VR_NO_AUTH,
-    YouTubeClient.ANDROID_VR_1_61_48,
+)
+
+// Core playback first asks clients which normally expose a direct media URL. This keeps a
+// player.js cipher rotation from putting every tap behind the expensive JavaScript solver.
+// The broader fallback list remains available to the legacy recovery path, while downloads
+// continue to use INNERTUBEX_DOWNLOAD_CLIENTS below.
+private val CUBIC_FAST_PLAYBACK_CLIENTS = listOf(
+    YouTubeClient.VISIONOS,
     YouTubeClient.ANDROID_VR_1_43_32,
-    YouTubeClient.IPADOS,
+    YouTubeClient.ANDROID_VR_1_61_48,
+    YouTubeClient.ANDROID_VR_NO_AUTH,
     YouTubeClient.ANDROID_CREATOR,
-    YouTubeClient.TVHTML5_SIMPLY_EMBEDDED_PLAYER,
-    YouTubeClient.TVHTML5,
+    YouTubeClient.MOBILE,
+    YouTubeClient.ANDROID_TESTSUITE,
+    YouTubeClient.IOS,
+    YouTubeClient.IPADOS,
+)
+
+// Cubic Bits uses dedicated public video profiles. Unlike the audio/download path these do not
+// ask NewPipe for a signature timestamp first; public highlight videos normally return direct
+// MP4 URLs from Android, with iOS as the quick fallback. Keep this isolated from core playback.
+private val CUBIC_BITS_ANDROID = YouTubeClient(
+    clientName = "ANDROID",
+    clientVersion = "21.26.364",
+    api_key = "AIzaSyA8eiZmM1FaDVjRy-df2KTyQ_vz_yYM39w",
+    clientId = "3",
+    userAgent = "com.google.android.youtube/21.26.364 (Linux; U; Android 11) gzip",
+    osName = "Android",
+    osVersion = "11",
+    androidSdkVersion = 30,
+    xClientName = 3,
+    loginSupported = false,
+    useSignatureTimestamp = false,
+    includeUserAgentInContext = true,
+)
+
+private val CUBIC_BITS_IOS = YouTubeClient(
+    clientName = "IOS",
+    clientVersion = "21.26.4",
+    api_key = "AIzaSyB-63vPrdThhKuerbB2N_l7Kwwcxj6yUAc",
+    clientId = "5",
+    userAgent = "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+    osName = "iPhone",
+    osVersion = "18.3.2.22D82",
+    deviceMake = "Apple",
+    deviceModel = "iPhone16,2",
+    xClientName = 5,
+    loginSupported = false,
+    useSignatureTimestamp = false,
+    includeUserAgentInContext = true,
+)
+
+private val VIDEO_RESOLVER_CLIENTS = listOf(CUBIC_BITS_ANDROID, CUBIC_BITS_IOS) +
+    FALLBACK_CLIENTS.filterNot { it == YouTubeClient.MOBILE || it == YouTubeClient.IOS }
+
+private val INNERTUBEX_DOWNLOAD_CLIENTS = listOf(
+    YouTubeClient.ANDROID_VR_1_65_10,
+    YouTubeClient.ANDROID_MUSIC,
+    YouTubeClient.IOS,
+    YouTubeClient.VISIONOS,
+    YouTubeClient.MOBILE,
+    YouTubeClient.ANDROID_VR_NO_AUTH,
+    YouTubeClient.IPADOS,
     YouTubeClient.WEB_REMIX,
-    YouTubeClient.WEB_CREATOR,
     YouTubeClient.WEB,
 )
 
@@ -148,7 +241,9 @@ data class ResolvedVideoStream(
     val url: String,
     val mimeType: String,
     val width: Int?,
-    val height: Int?
+    val height: Int?,
+    val audioUrl: String? = null,
+    val audioMimeType: String? = null,
 )
 
 object PlaybackSourceMonitor {
@@ -253,6 +348,12 @@ private fun upsertSongFormat( videoId: String, format: PlayerResponse.StreamingD
     }
 }
 
+/** Persists format metadata emitted by Cubic's streaming resolver without exposing DB internals. */
+internal fun onCubicPlaybackFormatResolved(
+    videoId: String,
+    format: PlayerResponse.StreamingData.Format,
+) = upsertSongFormat(videoId, format)
+
 //<editor-fold defaultstate="collapsed" desc="Extractors">
 private val jsonParser =
     Json {
@@ -332,7 +433,13 @@ private fun extractFormat(
 
     if (audioFormats.isEmpty()) return null
 
-    return when (audioQualityFormat) {
+    return when (
+        MobileDataPolicy.effectiveAudioQuality(
+            context = appContext(),
+            configured = audioQualityFormat,
+            connectionMetered = connectionMetered,
+        )
+    ) {
         AudioQualityFormat.High ->
             audioFormats.preferAudioItag(listOf(251, 774, 141, 140, 250, 249, 139, 171))
                 ?: audioFormats.maxByOrNull { it.bitrateValue ?: 0 }
@@ -346,13 +453,8 @@ private fun extractFormat(
                 ?: audioFormats.minByOrNull { it.bitrateValue ?: Int.MAX_VALUE }
 
         AudioQualityFormat.Auto ->
-            if (connectionMetered && isConnectionMeteredEnabled()) {
-                audioFormats.preferAudioItag(listOf(140, 250, 249, 139, 171, 251, 774, 141))
-                    ?: audioFormats.minByOrNull { it.bitrateValue ?: Int.MAX_VALUE }
-            } else {
-                audioFormats.preferAudioItag(preferredAudioItags)
-                    ?: audioFormats.maxByOrNull { it.bitrateValue ?: 0 }
-            }
+            audioFormats.preferAudioItag(preferredAudioItags)
+                ?: audioFormats.maxByOrNull { it.bitrateValue ?: 0 }
     }
 }
 
@@ -398,19 +500,77 @@ private fun attachPlaybackClientIdentity(url: String, client: YouTubeClient? = n
         ?: url
 }
 
+private fun YouTubeClient.needsNTransform(): Boolean =
+    useWebPoTokens || clientName in setOf("WEB", "WEB_REMIX", "WEB_CREATOR", "TVHTML5")
+
+private fun requestCipherStateRefresh(clientName: String?) {
+    val normalized = clientName?.trim()?.uppercase() ?: return
+    if (normalized !in setOf("WEB", "WEB_REMIX", "WEB_CREATOR", "TVHTML5")) return
+
+    CoroutineScope(Threads.DATASPEC_DISPATCHER).launch {
+        runCatching { CipherDeobfuscator.onStreamRejected() }
+            .onFailure { Timber.w(it, "Could not refresh rejected playback cipher state") }
+    }
+}
+
+/** Bounded, interruptible NewPipe URL resolution (signature + n-transform). */
+private suspend fun newPipeStreamUrl(
+    format: PlayerResponse.StreamingData.Format,
+    videoId: String,
+): String? {
+    val result = withTimeoutOrNull(NEWPIPE_RESOLVE_TIMEOUT_MS) {
+        runInterruptible(Dispatchers.IO) { NewPipeUtils.getStreamUrl(format, videoId) }
+    }
+    if (result == null) {
+        Timber.w("NewPipe stream URL resolution timed out for %s", videoId)
+        return null
+    }
+    return result
+        .onFailure { Timber.w(it, "NewPipe failed to resolve YouTube stream URL for %s", videoId) }
+        .getOrNull()
+}
+
 private suspend fun resolveFormatStreamUrl(
     videoId: String,
     format: PlayerResponse.StreamingData.Format,
     client: YouTubeClient? = null
 ): String? {
-    val rawUrl = NewPipeUtils.getStreamUrl(format, videoId)
-        .onFailure { Timber.w(it, "NewPipe failed to resolve YouTube stream URL for %s", videoId) }
-        .getOrNull()
-        ?: format.signatureCipher
-            ?.takeIf { it.isNotBlank() }
-            ?.let { CipherDeobfuscator.deobfuscateStreamUrl(it, videoId) }
+    val signatureCipher = format.signatureCipher?.takeIf { it.isNotBlank() }
+    val directUrl = format.url?.takeIf { it.isNotBlank() }
+    val decipheredUrl = signatureCipher?.let { cipher ->
+        withTimeoutOrNull(CIPHER_RESOLVE_TIMEOUT_MS) {
+            CipherDeobfuscator.deobfuscateStreamUrl(cipher, videoId)
+        }
+    }
+    var rawUrl = directUrl ?: decipheredUrl
 
-    return rawUrl?.let { attachPlaybackClientIdentity(it, client) }
+    if (rawUrl == null) {
+        rawUrl = newPipeStreamUrl(format, videoId)
+    }
+    rawUrl ?: return null
+
+    if (client?.needsNTransform() == true && Regex("[?&]n=").containsMatchIn(rawUrl)) {
+        val original = rawUrl
+        val transformed = withTimeoutOrNull(CIPHER_RESOLVE_TIMEOUT_MS) {
+            CipherDeobfuscator.transformNParamInUrl(original)
+        }
+        if (!transformed.isNullOrBlank() && transformed != original) {
+            rawUrl = transformed
+        } else {
+            // Blazify falls back to NewPipe when the local n-transform cannot follow a new
+            // player.js shape. Never hand the known-throttled address to Media3 as success.
+            val newPipeUrl = newPipeStreamUrl(format, videoId)
+            if (!newPipeUrl.isNullOrBlank() && newPipeUrl != original) {
+                rawUrl = newPipeUrl
+            } else {
+                Timber.w("No working n-transform available for %s via %s", videoId, client.clientName)
+                requestCipherStateRefresh(client.clientName)
+                return null
+            }
+        }
+    }
+
+    return attachPlaybackClientIdentity(rawUrl, client)
 }
 private fun YouTubeClient.playbackOrigin(): String? = when {
     clientName.startsWith("WEB") -> "https://music.youtube.com"
@@ -425,7 +585,7 @@ private fun YouTubeClient.playbackReferer(): String? = when {
 }
 
 @UnstableApi
-private fun getFormatUrl(
+private suspend fun getFormatUrl(
     videoId: String,
     cpn: String,
     responseJson: JsonObject,
@@ -451,7 +611,7 @@ private fun getFormatUrl(
 }
 
 @UnstableApi
-private fun getFormatUrl(
+private suspend fun getFormatUrl(
     videoId: String,
     cpn: String,
     playerResponse: PlayerResponse,
@@ -465,9 +625,9 @@ private fun getFormatUrl(
 
     val format = extractFormat( playerResponse.streamingData, audioQualityFormat, connectionMetered )
         ?: throw PlayableFormatNotFoundException()
-    val formatUrl = runBlocking(Dispatchers.IO) {
-        resolveFormatStreamUrl(videoId, format, ytClient)
-    }
+    // Must stay cancellable: a runBlocking here made every caller's timeout/budget unenforceable,
+    // so one stuck cipher client could swallow the whole playback resolution window.
+    val formatUrl = resolveFormatStreamUrl(videoId, format, ytClient)
         ?: throw PlayableFormatNotFoundException()
 
     Timber.d("Resolved audio stream for %s: itag=%s mime=%s bitrate=%s contentLength=%s isAudio=%s", videoId, format.itagValue, format.mimeType, format.bitrateValue, format.contentLengthValue, format.isAudio)
@@ -497,106 +657,83 @@ suspend fun getAndroidReelFormatUrl(
     return getFormatUrl( videoId, cpn, response, audioQualityFormat, connectionMetered )
 }
 
-private fun String.getPoToken(): String? =
-    this.replace("[", "")
-        .replace("]", "")
-        .split(",")
-        .findLast { it.contains("\"") }
-        ?.replace("\"", "")
-
-private suspend fun generateIosPoToken() =
-    createPoTokenChallenge().bodyAsText()
-        .let { challenge ->
-            val listChallenge = jsonParser.decodeFromString<List<String?>>(challenge)
-            listChallenge.filterIsInstance<String>().firstOrNull()
-        }?.let { poTokenChallenge ->
-            Innertube.generatePoToken(poTokenChallenge)
-                .bodyAsText()
-                .getPoToken()
-        }
-
 @UnstableApi
 suspend fun getIosFormatUrl(
     videoId: String,
     audioQualityFormat: AudioQualityFormat,
     connectionMetered: Boolean
-): Uri {
-    if (isYouTubeLoggedIn()) {
-        applyPlaybackSessionForResolver()
-        val authenticated = runCatching {
-            val poToken = PoTokenGenerator.shared
-                .getWebClientPoToken(videoId, Store.getIosVisitorData())
-                ?.playerRequestPoToken
-            val response = YouTubeRequestThrottler.run {
-                Innertube.player(videoId = videoId, poToken = poToken)
-            }?.getOrThrow() ?: throw IllegalStateException("Null player response")
-            return@getIosFormatUrl getFormatUrl(
-                videoId = videoId,
-                cpn = CharUtils.randomString(16),
-                playerResponse = response,
-                audioQualityFormat = audioQualityFormat,
-                connectionMetered = connectionMetered,
-                ytClient = YouTubeClient.IOS
-            )
-        }
-
-        authenticated.getOrElse {
-            it.printStackTrace()
-        }
-    }
-
-    val cpn = CharUtils.randomString( 16 )
-    val visitorData = Store.getIosVisitorData()
-    val playerRequestToken = generateIosPoToken().orEmpty()
-    val poTokenResult = PoTokenResult(visitorData, playerRequestToken, null )
-    val response = YoutubeStreamHelper.getIosPlayerResponse( ContentCountry.DEFAULT, Localization.DEFAULT, videoId, cpn, poTokenResult )
-    return getFormatUrl( videoId, cpn, response, audioQualityFormat, connectionMetered, ytClient = YouTubeClient.IOS )
-}
+): Uri = getInnertubePlayerFormatUrl(
+    videoId = videoId,
+    audioQualityFormat = audioQualityFormat,
+    connectionMetered = connectionMetered,
+)
 
 @UnstableApi
 suspend fun getInnertubePlayerFormatUrl(
     videoId: String,
     audioQualityFormat: AudioQualityFormat,
-    connectionMetered: Boolean
+    connectionMetered: Boolean,
+    forDownload: Boolean = false,
+    allowIdentityRenewal: Boolean = true,
+    clientPoolOverride: List<YouTubeClient>? = null,
 ): Uri {
-    applyPlaybackSessionForResolver()
-
     val locale = YouTubeLocale(
         gl = java.util.Locale.getDefault().country.takeIf { it.isNotEmpty() } ?: "US",
         hl = java.util.Locale.getDefault().language.takeIf { it.isNotEmpty() } ?: "en"
     )
-    var visitorData = Store.getIosVisitorData().ifBlank { Innertube.visitorData.ifBlank { Innertube.DEFAULT_VISITOR_DATA } }
-    var isLoggedIn = !Innertube.cookie.isNullOrBlank() && Innertube.cookie?.contains("SAPISID") == true
+    // Browsing may stay signed in, but playback never inherits that cookie/token pair. A stale
+    // account session can make every otherwise-public stream fail together.
+    val visitorData = Store.getIosVisitorData().ifBlank { Innertube.DEFAULT_VISITOR_DATA }
+    val isLoggedIn = false
     val prefs = appContext().preferences
-    val rememberedClientKey = if (isLoggedIn) LAST_SUCCESSFUL_YT_CLIENT_AUTH_KEY else LAST_SUCCESSFUL_YT_CLIENT_NOAUTH_KEY
+    val clientPool = clientPoolOverride
+        ?: if (forDownload) INNERTUBEX_DOWNLOAD_CLIENTS else FALLBACK_CLIENTS
+    val rememberedClientKey = if (forDownload) {
+        LAST_SUCCESSFUL_YT_CLIENT_NOAUTH_KEY + "_download"
+    } else {
+        LAST_SUCCESSFUL_YT_CLIENT_NOAUTH_KEY
+    }
+    fun clientIdentity(client: YouTubeClient): String =
+        if (forDownload) "${client.clientName}:${client.clientVersion}" else client.clientName
     val rememberedClientName = prefs.getString(rememberedClientKey, null)
     val prioritizedClients = rememberedClientName
         ?.let { clientName ->
-            FALLBACK_CLIENTS.firstOrNull { it.clientName == clientName }
-                ?.takeUnless { it.useWebPoTokens }
+            clientPool.firstOrNull { clientIdentity(it) == clientName }
+                // iOS CDN addresses are spc-gated: a tiny validation range can succeed and the
+                // following Media3 range can still be refused with 403. Do not keep promoting
+                // one across tracks just because it once passed that probe.
+                ?.takeUnless { it.useWebPoTokens || it.clientName.startsWith("IOS") }
                 ?.let { rememberedClient ->
                     Timber.d(
                         "Prioritizing remembered Innertube client: %s (%s)",
                         rememberedClient.clientName,
-                        if (isLoggedIn) "auth" else "noauth"
+                        "anonymous"
                     )
-                    listOf(rememberedClient) + FALLBACK_CLIENTS.filterNot { it.clientName == clientName }
+                    listOf(rememberedClient) + clientPool.filterNot { clientIdentity(it) == clientName }
                 }
         }
-        ?: FALLBACK_CLIENTS
+        ?: clientPool
     val eligibleClients = prioritizedClients
         .filterNot { it.loginRequired && !isLoggedIn }
-    val clientsToTry = eligibleClients
-        .filterNot { isStreamClientTemporarilyBlocked(videoId, it.clientName) }
+    val protocolEligibleClients = if (forDownload) {
+        eligibleClients
+    } else {
+        eligibleClients.filterNot(::isStreamClientProtocolTemporarilyBlocked)
+    }
+    val clientsToTry = protocolEligibleClients
+        .filterNot {
+            if (forDownload) isDownloadClientRejected(videoId, it)
+            else isStreamClientTemporarilyBlocked(videoId, it.clientName)
+        }
         .ifEmpty {
-            if (eligibleClients.isNotEmpty()) {
+            if (!forDownload && protocolEligibleClients.isNotEmpty()) {
                 clearFailedStreamClients(videoId)
                 Timber.d(
                     "Retrying all eligible Innertube clients after per-video block exhaustion for %s",
                     videoId
                 )
             }
-            eligibleClients
+            if (forDownload) emptyList() else protocolEligibleClients
         }
 
     var signatureTimestamp: Int? = null
@@ -605,9 +742,11 @@ suspend fun getInnertubePlayerFormatUrl(
         if (!client.useSignatureTimestamp) return null
         if (!signatureTimestampAttempted) {
             signatureTimestampAttempted = true
-            signatureTimestamp = NewPipeUtils.getSignatureTimestamp(videoId)
-                .onFailure { Timber.w(it, "Could not get signature timestamp for %s; using default", videoId) }
-                .getOrNull()
+            signatureTimestamp = withTimeoutOrNull(NEWPIPE_RESOLVE_TIMEOUT_MS) {
+                runInterruptible(Dispatchers.IO) { NewPipeUtils.getSignatureTimestamp(videoId) }
+            }
+                ?.onFailure { Timber.w(it, "Could not get signature timestamp for %s; using default", videoId) }
+                ?.getOrNull()
         }
         return signatureTimestamp
     }
@@ -629,6 +768,7 @@ suspend fun getInnertubePlayerFormatUrl(
 
     var firstError: Throwable? = null
     var lastFailureReason: String? = null
+    val playbackRequestContext = currentCoroutineContext()
 
     clientsToTry.forEachIndexed { index, ytClient ->
         if (ytClient.loginRequired && !isLoggedIn) {
@@ -639,37 +779,52 @@ suspend fun getInnertubePlayerFormatUrl(
         val context = ytClient.toContext(
             locale = locale,
             visitorData = visitorData,
-            dataSyncId = if (isLoggedIn) Innertube.dataSyncId else null
+            dataSyncId = null
         )
         val clientPoToken = poTokenFor(ytClient)
         val clientSignatureTimestamp = signatureTimestampFor(ytClient)
 
         val playerResponse = runCatching {
             Timber.d("Trying Innertube client (%d/%d): %s for %s", index + 1, clientsToTry.size, ytClient.clientName, videoId)
-            withTimeout(INNERTUBE_CLIENT_TIMEOUT_MS) {
+            suspend fun requestPlayerResponse(): PlayerResponse = withTimeout(INNERTUBE_CLIENT_TIMEOUT_MS) {
                 YouTubeRequestThrottler.run {
                     Innertube.player(
                         videoId = videoId,
                         poToken = clientPoToken?.playerRequestPoToken,
                         context = context,
-                        signatureTimestamp = clientSignatureTimestamp
+                        signatureTimestamp = clientSignatureTimestamp,
+                        withLogin = false,
                     )
                 }?.getOrThrow() ?: throw IllegalStateException("Null Innertube player response")
             }
+
+            requestPlayerResponse()
         }.onFailure { error ->
+            // The direct-client race is commonly cancelled when another resolver wins.
+            // Do not report that cancellation as an Innertube client failure or keep
+            // walking clients in a cancelled request. A timeout of this individual
+            // client's inner request still leaves the caller active and can fall through.
+            playbackRequestContext.ensureActive()
             if (firstError == null) firstError = error
             lastFailureReason = "${ytClient.clientName}: ${error::class.simpleName}: ${error.message}"
-            Timber.w(error, "Innertube client %s failed for %s", ytClient.clientName, videoId)
+            val httpCode = error.httpStatusCode()
+            if (httpCode != null) {
+                Timber.w(
+                    "Innertube client %s failed for %s (HTTP %d): %s",
+                    ytClient.clientName,
+                    videoId,
+                    httpCode,
+                    error.message,
+                )
+            } else {
+                Timber.w(error, "Innertube client %s failed for %s", ytClient.clientName, videoId)
+            }
             // Mark this client as temporarily failed for this video so we don't waste
             // a full retry pass (and a full INNERTUBE_CLIENT_TIMEOUT_MS) hammering a
             // client that just failed to even fetch a player response.
-            markStreamClientFailedByName(videoId, ytClient.clientName)
-            if (isLoggedIn && error.looksLikeBrokenYouTubeSession()) {
-                invalidateYouTubePlaybackSession(videoId, ytClient.clientName, error)
-                isLoggedIn = false
-                visitorData = Store.getIosVisitorData().ifBlank { Innertube.DEFAULT_VISITOR_DATA }
-                poToken = null
-                poTokenAttempted = false
+            if (!forDownload) markStreamClientFailedByName(videoId, ytClient.clientName)
+            if (!forDownload && httpCode == 400) {
+                restStreamClientProtocol(ytClient, "HTTP 400")
             }
         }.getOrNull() ?: return@forEachIndexed
 
@@ -683,13 +838,13 @@ suspend fun getInnertubePlayerFormatUrl(
 
         if (playerResponse.playabilityStatus?.status != "OK") {
             lastFailureReason = "${ytClient.clientName}: status=${playerResponse.playabilityStatus?.status} reason=${playerResponse.playabilityStatus?.reason}"
-            markStreamClientFailedByName(videoId, ytClient.clientName)
+            if (!forDownload) markStreamClientFailedByName(videoId, ytClient.clientName)
             return@forEachIndexed
         }
 
         if (!playerResponse.hasPlayableAudioFormats()) {
             lastFailureReason = "${ytClient.clientName}: no playable audio formats"
-            markStreamClientFailedByName(videoId, ytClient.clientName)
+            if (!forDownload) markStreamClientFailedByName(videoId, ytClient.clientName)
             return@forEachIndexed
         }
 
@@ -708,13 +863,20 @@ suspend fun getInnertubePlayerFormatUrl(
                 )
             }
         }.onFailure { error ->
+            playbackRequestContext.ensureActive()
             if (firstError == null) firstError = error
             lastFailureReason = "${ytClient.clientName}: URL resolution failed: ${error.message}"
             Timber.w(error, "Innertube client %s URL resolution failed for %s", ytClient.clientName, videoId)
             // This is the case that used to bite hardest: a client (e.g. WEB_REMIX)
             // whose signature cipher can't be deciphered on this device would be
             // retried from scratch on every single call. Block it for this video now.
-            markStreamClientFailedByName(videoId, ytClient.clientName)
+            if (!forDownload) markStreamClientFailedByName(videoId, ytClient.clientName)
+            if (!forDownload && ytClient.needsNTransform()) {
+                // A player.js shape that neither local nor NewPipe can decipher is process-wide,
+                // not specific to this song. Rest that web profile so the next track reaches the
+                // direct mobile/VR fallbacks without repeating the same expensive extraction.
+                restStreamClientProtocol(ytClient, "cipher/n-transform unavailable")
+            }
         }.getOrNull() ?: return@forEachIndexed
 
         val playableUri = uri.buildUpon()
@@ -727,50 +889,221 @@ suspend fun getInnertubePlayerFormatUrl(
                 }
             }
             .build()
-        val isValid = NetworkClientFactory.validateStreamUrl(
+        if (playableUri.isPlaybackStreamNearExpiry()) {
+            lastFailureReason = "${ytClient.clientName}: signed stream URL expired during resolution"
+            Timber.w("Ignoring near-expired stream URL from %s for %s", ytClient.clientName, videoId)
+            return@forEachIndexed
+        }
+        val streamValidation = if (forDownload) null else NetworkClientFactory.validateStreamUrlDetailedCancellable(
             streamUrl = playableUri.toString(),
             expectedContentTypePrefix = "audio/",
             userAgent = ytClient.userAgent,
             origin = ytClient.playbackOrigin(),
             referer = ytClient.playbackReferer()
         )
+        val isValid = if (forDownload) validateDownloadStream(playableUri)
+            else streamValidation == NetworkClientFactory.StreamValidationResult.VALID
         if (!isValid) {
             lastFailureReason = "${ytClient.clientName}: stream URL validation failed"
             Timber.w("Innertube client %s stream URL validation failed for %s", ytClient.clientName, videoId)
-            markStreamClientFailedByName(videoId, ytClient.clientName)
+            if (!forDownload) {
+                // A connect/DNS timeout is not evidence that the cipher or token is bad.
+                if (streamValidation != NetworkClientFactory.StreamValidationResult.TRANSPORT_FAILURE) {
+                    requestCipherStateRefresh(ytClient.clientName)
+                }
+                markStreamClientFailedByName(videoId, ytClient.clientName)
+                if (streamValidation != NetworkClientFactory.StreamValidationResult.TRANSPORT_FAILURE &&
+                    ytClient.needsNTransform()) {
+                    restStreamClientProtocol(ytClient, "rejected transformed stream URL")
+                }
+            }
             return@forEachIndexed
         }
 
         Timber.d("Innertube client %s stream resolved successfully for %s", ytClient.clientName, videoId)
-        prefs.edit().putString(rememberedClientKey, ytClient.clientName).apply()
+        if (!ytClient.clientName.startsWith("IOS")) {
+            prefs.edit().putString(rememberedClientKey, clientIdentity(ytClient)).apply()
+        }
+        rememberStreamExpiry(playableUri, playerResponse.streamingData)
         return playableUri
     }
 
     Timber.e("Innertube playback failed for %s: %s", videoId, lastFailureReason)
-    throw (firstError as? Exception ?: UnplayableException())
+    val terminalError = firstError as? Exception ?: UnplayableException()
+    if (
+        !forDownload &&
+        allowIdentityRenewal &&
+        renewAnonymousPlaybackIdentity(videoId, terminalError)
+    ) {
+        return getInnertubePlayerFormatUrl(
+            videoId = videoId,
+            audioQualityFormat = audioQualityFormat,
+            connectionMetered = connectionMetered,
+            forDownload = false,
+            allowIdentityRenewal = false,
+            clientPoolOverride = clientPoolOverride,
+        )
+    }
+    throw terminalError
+}
+
+/** A streaming-only result consumed by CubicPlaybackResolver. */
+internal data class CubicResolvedPlaybackStream(
+    val uri: Uri,
+    val clientName: String,
+    val requestHeaders: Map<String, String> = emptyMap(),
+    val expiresInSeconds: Int = 5 * 60,
+)
+
+/**
+ * Resolve with direct-url clients before entering a JavaScript cipher pipeline.
+ * This is intentionally separate from the download resolver.
+ */
+@UnstableApi
+internal suspend fun resolveCubicFastPlaybackStream(
+    videoId: String,
+    audioQualityFormat: AudioQualityFormat,
+    connectionMetered: Boolean,
+): CubicResolvedPlaybackStream = resolveCubicInnertubePlaybackStream(
+    videoId = videoId,
+    audioQualityFormat = audioQualityFormat,
+    connectionMetered = connectionMetered,
+    clientPool = CUBIC_FAST_PLAYBACK_CLIENTS,
+    allowIdentityRenewal = false,
+)
+
+/**
+ * Last-chance streaming recovery: the full client pool (including web/TV clients that need the
+ * local or NewPipe cipher) plus one anonymous visitor renewal. Used only after every faster
+ * route failed, so a song that *can* be played is not reported as unplayable.
+ */
+@UnstableApi
+internal suspend fun resolveCubicRecoveryPlaybackStream(
+    videoId: String,
+    audioQualityFormat: AudioQualityFormat,
+    connectionMetered: Boolean,
+): CubicResolvedPlaybackStream {
+    // Keep the rejected source out of the first recovery pass. The resolver will clear
+    // per-video exclusions only if every eligible client has already been exhausted.
+    return resolveCubicInnertubePlaybackStream(
+        videoId = videoId,
+        audioQualityFormat = audioQualityFormat,
+        connectionMetered = connectionMetered,
+        clientPool = FALLBACK_CLIENTS,
+        allowIdentityRenewal = true,
+    )
 }
 
 @UnstableApi
-suspend fun getInnertubeVideoStream(videoId: String): ResolvedVideoStream {
-    applyPlaybackSessionForResolver()
+private suspend fun resolveCubicInnertubePlaybackStream(
+    videoId: String,
+    audioQualityFormat: AudioQualityFormat,
+    connectionMetered: Boolean,
+    clientPool: List<YouTubeClient>,
+    allowIdentityRenewal: Boolean,
+): CubicResolvedPlaybackStream {
+    val uri = getInnertubePlayerFormatUrl(
+        videoId = videoId,
+        audioQualityFormat = audioQualityFormat,
+        connectionMetered = connectionMetered,
+        forDownload = false,
+        allowIdentityRenewal = allowIdentityRenewal,
+        clientPoolOverride = clientPool,
+    )
+    if (uri.isPlaybackStreamNearExpiry()) {
+        throw java.io.IOException("Signed stream URL expired during resolution for $videoId")
+    }
+    val clientName = uri.getQueryParameter("c").orEmpty().ifBlank { "CUBIC_DIRECT" }
+    val clientVersion = uri.getQueryParameter("cver")
+    val client = clientPool.firstOrNull {
+        it.clientName == clientName && (clientVersion == null || it.clientVersion == clientVersion)
+    }
+    val headers = buildMap {
+        client?.userAgent?.takeIf(String::isNotBlank)?.let { put("User-Agent", it) }
+        client?.playbackOrigin()?.let { put("Origin", it) }
+        client?.playbackReferer()?.let { put("Referer", it) }
+    }
+    val nowSeconds = System.currentTimeMillis() / 1_000L
+    val expiresInSeconds = uri.getQueryParameter("expire")
+        ?.toLongOrNull()
+        ?.minus(nowSeconds)
+        ?.coerceIn(0L, 6L * 60L * 60L)
+        ?.toInt()
+        ?: 5 * 60
+    return CubicResolvedPlaybackStream(uri, clientName, headers, expiresInSeconds)
+}
 
+/** Last-resort public-provider recovery for streaming; never used by downloads. */
+internal suspend fun resolveCubicAlternatePlaybackStream(
+    videoId: String,
+    audioQualityFormat: AudioQualityFormat,
+    connectionMetered: Boolean,
+): CubicResolvedPlaybackStream {
+    val uri = resolveAlternateProviderFormatUrl(
+        videoId = videoId,
+        audioQualityFormat = audioQualityFormat,
+        connectionMetered = connectionMetered,
+        isFallback = true,
+    )
+    if (uri.isPlaybackStreamNearExpiry()) {
+        throw java.io.IOException("Alternate stream URL expired during resolution for $videoId")
+    }
+    val source = PlaybackSourceMonitor.status.value.source.label
+    return CubicResolvedPlaybackStream(
+        uri = uri,
+        clientName = source.ifBlank { "CUBIC_FALLBACK" },
+    )
+}
+
+@UnstableApi
+suspend fun getInnertubeVideoStream(
+    videoId: String,
+    audioQualityFormat: AudioQualityFormat = AudioQualityFormat.Auto,
+    connectionMetered: Boolean = false,
+    includeAudio: Boolean = false,
+): ResolvedVideoStream {
     val locale = YouTubeLocale(
         gl = java.util.Locale.getDefault().country.takeIf { it.isNotEmpty() } ?: "US",
         hl = java.util.Locale.getDefault().language.takeIf { it.isNotEmpty() } ?: "en"
     )
-    var visitorData = Store.getIosVisitorData()
-        .ifBlank { Innertube.visitorData.ifBlank { Innertube.DEFAULT_VISITOR_DATA } }
-    var isLoggedIn = !Innertube.cookie.isNullOrBlank() && Innertube.cookie?.contains("SAPISID") == true
-    val prefs = appContext().preferences
-    val rememberedClientKey =
-        if (isLoggedIn) LAST_SUCCESSFUL_YT_CLIENT_AUTH_KEY else LAST_SUCCESSFUL_YT_CLIENT_NOAUTH_KEY
-    val rememberedClientName = prefs.getString(rememberedClientKey, null)
-    val clientsToTry = rememberedClientName
-        ?.let { name ->
-            FALLBACK_CLIENTS.firstOrNull { it.clientName == name }
-                ?.let { remembered -> listOf(remembered) + FALLBACK_CLIENTS.filterNot { it.clientName == name } }
+    val visitorData = Store.getIosVisitorData().ifBlank { Innertube.DEFAULT_VISITOR_DATA }
+    val isLoggedIn = false
+    val effectiveAudioQuality = MobileDataPolicy.effectiveAudioQuality(
+        context = appContext(),
+        configured = audioQualityFormat,
+        connectionMetered = connectionMetered,
+    )
+    val sessionFingerprint = "anonymous"
+    val cacheKey = "${videoId.trim()}:${locale.gl}:${locale.hl}:$includeAudio:${effectiveAudioQuality.name}:$connectionMetered:$sessionFingerprint"
+    val now = System.currentTimeMillis()
+    innertubeVideoStreamCache[cacheKey]?.let { cached ->
+        if (now - cached.createdAtMs < VIDEO_STREAM_CACHE_TTL_MS) {
+            Timber.d("Using cached video stream for %s", videoId)
+            return cached.stream
         }
-        ?: FALLBACK_CLIENTS
+        innertubeVideoStreamCache.remove(cacheKey, cached)
+    }
+
+    val prefs = appContext().preferences
+    val rememberedClientKey = LAST_SUCCESSFUL_YT_VIDEO_CLIENT_NOAUTH_KEY
+    val rememberedClientName = prefs.getString(rememberedClientKey, null)
+    val prioritizedVideoClients = rememberedClientName
+        ?.let { name ->
+            VIDEO_RESOLVER_CLIENTS.firstOrNull { "${it.clientName}:${it.clientVersion}" == name }
+                ?.let { remembered ->
+                    listOf(remembered) + VIDEO_RESOLVER_CLIENTS.filterNot {
+                        "${it.clientName}:${it.clientVersion}" == name
+                    }
+                }
+        }
+        ?: VIDEO_RESOLVER_CLIENTS
+    val eligibleVideoClients = prioritizedVideoClients.filterNot { it.loginRequired && !isLoggedIn }
+    val clientsToTry = eligibleVideoClients
+        .filterNot { isVideoResolverClientTemporarilyBlocked(videoId, it) }
+        .ifEmpty {
+            clearVideoResolverClientFailures(videoId)
+            eligibleVideoClients
+        }
 
     var signatureTimestamp: Int? = null
     var signatureTimestampAttempted = false
@@ -808,7 +1141,7 @@ suspend fun getInnertubeVideoStream(videoId: String): ResolvedVideoStream {
         val context = ytClient.toContext(
             locale = locale,
             visitorData = visitorData,
-            dataSyncId = if (isLoggedIn) Innertube.dataSyncId else null
+            dataSyncId = null
         )
         val playerResponse = runCatching {
             Timber.d(
@@ -818,13 +1151,14 @@ suspend fun getInnertubeVideoStream(videoId: String): ResolvedVideoStream {
                 ytClient.clientName,
                 videoId
             )
-            withTimeout(INNERTUBE_CLIENT_TIMEOUT_MS) {
+            withTimeout(VIDEO_INNERTUBE_CLIENT_TIMEOUT_MS) {
                 YouTubeRequestThrottler.run {
                     Innertube.player(
                         videoId = videoId,
                         poToken = clientPoToken?.playerRequestPoToken,
                         context = context,
-                        signatureTimestamp = signatureTimestampFor(ytClient)
+                        signatureTimestamp = signatureTimestampFor(ytClient),
+                        withLogin = false,
                     )
                 }?.getOrThrow() ?: throw IllegalStateException("Null Innertube video response")
             }
@@ -832,79 +1166,152 @@ suspend fun getInnertubeVideoStream(videoId: String): ResolvedVideoStream {
             if (firstError == null) firstError = error
             lastFailureReason = "${ytClient.clientName}: ${error.message}"
             Timber.w(error, "Video Innertube client %s failed for %s", ytClient.clientName, videoId)
-            markStreamClientFailedByName(videoId, ytClient.clientName)
-            if (isLoggedIn && error.looksLikeBrokenYouTubeSession()) {
-                invalidateYouTubePlaybackSession(videoId, ytClient.clientName, error)
-                isLoggedIn = false
-                visitorData = Store.getIosVisitorData().ifBlank { Innertube.DEFAULT_VISITOR_DATA }
-                poToken = null
-                poTokenAttempted = false
-            }
+            markVideoResolverClientFailed(videoId, ytClient)
         }.getOrNull() ?: return@forEachIndexed
 
-        if (playerResponse.playabilityStatus?.status != "OK" || !playerResponse.hasPlayableVideoFormats()) {
+        if (
+            playerResponse.playabilityStatus?.status != "OK" ||
+            !playerResponse.hasPlayableVideoFormats() ||
+            (includeAudio && !playerResponse.hasPlayableAudioFormats())
+        ) {
             lastFailureReason =
-                "${ytClient.clientName}: status=${playerResponse.playabilityStatus?.status}, no video formats"
-            markStreamClientFailedByName(videoId, ytClient.clientName)
+                "${ytClient.clientName}: status=${playerResponse.playabilityStatus?.status}, missing required formats"
+            markVideoResolverClientFailed(videoId, ytClient)
             return@forEachIndexed
         }
 
-        val format = extractVideoFormat(playerResponse.streamingData) ?: return@forEachIndexed
-        val rawUrl = runCatching {
-            withTimeout(INNERTUBE_CLIENT_TIMEOUT_MS) {
-                resolveFormatStreamUrl(videoId, format, ytClient)
+        val videoFormat = extractVideoFormat(playerResponse.streamingData) ?: return@forEachIndexed
+        val audioFormat = if (includeAudio) {
+            extractFormat(
+                streamingData = playerResponse.streamingData,
+                audioQualityFormat = audioQualityFormat,
+                connectionMetered = connectionMetered,
+            ) ?: return@forEachIndexed
+        } else {
+            null
+        }
+        val rawUrls = runCatching {
+            withTimeout(VIDEO_INNERTUBE_CLIENT_TIMEOUT_MS) {
+                val videoUrl = resolveFormatStreamUrl(videoId, videoFormat, ytClient)
+                    ?: throw PlayableFormatNotFoundException()
+                val audioUrl = audioFormat?.let { format ->
+                    resolveFormatStreamUrl(videoId, format, ytClient)
+                        ?: throw PlayableFormatNotFoundException()
+                }
+                videoUrl to audioUrl
             }
         }.onFailure {
             if (firstError == null) firstError = it
-            lastFailureReason = "${ytClient.clientName}: video URL resolution failed"
-            markStreamClientFailedByName(videoId, ytClient.clientName)
+            lastFailureReason = "${ytClient.clientName}: paired video/audio URL resolution failed"
+            markVideoResolverClientFailed(videoId, ytClient)
         }.getOrNull() ?: return@forEachIndexed
 
         val cpn = CharUtils.randomString(16)
-        val playableUri = rawUrl.toUri().buildUpon()
+        fun playbackUri(rawUrl: String): Uri = rawUrl.toUri().buildUpon()
             .appendQueryParameter("cpn", cpn)
             .apply {
                 if (ytClient.useWebPoTokens) {
                     clientPoToken?.streamingDataPoToken
-                        ?.takeIf { it.isNotBlank() }
+                        ?.takeIf(String::isNotBlank)
                         ?.let { appendQueryParameter("pot", it) }
                 }
             }
             .build()
+        val playableVideoUri = playbackUri(rawUrls.first)
+        val playableAudioUri = rawUrls.second?.let(::playbackUri)
 
-        val isValid = NetworkClientFactory.validateStreamUrl(
-            streamUrl = playableUri.toString(),
-            expectedContentTypePrefix = "video/",
-            userAgent = ytClient.userAgent,
-            origin = ytClient.playbackOrigin(),
-            referer = ytClient.playbackReferer()
-        )
-        if (!isValid) {
-            lastFailureReason = "${ytClient.clientName}: video URL validation failed"
-            markStreamClientFailedByName(videoId, ytClient.clientName)
+        val clientIdentity = "${ytClient.clientName}:${ytClient.clientVersion}"
+        val clientTrusted = (trustedVideoResolverClientsUntil[clientIdentity] ?: 0L) > now
+        val (videoIsValid, audioIsValid) = if (clientTrusted) {
+            true to (playableAudioUri != null || !includeAudio)
+        } else {
+            // Probe the adaptive video and audio together. Sequential probes made every fresh
+            // Cubic Bits card pay the network round-trip twice before Media3 could even prepare.
+            coroutineScope {
+                val videoProbe = async(Dispatchers.IO) {
+                    NetworkClientFactory.validateStreamUrlCancellable(
+                        streamUrl = playableVideoUri.toString(),
+                        expectedContentTypePrefix = "video/",
+                        userAgent = ytClient.userAgent,
+                        origin = ytClient.playbackOrigin(),
+                        referer = ytClient.playbackReferer()
+                    )
+                }
+                val audioProbe = playableAudioUri?.let { uri ->
+                    async(Dispatchers.IO) {
+                        NetworkClientFactory.validateStreamUrlCancellable(
+                            streamUrl = uri.toString(),
+                            expectedContentTypePrefix = "audio/",
+                            userAgent = ytClient.userAgent,
+                            origin = ytClient.playbackOrigin(),
+                            referer = ytClient.playbackReferer()
+                        )
+                    }
+                }
+                videoProbe.await() to (audioProbe?.await() ?: !includeAudio)
+            }
+        }
+        if (!videoIsValid || !audioIsValid) {
+            lastFailureReason = "${ytClient.clientName}: paired video/audio URL validation failed"
+            trustedVideoResolverClientsUntil.remove(clientIdentity)
+            markVideoResolverClientFailed(videoId, ytClient)
             return@forEachIndexed
         }
 
-        prefs.edit().putString(rememberedClientKey, ytClient.clientName).apply()
+        trustedVideoResolverClientsUntil[clientIdentity] =
+            System.currentTimeMillis() + VIDEO_RESOLVER_CLIENT_TRUST_MS
+        prefs.edit().putString(rememberedClientKey, clientIdentity).apply()
+        audioFormat?.let { format ->
+            CoroutineScope(Threads.DATASPEC_DISPATCHER).launch { upsertSongFormat(videoId, format) }
+        }
         Timber.d(
             "Resolved video stream for %s using %s: itag=%s mime=%s size=%sx%s",
             videoId,
             ytClient.clientName,
-            format.itagValue,
-            format.mimeType,
-            format.widthValue,
-            format.heightValue
+            videoFormat.itagValue,
+            videoFormat.mimeType,
+            videoFormat.widthValue,
+            videoFormat.heightValue
         )
-        return ResolvedVideoStream(
-            url = playableUri.toString(),
-            mimeType = format.mimeType.substringBefore(";"),
-            width = format.widthValue,
-            height = format.heightValue
+        val resolved = ResolvedVideoStream(
+            url = playableVideoUri.toString(),
+            mimeType = videoFormat.mimeType.substringBefore(";"),
+            width = videoFormat.widthValue,
+            height = videoFormat.heightValue,
+            audioUrl = playableAudioUri?.toString(),
+            audioMimeType = audioFormat?.mimeType?.substringBefore(";"),
         )
+        synchronized(innertubeVideoStreamCache) {
+            if (innertubeVideoStreamCache.size >= VIDEO_STREAM_CACHE_MAX_ENTRIES) {
+                innertubeVideoStreamCache.entries.minByOrNull { it.value.createdAtMs }?.let { oldest ->
+                    innertubeVideoStreamCache.remove(oldest.key, oldest.value)
+                }
+            }
+            innertubeVideoStreamCache[cacheKey] = CachedVideoStream(System.currentTimeMillis(), resolved)
+        }
+        return resolved
     }
 
     Timber.e("Innertube video resolution failed for %s: %s", videoId, lastFailureReason)
     throw (firstError as? Exception ?: PlayableFormatNotFoundException())
+}
+
+/** Discard a rejected preview URL so the next resolution can try another Innertube client. */
+fun invalidateInnertubeVideoStream(videoId: String, rejectedUrl: String?) {
+    val normalizedId = videoId.trim()
+    val cachePrefix = "$normalizedId:"
+    innertubeVideoStreamCache.keys.removeIf { it.startsWith(cachePrefix) }
+
+    val rejectedUri = rejectedUrl?.toHttpUrlOrNull() ?: return
+    val clientName = rejectedUri.queryParameter("c") ?: return
+    val clientVersion = rejectedUri.queryParameter("cver") ?: return
+    trustedVideoResolverClientsUntil.remove("$clientName:$clientVersion")
+    VIDEO_RESOLVER_CLIENTS.firstOrNull { client ->
+        client.clientName == clientName && client.clientVersion == clientVersion
+    }?.let { client ->
+        markVideoResolverClientFailed(normalizedId, client)
+        Timber.w("Rejected Cubic Bits video stream for %s from %s; trying another client", normalizedId, clientName)
+    }
 }
 
 private suspend fun resolvePrimaryFormatUrl(
@@ -923,11 +1330,17 @@ private fun <T> pickPreferredFormat(
     auto: T?,
     audioQualityFormat: AudioQualityFormat,
     connectionMetered: Boolean
-): T? = when (audioQualityFormat) {
+): T? = when (
+    MobileDataPolicy.effectiveAudioQuality(
+        context = appContext(),
+        configured = audioQualityFormat,
+        connectionMetered = connectionMetered,
+    )
+) {
     AudioQualityFormat.High -> high
     AudioQualityFormat.Medium -> medium
     AudioQualityFormat.Low -> low
-    AudioQualityFormat.Auto -> if (connectionMetered && isConnectionMeteredEnabled()) medium else auto
+    AudioQualityFormat.Auto -> auto
 }
 
 private suspend fun getInvidiousFormatUrl(
@@ -997,6 +1410,7 @@ internal suspend fun findReplacementVideoId(
     artistHint: String? = null,
     durationHint: String? = null,
     excludedVideoIds: Set<String> = emptySet(),
+    searchVideos: Boolean = false,
 ): String? {
     val excludedIds = excludedVideoIds + videoId
     val song = Database.songTable.findById(videoId).first()
@@ -1004,7 +1418,7 @@ internal suspend fun findReplacementVideoId(
     if (title.isBlank()) return null
 
     val artists = (song?.artistsText ?: artistHint)
-        ?.split(Regex("\\s*(?:,|&|/|\\bfeat\\.?\\b|\\bft\\.?\\b)\\s*", RegexOption.IGNORE_CASE))
+        ?.split(Regex("\\s*(?:,|;|\\||\\bfeat\\.?\\b|\\bft\\.?\\b)\\s*", RegexOption.IGNORE_CASE))
         ?.map { cleanPrefix(it).trim() }
         ?.filter { it.isNotBlank() }
         .orEmpty()
@@ -1022,9 +1436,11 @@ internal suspend fun findReplacementVideoId(
 
     fun normalizeMatchText(value: String): String =
         cleanPrefix(value)
-            .lowercase()
+            .lowercase(Locale.ROOT)
+            .let { Normalizer.normalize(it, Normalizer.Form.NFKD) }
+            .replace(Regex("\\p{M}+"), "")
             .replace(Regex("\\b(official|music video|official video|official audio|video|audio|lyrics|lyric video|visualizer|topic|vevo|hd|4k)\\b"), " ")
-            .replace(Regex("[^a-z0-9]+"), " ")
+            .replace(Regex("[^\\p{L}\\p{Nd}]+"), " ")
             .trim()
             .replace(Regex("\\s+"), " ")
 
@@ -1161,54 +1577,17 @@ internal suspend fun findReplacementVideoId(
                     bestCandidate = item.key to score
                 }
             }
-        }
-
-        return bestCandidate?.first
-    }
-
-    fun searchOmadaReplacement(): String? {
-        var bestCandidate: Pair<String, Int>? = null
-
-        queries.forEach { query ->
-            runCatching {
-                val encodedQuery = URLEncoder.encode(query, "UTF-8")
-                val connection = URL("${SecureApiConfig.resolveOmadaSearchApi()}?q=$encodedQuery")
-                    .openConnection() as HttpURLConnection
-                connection.requestMethod = "GET"
-                connection.connectTimeout = 8000
-                connection.readTimeout = 8000
-
-                if (connection.responseCode != HttpURLConnection.HTTP_OK) return@runCatching
-
-                val response = connection.inputStream.bufferedReader().use { it.readText() }
-                val results = JSONArray(response)
-                for (index in 0 until results.length()) {
-                    val item = results.optJSONObject(index) ?: continue
-                    if (item.optString("type") != "video") continue
-
-                    val candidateVideoId = item.optString("videoId").trim()
-                    if (!candidateVideoId.isYouTubeVideoId() || candidateVideoId in excludedIds) continue
-
-                    val score = scoreCandidate(
-                        candidateTitle = item.optString("title"),
-                        candidateArtist = item.optString("author"),
-                        candidateDurationText = sequenceOf("durationText", "duration", "lengthText")
-                            .map(item::optString)
-                            .firstOrNull { it.isNotBlank() },
-                    ) ?: continue
-                    if (score > (bestCandidate?.second ?: Int.MIN_VALUE)) {
-                        bestCandidate = candidateVideoId to score
-                    }
-                }
-            }
+            // Do not lose an exact result to a timeout in a redundant second search.
+            val exactScore = 120 + (if (artists.isEmpty()) 0 else 70) +
+                (if (expectedDurationSeconds == null) 0 else 30)
+            if ((bestCandidate?.second ?: 0) >= exactScore) return bestCandidate?.first
         }
 
         return bestCandidate?.first
     }
 
     return searchReplacement(SearchFilter.Song)
-        ?: searchReplacement(SearchFilter.Video)
-        ?: searchOmadaReplacement()
+        ?: if (searchVideos) searchReplacement(SearchFilter.Video) else null
 }
 
 /**
@@ -1259,6 +1638,35 @@ private fun parseReplacementDurationSeconds(value: String?): Int? {
 private fun failedStreamClientKey(videoId: String, clientName: String): String =
     "$videoId:${clientName.trim().uppercase()}"
 
+private fun streamClientProtocolKey(client: YouTubeClient): String =
+    "${client.clientName.trim().uppercase()}:${client.clientVersion.trim()}"
+
+private fun isStreamClientProtocolTemporarilyBlocked(client: YouTubeClient): Boolean {
+    val key = streamClientProtocolKey(client)
+    val blockedUntil = failedStreamClientProtocolsUntil[key] ?: return false
+    if (blockedUntil <= System.currentTimeMillis()) {
+        failedStreamClientProtocolsUntil.remove(key, blockedUntil)
+        return false
+    }
+    Timber.d(
+        "Skipping temporarily incompatible Innertube client %s %s",
+        client.clientName,
+        client.clientVersion,
+    )
+    return true
+}
+
+private fun restStreamClientProtocol(client: YouTubeClient, reason: String) {
+    failedStreamClientProtocolsUntil[streamClientProtocolKey(client)] =
+        System.currentTimeMillis() + STREAM_CLIENT_PROTOCOL_BACKOFF_MS
+    Timber.w(
+        "Temporarily resting Innertube client protocol %s %s after %s",
+        client.clientName,
+        client.clientVersion,
+        reason,
+    )
+}
+
 private fun isStreamClientTemporarilyBlocked(videoId: String, clientName: String): Boolean {
     val key = failedStreamClientKey(videoId, clientName)
     val blockedUntil = failedStreamClientsUntil[key] ?: return false
@@ -1287,11 +1695,44 @@ private fun markStreamClientFailedByName(videoId: String, clientName: String) {
         System.currentTimeMillis() + STREAM_CLIENT_FAILURE_BACKOFF_MS
 }
 
+private fun videoResolverClientKey(videoId: String, client: YouTubeClient): String =
+    "$videoId:${client.clientName}:${client.clientVersion}"
+
+private fun isVideoResolverClientTemporarilyBlocked(videoId: String, client: YouTubeClient): Boolean {
+    val key = videoResolverClientKey(videoId, client)
+    val blockedUntil = failedVideoResolverClientsUntil[key] ?: return false
+    if (blockedUntil <= System.currentTimeMillis()) {
+        failedVideoResolverClientsUntil.remove(key, blockedUntil)
+        return false
+    }
+    return true
+}
+
+private fun markVideoResolverClientFailed(videoId: String, client: YouTubeClient) {
+    failedVideoResolverClientsUntil[videoResolverClientKey(videoId, client)] =
+        System.currentTimeMillis() + STREAM_CLIENT_FAILURE_BACKOFF_MS
+}
+
+private fun clearVideoResolverClientFailures(videoId: String) {
+    val prefix = "$videoId:"
+    failedVideoResolverClientsUntil.keys.removeIf { it.startsWith(prefix) }
+}
+
 private fun registerStreamClientPlaybackRejection(videoId: String, clientName: String) {
     if (clientName.isBlank()) return
 
     val key = failedStreamClientKey(videoId, clientName)
     val now = System.currentTimeMillis()
+    if (clientName.trim().uppercase().startsWith("IOS")) {
+        streamClientPlaybackRejections.remove(key)
+        markStreamClientFailedByName(videoId, clientName)
+        Timber.w(
+            "Temporarily blocked spc-gated Innertube client %s immediately for %s",
+            clientName,
+            videoId,
+        )
+        return
+    }
     val firstRejectionAt = streamClientPlaybackRejections[key]
 
     if (
@@ -1299,6 +1740,7 @@ private fun registerStreamClientPlaybackRejection(videoId: String, clientName: S
         now - firstRejectionAt > STREAM_CLIENT_REJECTION_WINDOW_MS
     ) {
         streamClientPlaybackRejections[key] = now
+        requestCipherStateRefresh(clientName)
         Timber.w(
             "Refreshing rejected Innertube client %s once before temporary exclusion for %s",
             clientName,
@@ -1319,21 +1761,35 @@ private fun registerStreamClientPlaybackRejection(videoId: String, clientName: S
 private fun Uri.streamClientName(): String? =
     getQueryParameter("c")?.trim()?.takeIf { it.isNotBlank() }
 
-private fun formatCacheKey(
-    videoId: String,
-    audioQualityFormat: AudioQualityFormat,
-    connectionMetered: Boolean
-): String = "$videoId:${audioQualityFormat.name}:$connectionMetered"
+/** Read-only snapshot for another output; never changes local playback recovery state. */
+internal fun cachedPlaybackStreamForOutput(videoId: String): Uri? =
+    CubicPlaybackResolver.cachedStreamUri(videoId)
+        ?: synchronized(formatCacheLock) {
+            if (videoId in forceFormatResolveIds) return@synchronized null
+            formatCache.entries.firstOrNull { (key, uri) ->
+                key.startsWith("$videoId:") && !uri.isExpiredSoon()
+            }?.value
+        }
 
 fun invalidateFormatCache(
     videoId: String? = null,
     markClientFailed: Boolean = false,
     rejectedUri: Uri? = null,
 ) {
+    if (videoId.isNullOrBlank()) {
+        CubicPlaybackResolver.clear()
+    } else {
+        CubicPlaybackResolver.invalidate(
+            videoId,
+            rejectCurrentClient = markClientFailed,
+            rejectedClientName = rejectedUri?.streamClientName(),
+        )
+    }
     synchronized(formatCacheLock) {
         if (videoId.isNullOrBlank()) {
             val count = formatCache.size
             formatCache.clear()
+            formatExpiryByUrl.clear()
             forceFormatResolveIds.clear()
             failedStreamClientsUntil.clear()
             streamClientPlaybackRejections.clear()
@@ -1343,11 +1799,12 @@ fun invalidateFormatCache(
             val removedUris = formatCache.keys
                 .filter { it.startsWith(prefix) }
                 .mapNotNull { formatCache.remove(it) }
+            removedUris.forEach { formatExpiryByUrl.remove(it.toString()) }
             if (markClientFailed) {
-                val rejectedClients = mutableSetOf<String>()
-                rejectedUri?.streamClientName()?.let(rejectedClients::add)
-                removedUris.mapNotNullTo(rejectedClients) { it.streamClientName() }
-                rejectedClients.forEach { clientName ->
+                // Clearing every quality's cache entry must not quarantine unrelated clients.
+                val rejectedClient = rejectedUri?.streamClientName()
+                    ?: removedUris.firstNotNullOfOrNull { it.streamClientName() }
+                rejectedClient?.let { clientName ->
                     registerStreamClientPlaybackRejection(videoId, clientName)
                 }
             }
@@ -1370,67 +1827,63 @@ private fun Throwable.httpStatusCode(): Int? = when (this) {
     else -> cause?.httpStatusCode()
 }
 
-private fun Throwable.looksLikeBrokenYouTubeSession(): Boolean {
-    val status = httpStatusCode() ?: return false
-    val text = buildString {
-        append(message.orEmpty())
-        append(' ')
-        append(cause?.message.orEmpty())
-    }
-    return status == 400 ||
-        status == 401 ||
-        status == 403 ||
-        (status in 500..599 && text.contains("backendError", ignoreCase = true))
-}
+private fun PlayerResponse.StreamingData?.expiresInSecondsValue(): Long? =
+    this?.expiresInSeconds
+        ?.toString()
+        ?.trim('"')
+        ?.toDoubleOrNull()
+        ?.toLong()
+        ?.takeIf { it > 0L }
 
-private fun applyPlaybackSessionForResolver(useAccountSession: Boolean = false): Boolean {
-    val visitorData = Store.getIosVisitorData().ifBlank { Innertube.DEFAULT_VISITOR_DATA }
-    if (!useAccountSession || System.currentTimeMillis() < playbackAuthQuarantinedUntilMs) {
-        YouTubeSessionStore.applyPlaybackNoAuth(visitorData)
-        return false
-    }
-
-    return YouTubeSessionStore.applyCurrentSession() != null
-}
-
-private fun invalidateYouTubePlaybackSession(videoId: String, clientName: String, cause: Throwable) {
+private fun rememberStreamExpiry(uri: Uri, streamingData: PlayerResponse.StreamingData?) {
     val now = System.currentTimeMillis()
-    synchronized(sessionRecoveryLock) {
-        if (now - lastSessionRecoveryMs < 120_000L) {
-            Timber.w(cause, "YouTube session already invalidated recently; skipping duplicate reset for %s", videoId)
-            return
-        }
-        lastSessionRecoveryMs = now
-    }
+    val responseExpiry = streamingData.expiresInSecondsValue()
+        ?.let { seconds -> now + seconds.coerceAtMost(24 * 60 * 60L) * 1000L }
+    val urlExpiry = uri.getQueryParameter("expire")
+        ?.toLongOrNull()
+        ?.times(1000L)
+        ?.takeIf { it > now }
+    val expiresAt = listOfNotNull(responseExpiry, urlExpiry).minOrNull()
+        ?: now + STREAM_CACHE_FALLBACK_TTL_MS
+    formatExpiryByUrl[uri.toString()] = expiresAt
+}
 
-    Timber.w(
-        cause,
-        "Invalidating YouTube playback session after %s failed for %s with HTTP %s",
-        clientName,
-        videoId,
-        cause.httpStatusCode()
-    )
-    playbackAuthQuarantinedUntilMs = System.currentTimeMillis() + 30 * 60 * 1000L
+private suspend fun renewAnonymousPlaybackIdentity(videoId: String, cause: Throwable): Boolean {
+    val now = System.currentTimeMillis()
+    val shouldRenew = synchronized(sessionRecoveryLock) {
+        if (now - lastAnonymousIdentityRenewalMs < ANONYMOUS_IDENTITY_RENEWAL_COOLDOWN_MS) {
+            false
+        } else {
+            lastAnonymousIdentityRenewalMs = now
+            true
+        }
+    }
+    if (!shouldRenew) return false
+
+    Timber.w(cause, "Blazify playback recovery: renewing anonymous visitor for %s", videoId)
+    Store.invalidateAnonymousPlaybackIdentity()
+    val freshVisitor = withTimeoutOrNull(8_000L) { Store.getIosVisitorData() }
+        ?.takeIf { it.isNotBlank() }
+        ?: return false
+    clearFailedStreamClients(videoId)
     invalidateFormatCache(videoId)
-    Store.invalidatePlaybackIdentity()
-    YouTubeSessionStore.applyPlaybackNoAuth(Store.getIosVisitorData().ifBlank { Innertube.DEFAULT_VISITOR_DATA })
+    consumeForceFormatResolve(videoId)
     appContext().preferences.edit()
-        .remove(LAST_SUCCESSFUL_YT_CLIENT_AUTH_KEY)
         .remove(LAST_SUCCESSFUL_YT_CLIENT_NOAUTH_KEY)
         .apply()
+    Timber.i("Blazify playback recovery: anonymous visitor renewed for %s (%d chars)", videoId, freshVisitor.length)
+    return true
 }
 
 private fun Uri.isExpiredSoon(): Boolean {
-    val expiresAt = getQueryParameter("expire")?.toLongOrNull()?.times(1000) ?: return false
-    return System.currentTimeMillis() >= expiresAt - FORMAT_CACHE_EXPIRY_SAFETY_MS
+    val now = System.currentTimeMillis()
+    val urlExpiry = getQueryParameter("expire")?.toLongOrNull()?.times(1000L)
+    val trackedExpiry = formatExpiryByUrl[toString()]
+    val expiresAt = listOfNotNull(urlExpiry, trackedExpiry).minOrNull() ?: return false
+    val expired = now >= expiresAt - FORMAT_CACHE_EXPIRY_SAFETY_MS
+    if (expired) formatExpiryByUrl.remove(toString())
+    return expired
 }
-
-private fun Cache.safeIsCached(key: String, position: Long, length: Long): Boolean =
-    runCatching { isCached(key, position, length) }.getOrDefault(false)
-
-private fun Cache.safeHasCachedSpan(key: String, position: Long): Boolean =
-    runCatching { getCachedBytes(key, position, -1L) > 0L || getCachedSpans(key).isNotEmpty() }
-        .getOrDefault(false)
 
 @UnstableApi
 fun DataSpec.process(
@@ -1439,92 +1892,90 @@ fun DataSpec.process(
     connectionMetered: Boolean,
     chunkedPlayback: Boolean = true,
     useCachedFormatUrl: Boolean = true
-): DataSpec = runBlocking( Dispatchers.IO ) {
+): DataSpec {
     if (!isNetworkConnected(appContext())) {
         throw NoInternetException()
     }
 
-    val cacheKey = formatCacheKey(videoId, audioQualityFormat, connectionMetered)
-    val forceNetwork = consumeForceFormatResolve(videoId)
-    var formatUri = synchronized(formatCacheLock) {
-        if (forceNetwork || !useCachedFormatUrl) {
-            formatCache.remove(cacheKey)
-            if (forceNetwork) {
-                Timber.w("Forcing fresh stream URL resolution for %s", videoId)
-            } else {
-                Timber.d("Bypassing cached stream URL for %s", videoId)
-            }
-            null
-        } else {
-            formatCache[cacheKey]?.takeUnless { cachedUri ->
-            cachedUri.isExpiredSoon().also { expired ->
-                if (expired) {
-                    Timber.d("Cached stream URL expired/near-expired for %s; resolving again", videoId)
-                    formatCache.remove(cacheKey)
-                }
-            }
-            }
-        }
+    if (!useCachedFormatUrl) {
+        CubicPlaybackResolver.invalidate(videoId, rejectCurrentClient = false)
     }
+    consumeForceFormatResolve(videoId)
 
-    if (formatUri == null) {
-        var attempt = 0
-        var lastException: Exception? = null
-
-        while (attempt < STREAM_RESOLVE_RETRIES && formatUri == null) {
-            attempt++
-            try {
-                formatUri = resolvePrimaryFormatUrl(videoId, audioQualityFormat, connectionMetered, isFallback = false)
-            } catch (e: Exception) {
-                lastException = e
-                Timber.w(e, "Stream extraction failed on attempt %d/%d for %s", attempt, STREAM_RESOLVE_RETRIES, videoId)
-                if (attempt < STREAM_RESOLVE_RETRIES) {
-                    delay(500L * attempt)
-                }
-            }
-        }
-
-        if (formatUri == null) {
-            formatUri = runCatching {
-                resolveAlternateProviderFormatUrl(videoId, audioQualityFormat, connectionMetered)
-            }.onFailure { fallbackError ->
-                Timber.w(fallbackError, "Alternate stream providers failed for %s", videoId)
-            }.getOrNull()
-        }
-
-        val newlyResolvedUri = formatUri ?: throw (lastException ?: UnplayableException())
-        synchronized(formatCacheLock) {
-            formatCache[cacheKey] = newlyResolvedUri
-        }
-        formatUri = newlyResolvedUri
-    } else {
-        Timber.d("Using cached stream URL for %s", videoId)
-    }
-
-    val resolvedFormatUri = formatUri ?: throw UnplayableException()
-    val resolvedSpec = withUri(resolvedFormatUri)
-    if (!chunkedPlayback) {
-        return@runBlocking if (length >= 0L) {
-            resolvedSpec.subrange(uriPositionOffset, length)
-        } else {
-            resolvedSpec.subrange(uriPositionOffset)
-        }
-    }
-
-    val resolvedLength = if (length >= 0) minOf(length, CHUNK_LENGTH) else CHUNK_LENGTH
-    resolvedSpec.subrange(uriPositionOffset, resolvedLength)
+    return CubicPlaybackResolver.process(
+        dataSpec = this,
+        videoId = videoId,
+        audioQualityFormat = audioQualityFormat,
+        connectionMetered = connectionMetered,
+        allowBoundedRange = chunkedPlayback,
+    )
 }
 
 //<editor-fold defaultstate="collapsed" desc="Data source factories">
 @UnstableApi
+internal fun createCubicPlaybackResolvingDataSourceFactory(
+    context: AndroidContext,
+    audioQualityFormat: AudioQualityFormat,
+    maintainSongMetadata: Boolean,
+): DataSource.Factory {
+    val playbackHttpClient = NetworkClientFactory.getClientWithTimeout(15, 30)
+        .newBuilder()
+        .cache(null)
+        .build()
+    val upstreamFactory = DefaultDataSource.Factory(
+        context,
+        OkHttpDataSource.Factory(playbackHttpClient)
+            .setDefaultRequestProperties(
+                mapOf(
+                    "Accept" to "*/*",
+                    "Accept-Encoding" to "identity",
+                )
+            ),
+    )
+
+    return ResolvingDataSource.Factory(upstreamFactory) { dataSpec ->
+        if (dataSpec.key?.startsWith(RADIO_MEDIA_ID_PREFIX) == true) {
+            // Live radio belongs to Cubic's MediaSession, but is not a YouTube ID and must not
+            // be cached as a finite music file or sent through the YouTube resolver.
+            return@Factory dataSpec.buildUpon()
+                .setLength(C.LENGTH_UNSET.toLong())
+                .setFlags(dataSpec.flags or DataSpec.FLAG_DONT_CACHE_IF_LENGTH_UNKNOWN)
+                .build()
+        }
+        val videoId = dataSpec.key
+            ?: dataSpec.uri.getQueryParameter("v")
+            ?: dataSpec.uri.toString().substringAfter("watch?v=")
+        val isLocal = dataSpec.uri.scheme == ContentResolver.SCHEME_CONTENT ||
+            dataSpec.uri.scheme == ContentResolver.SCHEME_FILE
+
+        if (isLocal) {
+            PlaybackSourceMonitor.report(PlaybackSourceKind.Local, videoId)
+            return@Factory dataSpec
+        }
+
+        if (maintainSongMetadata) {
+            CoroutineScope(Threads.DATASPEC_DISPATCHER).launch { upsertSongInfo(videoId) }
+        }
+
+        dataSpec.process(videoId, audioQualityFormat, context.isConnectionMetered())
+            .buildUpon()
+            .setKey(videoId)
+            .build()
+    }
+}
+
+@UnstableApi
 fun PlayerServiceModern.createDataSourceFactory(): DataSource.Factory {
     downloadCache = MyDownloadHelper.getDownloadCache(applicationContext)
-    val upstreamFactory = appContext().okHttpDataSourceFactory
+    val resolvingDataSourceFactory = createCubicPlaybackResolvingDataSourceFactory(
+        context = applicationContext,
+        audioQualityFormat = audioQualityFormat,
+        maintainSongMetadata = true,
+    )
 
     val lruCacheFactory = CacheDataSource.Factory()
         .setCache(cache)
-        .setUpstreamDataSourceFactory(upstreamFactory)
-        .setFlags(FLAG_IGNORE_CACHE_ON_ERROR)
+        .setUpstreamDataSourceFactory(resolvingDataSourceFactory)
 
     val cacheDataSourceFactory = CacheDataSource.Factory()
         .setCache(downloadCache)
@@ -1532,112 +1983,215 @@ fun PlayerServiceModern.createDataSourceFactory(): DataSource.Factory {
         .setCacheWriteDataSinkFactory(null)
         .setFlags(FLAG_IGNORE_CACHE_ON_ERROR)
 
-    // Resolve before the cache layer, like OpenTune. This prevents a partial cached span
-    // from being treated as the whole stream and surfacing as mid-song EOF.
+    // Completed downloads are checked first, then Cubic's playback cache. Only a true cache
+    // miss reaches the streaming resolver, matching the stable cache-first player pipeline.
     return ResolvingDataSource.Factory(cacheDataSourceFactory) { dataSpec ->
+        if (dataSpec.key?.startsWith(RADIO_MEDIA_ID_PREFIX) == true) {
+            return@Factory dataSpec.buildUpon()
+                .setLength(C.LENGTH_UNSET.toLong())
+                .setFlags(dataSpec.flags or DataSpec.FLAG_DONT_CACHE_IF_LENGTH_UNKNOWN)
+                .build()
+        }
         val videoId = dataSpec.key
             ?: dataSpec.uri.toString().substringAfter("watch?v=")
         val isLocal = dataSpec.uri.scheme == ContentResolver.SCHEME_CONTENT || dataSpec.uri.scheme == ContentResolver.SCHEME_FILE
 
-        if (isLocal) {
+        if (isLocal || MyDownloadHelper.isDownloadCached(videoId)) {
             PlaybackSourceMonitor.report(PlaybackSourceKind.Local, videoId)
-            return@Factory dataSpec
         }
+        dataSpec.buildUpon().setKey(videoId).build()
+    }
+}
 
-        if (MyDownloadHelper.isDownloadCached(videoId)) {
-            PlaybackSourceMonitor.report(PlaybackSourceKind.Local, videoId)
-            return@Factory dataSpec
+private val downloadStreamUrls = java.util.concurrent.ConcurrentHashMap<String, Uri>()
+private val rejectedDownloadClients = java.util.concurrent.ConcurrentHashMap<String, Long>()
+private val downloadHttpClient by lazy {
+    NetworkClientFactory.getClientWithTimeout(15, 30).newBuilder().cache(null).build()
+}
+
+internal fun invalidateDownloadStream(videoId: String) {
+    downloadStreamUrls.remove(videoId)
+}
+
+internal fun resetDownloadStreamRecovery(videoId: String) {
+    invalidateDownloadStream(videoId)
+    rejectedDownloadClients.keys.removeAll { it.startsWith("$videoId:") }
+}
+
+internal fun rejectDownloadStream(videoId: String) {
+    val uri = downloadStreamUrls.remove(videoId) ?: return
+    val clientName = uri.getQueryParameter("c") ?: return
+    val version = uri.getQueryParameter("cver") ?: return
+    val now = android.os.SystemClock.elapsedRealtime()
+    rejectedDownloadClients.entries.removeAll { it.value <= now }
+    rejectedDownloadClients["$videoId:$clientName:$version"] = now + 5 * 60_000L
+}
+
+private fun isDownloadClientRejected(videoId: String, client: YouTubeClient): Boolean =
+    (rejectedDownloadClients["$videoId:${client.clientName}:${client.clientVersion}"] ?: 0L) >
+        android.os.SystemClock.elapsedRealtime()
+
+private fun downloadRequestHeaders(uri: Uri): Map<String, String> {
+    val client = INNERTUBEX_DOWNLOAD_CLIENTS.firstOrNull {
+        it.clientName == uri.getQueryParameter("c") &&
+            it.clientVersion == uri.getQueryParameter("cver")
+    }
+    return buildMap {
+        put("Accept", "*/*")
+        put("Accept-Encoding", "identity")
+        // InnerTubeX deliberately omits client identity headers for these media transports.
+        if (client != null && client.clientName !in setOf("ANDROID_VR", "VISIONOS", "TVHTML5_SIMPLY")) {
+            put("User-Agent", client.userAgent)
+            client.playbackOrigin()?.let { put("Origin", it) }
+            client.playbackReferer()?.let { put("Referer", it) }
         }
+    }
+}
 
-        val networkAvailable = isNetworkConnected(applicationContext)
-        if (!networkAvailable && (
-                downloadCache.safeHasCachedSpan(videoId, dataSpec.position) ||
-                    cache.safeHasCachedSpan(videoId, dataSpec.position)
-            )
-        ) {
-            PlaybackSourceMonitor.report(PlaybackSourceKind.Local, videoId)
-            return@Factory dataSpec
-        }
-
-        val requiredCachedLength =
-            if (dataSpec.length >= 0L) {
-                dataSpec.length
-            } else {
-                val contentLength =
-                    runBlocking(Dispatchers.IO) {
-                        Database.formatTable.findContentLengthOf(videoId).first()
-                    } ?: runCatching {
-                        downloadCache.getContentMetadata(videoId)
-                            .get(ContentMetadata.KEY_CONTENT_LENGTH, -1L)
-                    }.getOrNull()?.takeIf { it > 0L } ?: runCatching {
-                        cache.getContentMetadata(videoId)
-                            .get(ContentMetadata.KEY_CONTENT_LENGTH, -1L)
-                    }.getOrNull()?.takeIf { it > 0L }
-
-                contentLength?.let { (it - dataSpec.position).takeIf { remaining -> remaining > 0L } }
-            }
-
-        if (requiredCachedLength != null) {
-            val isFullyCached =
-                downloadCache.safeIsCached(videoId, dataSpec.position, requiredCachedLength) ||
-                    cache.safeIsCached(videoId, dataSpec.position, requiredCachedLength)
-            if (isFullyCached) {
-                PlaybackSourceMonitor.report(PlaybackSourceKind.Local, videoId)
-                return@Factory dataSpec
-            }
-        }
-
-        // Only upsert info if we are actually resolving (cache miss)
-        CoroutineScope(Threads.DATASPEC_DISPATCHER).launch { upsertSongInfo(videoId) }
-
-        // Always resolve URL for non-local files and ensure key is set to videoId
-        // This ensures CacheDataSource uses the correct key even if URI changes
-        runCatching {
-            dataSpec.process(videoId, audioQualityFormat, applicationContext.isConnectionMetered())
-                .buildUpon()
-                .setKey(videoId)
+private fun validateDownloadStream(uri: Uri): Boolean {
+    val length = uri.getQueryParameter("clen")?.toLongOrNull()
+    val offsets = listOf(0L, 512L * 1024L, 1024L * 1024L)
+        .filter { length == null || it < length }
+    return try {
+        offsets.all { offset ->
+            val request = okhttp3.Request.Builder().url(uri.toString())
+                .apply { downloadRequestHeaders(uri).forEach { (name, value) -> header(name, value) } }
+                .header("Range", "bytes=$offset-$offset")
                 .build()
-        }.onFailure {
-            Timber.e(it, "Failed to resolve playback DataSpec for %s.", videoId)
-        }.getOrThrow()
+            val call = downloadHttpClient.newCall(request)
+            call.timeout().timeout(8, java.util.concurrent.TimeUnit.SECONDS)
+            call.execute().use { response ->
+                val contentType = response.header("Content-Type").orEmpty().lowercase()
+                val rangeStart = response.header("Content-Range")
+                    ?.substringAfter("bytes ", "")?.substringBefore('-')?.toLongOrNull()
+                val validRange = when (response.code) {
+                    206 -> rangeStart == offset
+                    200 -> offset == 0L
+                    else -> false
+                }
+                validRange &&
+                    (contentType.startsWith("audio/") || contentType.startsWith("application/octet-stream")) &&
+                    (response.body?.byteStream()?.read() ?: -1) != -1
+            }
+        }
+    } catch (_: java.io.IOException) {
+        false
     }
 }
 
 @UnstableApi
-fun MyDownloadHelper.createDataSourceFactory(): DataSource.Factory {
-    val upstreamFactory = appContext().okHttpDataSourceFactory
+private fun DataSpec.withDownloadStream(uri: Uri): DataSpec {
+    val replacedHeaders = setOf("range", "user-agent", "origin", "referer", "cookie", "authorization")
+    val headers = httpRequestHeaders.filterKeys { it.lowercase() !in replacedHeaders } +
+        downloadRequestHeaders(uri)
+    return buildUpon().setUri(uri).setHttpRequestHeaders(headers).build()
+}
 
-    val resolvingDataSourceFactory = ResolvingDataSource.Factory(upstreamFactory) { dataSpec ->
-        val sourceVideoId = dataSpec.uri.getQueryParameter("v")
-            ?.takeIf { it.isYouTubeVideoId() }
-            ?: dataSpec.uri.toString().substringAfter("watch?v=").substringBefore('&')
-        val downloadId = dataSpec.key
-            ?.takeIf { it.isYouTubeVideoId() }
-            ?: sourceVideoId
-        
-        CoroutineScope(Threads.DATASPEC_DISPATCHER).launch { upsertSongInfo(downloadId) }
+@UnstableApi
+private fun DataSpec.processInnertubeXDownload(
+    videoId: String,
+    audioQualityFormat: AudioQualityFormat,
+    connectionMetered: Boolean,
+): DataSpec = runBlocking(Dispatchers.IO) {
+    if (!isNetworkConnected(appContext())) throw NoInternetException()
+    downloadStreamUrls[videoId]?.let { return@runBlocking withDownloadStream(it) }
 
-        runCatching {
-            dataSpec.process(
-                videoId = sourceVideoId,
+    var lastFailure: Throwable? = null
+    repeat(STREAM_RESOLVE_RETRIES) { attempt ->
+        val resolvedUri = runCatching {
+            getInnertubePlayerFormatUrl(
+                videoId = videoId,
                 audioQualityFormat = audioQualityFormat,
-                connectionMetered = appContext().isConnectionMetered(),
-                chunkedPlayback = false,
-                useCachedFormatUrl = false
+                connectionMetered = connectionMetered,
+                forDownload = true,
             )
-                .buildUpon()
-                // A recovered source may use another video ID, but DownloadManager and the
-                // cache must continue to own the original song identity.
-                .setKey(downloadId)
-                .build()
-        }.onFailure {
-            Timber.e(
-                it,
-                "Failed to resolve download DataSpec for %s (source=%s).",
-                downloadId,
-                sourceVideoId,
+        }.onFailure { error ->
+            lastFailure = error
+            Timber.w(
+                error,
+                "InnertubeX download resolution failed on attempt %d/%d for %s",
+                attempt + 1,
+                STREAM_RESOLVE_RETRIES,
+                videoId,
             )
-        }.getOrThrow()
+        }.getOrNull()
+
+        if (resolvedUri != null) {
+            downloadStreamUrls[videoId] = resolvedUri
+            return@runBlocking withDownloadStream(resolvedUri)
+        }
+
+        if (attempt < STREAM_RESOLVE_RETRIES - 1) delay(500L * (attempt + 1))
+    }
+
+    throw (lastFailure as? Exception ?: UnplayableException())
+}
+
+@UnstableApi
+fun MyDownloadHelper.createDataSourceFactory(): DataSource.Factory {
+    // Keep the extracting client's headers and download-specific IOException retry semantics.
+    val upstreamFactory = androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(downloadHttpClient)
+
+    val resolvingDataSourceFactory = DataSource.Factory {
+        fun resolveDownload(dataSpec: DataSpec): DataSpec {
+            val sourceVideoId = dataSpec.uri.takeIf { it.isHierarchical }?.getQueryParameter("v")
+                ?.takeIf { it.isYouTubeVideoId() }
+                ?: dataSpec.key?.takeIf { it.isYouTubeVideoId() }
+                ?: dataSpec.uri.toString().substringAfter("watch?v=").substringBefore('&')
+            val downloadId = dataSpec.key
+                ?.takeIf { it.isYouTubeVideoId() }
+                ?: sourceVideoId
+
+            CoroutineScope(Threads.DATASPEC_DISPATCHER).launch { upsertSongInfo(downloadId) }
+
+            return runCatching {
+                dataSpec.processInnertubeXDownload(
+                    videoId = sourceVideoId,
+                    audioQualityFormat = audioQualityFormat,
+                    connectionMetered = appContext().isConnectionMetered()
+                )
+                    .buildUpon()
+                    // A recovered source may use another video ID, but DownloadManager and the
+                    // cache must continue to own the original song identity.
+                    .setKey(downloadId)
+                    .build()
+            }.onFailure {
+                Timber.e(
+                    it,
+                    "Failed to resolve download DataSpec for %s (source=%s).",
+                    downloadId,
+                    sourceVideoId,
+                )
+            }.getOrThrow()
+        }
+
+        BoundedDownloadDataSource(
+            upstream = upstreamFactory.createDataSource(),
+            resolve = ::resolveDownload,
+            refreshAfterRangeFailure = refresh@{ original, error ->
+                val sourceVideoId = original.uri.takeIf { it.isHierarchical }
+                    ?.getQueryParameter("v")
+                    ?.takeIf { it.isYouTubeVideoId() }
+                    ?: original.key?.takeIf { it.isYouTubeVideoId() }
+                    ?: return@refresh null
+                val responseCode = generateSequence<Throwable>(error) { it.cause }
+                    .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>()
+                    .firstOrNull()
+                    ?.responseCode
+                if (responseCode !in setOf(403, 410, 416)) {
+                    return@refresh null
+                }
+
+                rejectDownloadStream(sourceVideoId)
+                Timber.w(
+                    "Refreshing rejected download stream for %s at byte=%d http=%d",
+                    sourceVideoId,
+                    original.position,
+                    responseCode,
+                )
+                resolveDownload(original)
+            },
+        )
     }
 
     // DownloadManager owns the writable download cache. Returning only the resolver here

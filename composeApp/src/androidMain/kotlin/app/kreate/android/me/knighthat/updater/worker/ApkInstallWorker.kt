@@ -32,6 +32,13 @@ class ApkInstallWorker {
         private const val NOTIFICATION_ID = 1001
         private const val MIN_VALID_APK_SIZE_BYTES = 32 * 1024L
         private const val DIRECT_DOWNLOAD_URL = "https://thecub.netlify.app/cubicmusic"
+
+        data class DownloadProgress(
+            val fraction: Float,
+            val bytesDownloaded: Long,
+            val bytesTotal: Long,
+            val bytesPerSecond: Long
+        )
         private var progressUpdateJob: Job? = null
         private var currentDownloadId: Long = -1
         private var currentContext: Context? = null
@@ -166,7 +173,9 @@ class ApkInstallWorker {
             expectedVersionName: String? = null,
             onProgress: (Float) -> Unit = {},
             onComplete: () -> Unit = {},
-            onError: (String) -> Unit = {}
+            onError: (String) -> Unit = {},
+            onProgressDetails: (DownloadProgress) -> Unit = {},
+            openFallbackOnError: Boolean = true
         ) {
             // Cancel any existing download first
             cancelDownload()
@@ -182,7 +191,9 @@ class ApkInstallWorker {
                 expectedVersionName = expectedVersionName,
                 onProgress = onProgress,
                 onComplete = onComplete,
-                onError = onError
+                onError = onError,
+                onProgressDetails = onProgressDetails,
+                openFallbackOnError = openFallbackOnError
             )
         }
    // Delete downloaded APK manually (NOT cancel)
@@ -234,14 +245,21 @@ fun deleteDownloadedApk(fileName: String): Boolean {
             val apkFile = getTargetFile(fileName)
             return apkFile.takeIf { isExpectedUpdateApk(it, expectedVersionName) }
         }
+
+        fun getDownloadedApkSizeBytes(fileName: String, expectedVersionName: String? = null): Long =
+            getDownloadedApkFile(fileName, expectedVersionName)?.length() ?: 0L
         
         // Install already downloaded APK
-        fun installDownloadedApk(context: Context, fileName: String, expectedVersionName: String? = null): Boolean {
+        fun installDownloadedApk(
+            context: Context,
+            fileName: String,
+            expectedVersionName: String? = null,
+            openFallbackOnError: Boolean = true
+        ): Boolean {
             return try {
                 val apkFile = getDownloadedApkFile(fileName, expectedVersionName)
                 if (apkFile != null) {
-                    installApk(context, apkFile)
-                    true
+                    installApk(context, apkFile, openFallbackOnError)
                 } else {
                     false
                 }
@@ -258,7 +276,9 @@ fun deleteDownloadedApk(fileName: String): Boolean {
             expectedVersionName: String? = null,
             onProgress: (Float) -> Unit = {},
             onComplete: () -> Unit = {},
-            onError: (String) -> Unit = {}
+            onError: (String) -> Unit = {},
+            onProgressDetails: (DownloadProgress) -> Unit = {},
+            openFallbackOnError: Boolean = true
         ) {
             try {
                 // Clean up any previous downloads
@@ -310,7 +330,14 @@ fun deleteDownloadedApk(fileName: String): Boolean {
                 currentDownloadId = downloadId
                 
                 // Start polling for progress
-                startProgressPolling(context, downloadManager, downloadId, onProgress, onComplete, onError)
+                startProgressPolling(
+                    context = context,
+                    downloadManager = downloadManager,
+                    downloadId = downloadId,
+                    onProgress = onProgress,
+                    onProgressDetails = onProgressDetails,
+                    onError = onError
+                )
                 
                 // Register receiver to handle download completion
                 val receiver = object : BroadcastReceiver() {
@@ -323,7 +350,8 @@ fun deleteDownloadedApk(fileName: String): Boolean {
                                 id,
                                 expectedVersionName,
                                 onComplete,
-                                onError
+                                onError,
+                                openFallbackOnError
                             )
                             unregisterReceiver(context)
                         }
@@ -356,7 +384,7 @@ fun deleteDownloadedApk(fileName: String): Boolean {
                     e.message ?: context.getString(R.string.apk_unknown_error)
                 )
                 onError(errorMessage)
-                openDirectDownloadFallback(context, errorMessage)
+                if (openFallbackOnError) openDirectDownloadFallback(context, errorMessage)
                 cleanup()
             }
         }
@@ -399,7 +427,8 @@ fun deleteDownloadedApk(fileName: String): Boolean {
             downloadId: Long,
             expectedVersionName: String?,
             onComplete: () -> Unit,
-            onError: (String) -> Unit
+            onError: (String) -> Unit,
+            openFallbackOnError: Boolean
         ) {
             // Stop progress polling
             progressUpdateJob?.cancel()
@@ -419,13 +448,17 @@ fun deleteDownloadedApk(fileName: String): Boolean {
                         // Get downloaded file path
                         @Suppress("DEPRECATION")
                         val uriString = cursor.getString(cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI))
-                        val fileUri = Uri.parse(uriString)
                         val downloadedFile = currentTargetFile
+                        val fileUri = uriString?.takeIf { it.isNotBlank() }?.let(Uri::parse)
+                            ?: downloadedFile?.let(Uri::fromFile)
+                            ?: Uri.EMPTY
 
                         if (!isValidApkFile(downloadedFile)) {
                             downloadedFile?.delete()
                             onError(context.getString(R.string.apk_download_invalid_file))
-                            openDirectDownloadFallback(context, context.getString(R.string.apk_download_invalid_file))
+                            if (openFallbackOnError) {
+                                openDirectDownloadFallback(context, context.getString(R.string.apk_download_invalid_file))
+                            }
                             cleanup()
                             cursor.close()
                             return
@@ -434,7 +467,9 @@ fun deleteDownloadedApk(fileName: String): Boolean {
                         if (!isExpectedUpdateApk(downloadedFile, expectedVersionName, context)) {
                             downloadedFile?.delete()
                             onError(context.getString(R.string.apk_folder_stale_update))
-                            openDirectDownloadFallback(context, context.getString(R.string.apk_folder_stale_update))
+                            if (openFallbackOnError) {
+                                openDirectDownloadFallback(context, context.getString(R.string.apk_folder_stale_update))
+                            }
                             cleanup()
                             cursor.close()
                             return
@@ -472,7 +507,7 @@ fun deleteDownloadedApk(fileName: String): Boolean {
                         }
                         currentTargetFile?.delete()
                         onError(errorMsg)
-                        openDirectDownloadFallback(context, errorMsg)
+                        if (openFallbackOnError) openDirectDownloadFallback(context, errorMsg)
                     }
                 }
             }
@@ -487,7 +522,7 @@ fun deleteDownloadedApk(fileName: String): Boolean {
             downloadManager: DownloadManager,
             downloadId: Long,
             onProgress: (Float) -> Unit,
-            onComplete: () -> Unit,
+            onProgressDetails: (DownloadProgress) -> Unit,
             onError: (String) -> Unit
         ) {
             progressUpdateJob?.cancel()
@@ -495,7 +530,9 @@ fun deleteDownloadedApk(fileName: String): Boolean {
             
             progressUpdateJob = CoroutineScope(Dispatchers.IO).launch {
                 var lastProgress = -1
-                
+                var lastBytes = 0L
+                var lastSampleTime = System.currentTimeMillis()
+
                 while (pollingActive) {
                     try {
                         delay(500) // Poll every 500ms
@@ -510,23 +547,38 @@ fun deleteDownloadedApk(fileName: String): Boolean {
                             @Suppress("DEPRECATION")
                             val bytesTotal = cursor.getLong(cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
                             
-                            if (bytesTotal > 0) {
-                                val progress = bytesDownloaded.toFloat() / bytesTotal.toFloat()
-                                val progressPercent = (progress * 100).toInt()
-                                
-                                // Only update if progress changed
-                                if (progressPercent != lastProgress) {
-                                    lastProgress = progressPercent
-                                    
-                                    // Update UI on main thread
-                                    launch(Dispatchers.Main) {
-                                        onProgress(progress)
-                                    }
-                                    
-                                    // Update notification
-                                    updateDownloadNotification(context, progressPercent)
-                                }
+                            val now = System.currentTimeMillis()
+                            val elapsedMs = (now - lastSampleTime).coerceAtLeast(1L)
+                            val bytesDelta = (bytesDownloaded - lastBytes).coerceAtLeast(0L)
+                            val bytesPerSecond = (bytesDelta * 1000L) / elapsedMs
+                            val progress = if (bytesTotal > 0L) {
+                                (bytesDownloaded.toFloat() / bytesTotal.toFloat()).coerceIn(0f, 1f)
+                            } else {
+                                0f
                             }
+                            val progressPercent = (progress * 100).toInt()
+
+                            // Push byte-level telemetry every poll so the UI can show size and
+                            // transfer speed even while DownloadManager is still resolving total size.
+                            launch(Dispatchers.Main) {
+                                onProgress(progress)
+                                onProgressDetails(
+                                    DownloadProgress(
+                                        fraction = progress,
+                                        bytesDownloaded = bytesDownloaded.coerceAtLeast(0L),
+                                        bytesTotal = bytesTotal.coerceAtLeast(0L),
+                                        bytesPerSecond = bytesPerSecond
+                                    )
+                                )
+                            }
+
+                            if (bytesTotal > 0L && progressPercent != lastProgress) {
+                                lastProgress = progressPercent
+                                updateDownloadNotification(context, progressPercent)
+                            }
+
+                            lastBytes = bytesDownloaded.coerceAtLeast(0L)
+                            lastSampleTime = now
                             
                             // Check if download is complete or failed
                             @Suppress("DEPRECATION")
@@ -536,6 +588,7 @@ fun deleteDownloadedApk(fileName: String): Boolean {
                                 cursor.close()
                                 break
                             } else if (status == DownloadManager.STATUS_PAUSED) {
+                                pollingActive = false
                                 currentTargetFile?.delete()
                                 launch(Dispatchers.Main) {
                                     onError(context.getString(R.string.apk_download_error_paused))
@@ -704,7 +757,11 @@ fun deleteDownloadedApk(fileName: String): Boolean {
             notificationManager.notify(NOTIFICATION_ID + 1, builder.build())
         }
         
-        private fun installApk(context: Context, apkFile: File): Boolean {
+        private fun installApk(
+            context: Context,
+            apkFile: File,
+            openFallbackOnError: Boolean = true
+        ): Boolean {
             return try {
                 val fileUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                     FileProvider.getUriForFile(
@@ -737,13 +794,15 @@ fun deleteDownloadedApk(fileName: String): Boolean {
                 true
             } catch (e: Exception) {
                 e.printStackTrace()
-                openDirectDownloadFallback(
-                    context,
-                    context.getString(
-                        R.string.apk_install_failed_with_reason,
-                        e.message ?: context.getString(R.string.apk_download_failed)
+                if (openFallbackOnError) {
+                    openDirectDownloadFallback(
+                        context,
+                        context.getString(
+                            R.string.apk_install_failed_with_reason,
+                            e.message ?: context.getString(R.string.apk_download_failed)
+                        )
                     )
-                )
+                }
                 false
             }
         }

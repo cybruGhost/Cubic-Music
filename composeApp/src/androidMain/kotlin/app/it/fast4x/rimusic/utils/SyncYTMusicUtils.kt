@@ -25,7 +25,11 @@ import app.it.fast4x.rimusic.ui.components.tab.toolbar.DynamicColor
 import app.it.fast4x.rimusic.ui.components.tab.toolbar.MenuIcon
 import app.it.fast4x.rimusic.ui.screens.settings.isYouTubeSyncEnabled
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
@@ -38,6 +42,7 @@ import kotlinx.coroutines.sync.withLock
 import android.widget.Toast
 import app.it.fast4x.rimusic.cleanPrefix
 import timber.log.Timber
+import java.util.concurrent.atomic.AtomicLong
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Module-level cache & timestamp
@@ -47,12 +52,24 @@ private val ytmAlbumThumbnailCache = mutableMapOf<String, String?>()
 private var lastFullAccountSyncAtMs = 0L
 private var lastFullAccountSyncKey = ""
 private val ytmAccountSyncMutex = Mutex()
+private val ytmSyncOperationsLock = Any()
+private val ytmSyncOperations = mutableMapOf<String, Deferred<Boolean>>()
+private val ytmSyncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+private val ytmSyncGeneration = AtomicLong(0L)
+private const val YTM_SYNC_FRESH_MS = 24L * 60L * 60L * 1000L
+private val ytmSyncPreferences by lazy {
+    app.it.fast4x.rimusic.appContext().getSharedPreferences(
+        "ytm_library_sync_v1",
+        android.content.Context.MODE_PRIVATE,
+    )
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Internal data types
 // ─────────────────────────────────────────────────────────────────────────────
 
 private data class SessionLibraryScope(
+    val sessionId: String,
     val cookie: String,
     val authUser: String?,
     val pageId: String?
@@ -147,20 +164,23 @@ private suspend fun <T> safeYtmCall(
     maxRetries: Int = 1,
     block: suspend () -> Result<T>,
 ): T? = withContext(Dispatchers.IO) {
-    if (appRunningInBackground) {
+    if (!isYouTubeSyncEnabled() || appRunningInBackground) {
         Timber.d("YTM sync call skipped in background label=%s", label)
         return@withContext null
     }
     repeat(maxRetries) { attempt ->
         try {
             return@withContext withTimeout(timeoutMs) {
-                if (appRunningInBackground) {
+                if (!isYouTubeSyncEnabled() || appRunningInBackground) {
                     Timber.d("YTM sync call aborted in background label=%s", label)
                     null
                 } else {
                     block().getOrNull()
                 }
             }
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            return@withContext null
         } catch (error: Exception) {
             Timber.w(error, "YTM sync call failed label=%s attempt=%s/%s", label, attempt + 1, maxRetries)
             if (attempt == maxRetries - 1) return@withContext null
@@ -179,6 +199,7 @@ private fun currentSessionLibraryScope(): SessionLibraryScope? {
     val session = YouTubeSessionStore.applyCurrentSession() ?: return null
     val cookie = session.cookie.takeIf { it.isNotBlank() } ?: return null
     return SessionLibraryScope(
+        sessionId = session.sessionId,
         cookie = cookie,
         authUser = session.authUser.trim().takeUnless { it.isBlank() || it.equals("null", ignoreCase = true) },
         pageId = session.pageId.trim().takeUnless { it.isBlank() || it.equals("null", ignoreCase = true) },
@@ -186,7 +207,119 @@ private fun currentSessionLibraryScope(): SessionLibraryScope? {
 }
 
 private fun SessionLibraryScope.syncIdentityKey(): String =
-    listOf(cookie.take(48), authUser.orEmpty(), pageId.orEmpty()).joinToString("|")
+    listOf(sessionId, authUser.orEmpty(), pageId.orEmpty()).joinToString("|")
+
+private fun SessionLibraryScope.syncStampKey(label: String): String {
+    val account = syncIdentityKey().hashCode().toUInt().toString(16)
+    val section = label.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
+    return "${account}_$section"
+}
+
+private fun SessionLibraryScope.isSyncFresh(label: String): Boolean {
+    val savedAt = ytmSyncPreferences.getLong(syncStampKey(label), 0L)
+    val age = System.currentTimeMillis() - savedAt
+    return savedAt > 0L && age in 0 until YTM_SYNC_FRESH_MS
+}
+
+private fun SessionLibraryScope.markSyncFresh(label: String) {
+    ytmSyncPreferences.edit().putLong(syncStampKey(label), System.currentTimeMillis()).apply()
+}
+
+private fun SessionLibraryScope.ensureCurrent() {
+    if (!isYouTubeSyncEnabled()) {
+        throw CancellationException("YouTube Music sync was disabled")
+    }
+    val current = YouTubeSessionStore.getCurrentSession()
+    if (current?.sessionId != sessionId || current.cookie != cookie ||
+        current.authUser.trim() != authUser.orEmpty() ||
+        current.pageId.trim() != pageId.orEmpty()) {
+        throw kotlinx.coroutines.CancellationException("YouTube account changed during playlist sync")
+    }
+}
+
+private fun launchDurableYtmSync(
+    label: String,
+    onComplete: ((Boolean) -> Unit)?,
+    force: Boolean = false,
+    cacheResult: Boolean = true,
+    block: suspend () -> Boolean,
+) {
+    if (!isYouTubeSyncEnabled()) {
+        onComplete?.let { callback ->
+            ytmSyncScope.launch(Dispatchers.Main.immediate) { callback(false) }
+        }
+        return
+    }
+    val requestedScope = currentSessionLibraryScope()
+    if (!force && cacheResult && requestedScope?.isSyncFresh(label) == true) {
+        onComplete?.let { callback ->
+            ytmSyncScope.launch(Dispatchers.Main.immediate) { callback(true) }
+        }
+        return
+    }
+    val generation = ytmSyncGeneration.get()
+    val operationKey = "${requestedScope?.syncIdentityKey().orEmpty()}:$label"
+    ytmSyncScope.launch {
+        val operation = synchronized(ytmSyncOperationsLock) {
+            ytmSyncOperations[operationKey]?.takeIf { it.isActive }
+                ?: ytmSyncScope.async {
+                    try {
+                        if (generation != ytmSyncGeneration.get() || !isYouTubeSyncEnabled()) {
+                            return@async false
+                        }
+                        YouTubeSessionStore.applyCurrentSession()
+                            ?.let { YtmSessionApi.ensureScopedSession(it) }
+                        val synced = if (generation == ytmSyncGeneration.get() && isYouTubeSyncEnabled()) block()
+                        else false
+                        if (synced && cacheResult) {
+                            requestedScope?.ensureCurrent()
+                            requestedScope?.markSyncFresh(label)
+                        }
+                        synced
+                    } catch (error: kotlinx.coroutines.CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        Timber.e(error, "Durable YTM sync failed label=%s", label)
+                        false
+                    }
+                }.also { ytmSyncOperations[operationKey] = it }
+        }
+
+        val synced = try {
+            operation.await()
+        } finally {
+            synchronized(ytmSyncOperationsLock) {
+                if (ytmSyncOperations[operationKey] === operation) {
+                    ytmSyncOperations.remove(operationKey)
+                }
+            }
+        }
+
+        onComplete?.let { callback ->
+            withContext(Dispatchers.Main.immediate) { callback(synced) }
+        }
+    }
+}
+
+fun cancelPendingYtmSync() {
+    ytmSyncGeneration.incrementAndGet()
+    val operations = synchronized(ytmSyncOperationsLock) {
+        ytmSyncOperations.values.toList().also { ytmSyncOperations.clear() }
+    }
+    operations.forEach { it.cancel(CancellationException("YouTube Music sync disabled")) }
+    lastFullAccountSyncAtMs = 0L
+    lastFullAccountSyncKey = ""
+}
+
+private suspend fun commitPlaylistSync(scope: SessionLibraryScope?, block: Database.() -> Unit) =
+    withContext(Dispatchers.IO) {
+        scope?.ensureCurrent()
+        app.it.fast4x.rimusic.DatabaseInitializer.Instance.runInTransaction {
+            scope?.ensureCurrent()
+            Database.block()
+            scope?.ensureCurrent()
+        }
+    }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Song normalisatio
@@ -267,7 +400,7 @@ private suspend fun findExistingYtmPlaylist(browseId: String, title: String): Pl
         val allPlaylists = Database.playlistTable.allAsPreview().first().map { it.playlist }
         val candidates = playlistIdCandidates(browseId)
         allPlaylists.firstOrNull { it.isYoutubePlaylist && !it.browseId.isNullOrBlank() && candidates.contains(it.browseId.trim()) }
-            ?: allPlaylists.firstOrNull { it.isYoutubePlaylist && normalizedPlaylistName(it.name) == normalizedPlaylistName(title) }
+
     }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -278,8 +411,8 @@ private suspend fun fetchRemotePlaylistSongs(
     sessionScope: SessionLibraryScope?,
     playlistId: String,
     browseId: String,
-    timeoutMs: Long = 12_000L,
-): List<PlaylistSyncSong> = withContext(Dispatchers.IO) {
+    timeoutMs: Long = 90_000L,
+): List<PlaylistSyncSong>? = withContext(Dispatchers.IO) {
     val isLikedMusicPlaylist = playlistId.equals("LM", ignoreCase = true) || browseId.equals("LM", ignoreCase = true)
 
     val sessionSongs = sessionScope?.let { scope ->
@@ -288,10 +421,8 @@ private suspend fun fetchRemotePlaylistSongs(
                 YtmSessionApi.fetchLikedSongs(scope.cookie, scope.authUser, scope.pageId)
             }?.takeIf { it.isNotEmpty() }
         } else {
-            playlistIdCandidates(playlistId, browseId).firstNotNullOfOrNull { candidateId ->
-                safeYtmCall(label = "sessionPlaylistSongs:$candidateId", timeoutMs = timeoutMs) {
-                    YtmSessionApi.fetchPlaylistSongs(scope.cookie, candidateId, scope.authUser, scope.pageId)
-                }?.takeIf { it.isNotEmpty() }
+            safeYtmCall(label = "sessionPlaylistSongs:$playlistId", timeoutMs = timeoutMs) {
+                YtmSessionApi.fetchPlaylistSongs(scope.cookie, playlistId.removePrefix("VL"), scope.authUser, scope.pageId)
             }
         }
         directSongs?.map { remoteSong ->
@@ -311,13 +442,13 @@ private suspend fun fetchRemotePlaylistSongs(
         }
     }
 
-    if (!sessionSongs.isNullOrEmpty()) {
+    if (sessionSongs != null) {
         return@withContext sessionSongs
             .filter { it.song.id.isNotBlank() && it.song.title.isNotBlank() }
             .distinctBy { it.song.id }
     }
 
-    if (sessionScope?.requiresScopedSessionResults == true) {
+    if (sessionScope != null && !isLikedMusicPlaylist) {
         Timber.w(
             "Skipping unscoped playlist fallback for scoped session authUser=%s pageId=%s playlistId=%s browseId=%s",
             sessionScope.authUser,
@@ -325,7 +456,7 @@ private suspend fun fetchRemotePlaylistSongs(
             playlistId,
             browseId
         )
-        return@withContext emptyList()
+        return@withContext null
     }
 
     // Fallback: use YtMusic API
@@ -354,40 +485,69 @@ private suspend fun fetchRemotePlaylistSongs(
 
 private suspend fun syncSessionPlaylists(scope: SessionLibraryScope): Boolean =
     withContext(Dispatchers.IO) {
-        withTimeoutOrNull(60_000L) {
-            val remotePlaylists = safeYtmCall("sessionPlaylists") {
+        withTimeoutOrNull(600_000L) {
+            val remotePlaylists = safeYtmCall("sessionPlaylists", timeoutMs = 60_000L) {
                 YtmSessionApi.fetchPlaylists(scope.cookie, scope.authUser, scope.pageId)
             }?.distinctBy { playlistIdentityKey(it.playlistId, it.title) } ?: return@withTimeoutOrNull false
 
             if (remotePlaylists.isEmpty()) return@withTimeoutOrNull false
 
-            val syncedBrowseIds = mutableSetOf<String>()
+            scope.ensureCurrent()
+            var allSucceeded = true
             remotePlaylists.forEachIndexed { index, remotePlaylist ->
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                scope.ensureCurrent()
                 if (remotePlaylist.playlistId.isBlank() || remotePlaylist.title.isBlank()) return@forEachIndexed
 
                 val remoteBrowseId = remotePlaylist.playlistId.trim()
                 val localPlaylist = findExistingYtmPlaylist(browseId = remoteBrowseId, title = remotePlaylist.title)
-                syncedBrowseIds += remoteBrowseId
+                scope.ensureCurrent()
 
                 val playlist = (localPlaylist ?: Playlist(
                     name = remotePlaylist.title, browseId = remoteBrowseId, isYoutubePlaylist = true
                 )).copy(name = remotePlaylist.title, browseId = remoteBrowseId, isYoutubePlaylist = true)
 
-                val localSongCount = if ((localPlaylist?.id ?: 0) > 0) {
-                    Database.songPlaylistMapTable.allSongsOf(localPlaylist!!.id).first().size
-                } else 0
+                // A matching count does not mean a matching playlist: tracks can be replaced or
+                // reordered without changing the count. Always refresh the actual remote entries.
+                if (index > 0) delay(650L)
+                val remoteSongs = fetchRemotePlaylistSongs(
+                    sessionScope = scope,
+                    playlistId = remotePlaylist.playlistId,
+                    browseId = remoteBrowseId,
+                )
 
-                val remoteSongCount = parseRemoteSongCount(remotePlaylist.songCount, remotePlaylist.subtitle)
-                val shouldFetchSongs = localSongCount <= 0 || (remoteSongCount > 0 && localSongCount != remoteSongCount)
-                if (index > 0 && shouldFetchSongs) delay(650L)
+                if (remoteSongs == null) {
+                    allSucceeded = false
+                    Timber.w(
+                        "Skipping YTM playlist update title=%s browseId=%s because no songs were returned",
+                        remotePlaylist.title,
+                        remoteBrowseId
+                    )
+                    return@forEachIndexed
+                }
 
-                val remoteSongs = if (!shouldFetchSongs) emptyList()
-                else fetchRemotePlaylistSongs(sessionScope = scope, playlistId = remotePlaylist.playlistId, browseId = remoteBrowseId)
+                val reportedSongCount = parseRemoteSongCount(
+                    remotePlaylist.songCount,
+                    remotePlaylist.subtitle,
+                )
+                val existingSongCount = localPlaylist?.let { existing ->
+                    Database.songPlaylistMapTable.allSongsOf(existing.id).first().size
+                } ?: 0
+                if (remoteSongs.isEmpty() && (reportedSongCount > 0 || existingSongCount > 0)) {
+                    allSucceeded = false
+                    Timber.w(
+                        "Preserving YTM playlist title=%s browseId=%s: remote=%d local=%d but fetch returned empty",
+                        remotePlaylist.title,
+                        remoteBrowseId,
+                        reportedSongCount,
+                        existingSongCount,
+                    )
+                    return@forEachIndexed
+                }
 
-                Database.asyncTransaction {
+                commitPlaylistSync(scope) {
                     val playlistId = if (playlist.id > 0) { playlistTable.update(playlist); playlist.id } else playlistTable.insert(playlist)
-                    if (remoteSongs.isNotEmpty()) {
+                    run {
                         remoteSongs.forEach { remoteSong ->
                             songTable.insertIgnore(remoteSong.song)
                             remoteSong.artists.forEach { artist ->
@@ -402,25 +562,26 @@ private suspend fun syncSessionPlaylists(scope: SessionLibraryScope): Boolean =
                             }
                         }
                         songPlaylistMapTable.clear(playlistId)
-                        songPlaylistMapTable.updateReplace(remoteSongs.mapIndexed { i, remoteSong ->
+                        val mappings = remoteSongs.mapIndexed { i, remoteSong ->
                             app.it.fast4x.rimusic.models.SongPlaylistMap(
                                 songId = remoteSong.song.id,
                                 playlistId = playlistId,
                                 position = i,
                                 setVideoId = remoteSong.setVideoId
                             )
-                        })
+                        }
+                        songPlaylistMapTable.upsert(mappings)
+                        check(songPlaylistMapTable.countSongsOf(playlistId) == mappings.size) {
+                            "YTM playlist mapping failed for ${remotePlaylist.playlistId}"
+                        }
                     }
                 }
             }
 
-            // Unmark local playlists that are no longer remote
-            Database.playlistTable.allAsPreview().first().map { it.playlist }
-                .filter { it.isYoutubePlaylist && it.browseId !in syncedBrowseIds }
-                .forEach { Database.playlistTable.update(it.copy(isYoutubePlaylist = false, browseId = null)) }
-
-            cleanupDuplicateYtmPlaylists()
-            true
+            // Another signed-in account may own playlists missing from this library.
+            // Without an ownership column, absence is not evidence of remote deletion.
+            scope.ensureCurrent()
+            allSucceeded
         } ?: false
     }
 
@@ -432,39 +593,68 @@ private suspend fun syncSessionPlaylists(scope: SessionLibraryScope): Boolean =
  * Sync a single private YTM playlist. All DB access is on [Dispatchers.IO].
  */
 @OptIn(UnstableApi::class)
-fun ytmPrivatePlaylistSync(playlist: Playlist, playlistId: Long) {
-    if (!playlist.isYoutubePlaylist || playlist.browseId.isNullOrBlank()) {
-        Timber.d("ytmPrivatePlaylistSync skipped: playlist %s is not a YT playlist", playlist.name)
-        return
-    }
-
-    CoroutineScope(Dispatchers.IO).launch {
+suspend fun ytmPrivatePlaylistSync(playlist: Playlist, playlistId: Long): Boolean =
+    withContext(Dispatchers.IO) {
+        if (!isYouTubeSyncEnabled()) return@withContext false
+        if (!playlist.isYoutubePlaylist || playlist.browseId.isNullOrBlank()) return@withContext false
         runCatching {
-            val browseId = playlist.browseId ?: return@launch
-            val remotePlaylist = safeYtmCall(label = "ytmPrivatePlaylistSync:$browseId", timeoutMs = 30_000L) {
-                YtMusic.getPlaylist(playlistId = browseId).completed()
-            } ?: return@launch
+            val browseId = playlist.browseId ?: return@withContext false
+            val scope = currentSessionLibraryScope() ?: return@withContext false
+            val normalizedSongs = fetchRemotePlaylistSongs(
+                sessionScope = scope,
+                playlistId = browseId,
+                browseId = browseId,
+                timeoutMs = 90_000L,
+            )
+            if (normalizedSongs == null) return@withContext false
+            if (normalizedSongs.isEmpty() &&
+                Database.songPlaylistMapTable.allSongsOf(playlistId).first().isNotEmpty()
+            ) {
+                Timber.w(
+                    "Preserving local YTM playlist id=%s browseId=%s after an unconfirmed empty response",
+                    playlistId,
+                    browseId,
+                )
+                return@withContext false
+            }
 
-            val normalizedSongs = remotePlaylist.songs
-                .map { it.asNormalizedSong() }
-                .filter { it.id.isNotBlank() && it.title.isNotBlank() }
-                .distinctBy { it.id }
-
-            Database.asyncTransaction {
-                val currentPlaylist = playlist.copy(id = playlistId, isEditable = remotePlaylist.isEditable == true || playlist.isEditable)
+            commitPlaylistSync(scope) {
+                val currentPlaylist = playlist.copy(id = playlistId)
                 playlistTable.insertIgnore(currentPlaylist)
                 playlistTable.update(currentPlaylist)
-                normalizedSongs.forEach(songTable::insertIgnore)
-                if (normalizedSongs.isNotEmpty()) {
-                    songPlaylistMapTable.clear(currentPlaylist.id)
-                    songPlaylistMapTable.updateReplace(normalizedSongs.mapIndexed { index, song ->
-                        app.it.fast4x.rimusic.models.SongPlaylistMap(songId = song.id, playlistId = currentPlaylist.id, position = index)
-                    })
+                normalizedSongs.forEach { remoteSong ->
+                    songTable.insertIgnore(remoteSong.song)
+                    remoteSong.artists.forEach { artist ->
+                        artistTable.upsert(artist)
+                        songArtistMapTable.insertIgnore(
+                            app.it.fast4x.rimusic.models.SongArtistMap(remoteSong.song.id, artist.id)
+                        )
+                    }
+                    remoteSong.album?.let { album ->
+                        albumTable.insertIgnore(album)
+                        songAlbumMapTable.map(remoteSong.song.id, album.id)
+                    }
+                }
+                songPlaylistMapTable.clear(currentPlaylist.id)
+                val mappings = normalizedSongs.mapIndexed { index, remoteSong ->
+                    app.it.fast4x.rimusic.models.SongPlaylistMap(
+                        songId = remoteSong.song.id,
+                        playlistId = currentPlaylist.id,
+                        position = index,
+                        setVideoId = remoteSong.setVideoId,
+                    )
+                }
+                songPlaylistMapTable.upsert(mappings)
+                check(songPlaylistMapTable.countSongsOf(currentPlaylist.id) == mappings.size) {
+                    "YTM playlist mapping failed for $browseId"
                 }
             }
-        }.onFailure { Timber.e(it, "ytmPrivatePlaylistSync failed playlistId=%s browseId=%s", playlistId, playlist.browseId) }
+            true
+        }.onFailure {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            Timber.e(it, "ytmPrivatePlaylistSync failed playlistId=%s browseId=%s", playlistId, playlist.browseId)
+        }.getOrDefault(false)
     }
-}
 
 /**
  * Import subscribed YTM artists. Guaranteed to run on [Dispatchers.IO].
@@ -483,7 +673,8 @@ suspend fun importYTMSubscribedChannels(): Boolean = withContext(Dispatchers.IO)
         val ytmArtists = sessionArtists.orEmpty()
             .filter { it.browseId.isNotBlank() && it.name.isNotBlank() }
 
-        if (ytmArtists.isEmpty()) return@withContext false
+        if (sessionArtists == null) return@withContext false
+        if (ytmArtists.isEmpty()) return@withContext true
 
         ytmArtists.forEach { remoteArtist ->
             val localArtist = Database.artistTable.findById(remoteArtist.browseId).first()
@@ -513,6 +704,7 @@ suspend fun importYTMSubscribedChannels(): Boolean = withContext(Dispatchers.IO)
             .map { it.copy(isYoutubeArtist = false, bookmarkedAt = null) }
             .forEach(Database.artistTable::update)
     }.onFailure {
+        if (it is kotlinx.coroutines.CancellationException) throw it
         Timber.e(it, "importYTMSubscribedChannels failed")
         return@withContext false
     }
@@ -534,7 +726,8 @@ suspend fun importYTMLikedAlbums(): Boolean = withContext(Dispatchers.IO) {
         val ytmAlbums = sessionAlbums.orEmpty()
             .filter { it.browseId.isNotBlank() && it.title.isNotBlank() }
 
-        if (ytmAlbums.isEmpty()) return@withContext false
+        if (sessionAlbums == null) return@withContext false
+        if (ytmAlbums.isEmpty()) return@withContext true
 
         ytmAlbums.forEach { remoteAlbum ->
             val localAlbum = Database.albumTable.findById(remoteAlbum.browseId).first()
@@ -561,6 +754,7 @@ suspend fun importYTMLikedAlbums(): Boolean = withContext(Dispatchers.IO) {
             .map { it.copy(isYoutubeAlbum = false, bookmarkedAt = null) }
             .also(Database.albumTable::updateReplace)
     }.onFailure {
+        if (it is kotlinx.coroutines.CancellationException) throw it
         Timber.e(it, "importYTMLikedAlbums failed")
         return@withContext false
     }
@@ -570,9 +764,10 @@ suspend fun importYTMLikedAlbums(): Boolean = withContext(Dispatchers.IO) {
 /**
  * Import liked YTM playlists. Guaranteed to run on [Dispatchers.IO].
  */
-suspend fun importYTMLikedPlaylists(): Boolean = withContext(Dispatchers.IO) {
-    if (!isYouTubeSyncEnabled()) return@withContext false
+suspend fun importYTMLikedPlaylists(): Boolean = refreshYtmPlaylists(manual = false)
 
+suspend fun refreshYtmPlaylists(manual: Boolean = true): Boolean = withContext(Dispatchers.IO) {
+    if (!isYouTubeSyncEnabled()) return@withContext false
     val sessionScope = currentSessionLibraryScope() ?: return@withContext false
     syncSessionPlaylists(sessionScope)
 }
@@ -588,7 +783,7 @@ suspend fun importYTMLikedSongs(): Boolean = withContext(Dispatchers.IO) {
         YtmSessionApi.fetchLikedSongs(sessionScope.cookie, sessionScope.authUser, sessionScope.pageId)
     }
     val fallbackSongs = if (sessionSongs.isNullOrEmpty() && !sessionScope.requiresScopedSessionResults) {
-        fetchRemotePlaylistSongs(sessionScope = sessionScope, playlistId = "LM", browseId = "LM")
+        fetchRemotePlaylistSongs(sessionScope = sessionScope, playlistId = "LM", browseId = "LM").orEmpty()
     } else emptyList()
 
     if (sessionSongs.isNullOrEmpty() && fallbackSongs.isEmpty()) return@withContext false
@@ -635,6 +830,7 @@ suspend fun importYTMLikedSongs(): Boolean = withContext(Dispatchers.IO) {
             }
         }
     }.onFailure {
+        if (it is kotlinx.coroutines.CancellationException) throw it
         Timber.e(it, "importYTMLikedSongs failed")
         return@withContext false
     }
@@ -645,7 +841,7 @@ suspend fun importYTMLikedSongs(): Boolean = withContext(Dispatchers.IO) {
  * Full account sync. Guaranteed to run on [Dispatchers.IO].
  * Rate-limited to once per minute.
  */
-suspend fun syncSelectedYtmAccountData(): Boolean = withContext(Dispatchers.IO) {
+suspend fun syncSelectedYtmAccountData(force: Boolean = false): Boolean = withContext(Dispatchers.IO) {
     if (!isYouTubeSyncEnabled()) return@withContext false
     if (appRunningInBackground) return@withContext false
     val sessionScope = currentSessionLibraryScope() ?: return@withContext false
@@ -654,23 +850,36 @@ suspend fun syncSelectedYtmAccountData(): Boolean = withContext(Dispatchers.IO) 
 
         val now = System.currentTimeMillis()
         val syncKey = sessionScope.syncIdentityKey()
-        if (syncKey == lastFullAccountSyncKey && now - lastFullAccountSyncAtMs < 60_000L) {
-            return@withLock false
+        if (!force && syncKey == lastFullAccountSyncKey && now - lastFullAccountSyncAtMs < 60_000L) {
+            return@withLock true
         }
 
         val syncSteps = listOf(
             "liked songs" to ::importYTMLikedSongs,
-            "playlists" to ::importYTMLikedPlaylists,
             "artists" to ::importYTMSubscribedChannels,
             "albums" to ::importYTMLikedAlbums,
+            "playlists" to ::importYTMLikedPlaylists,
         )
 
         var syncedAny = false
         syncSteps.forEach { (label, syncStep) ->
             if (appRunningInBackground) return@withLock syncedAny
+            if (!force && sessionScope.isSyncFresh(label)) {
+                syncedAny = true
+                return@forEach
+            }
             runCatching { syncStep() }
-                .onSuccess { syncedAny = syncedAny || it }
-                .onFailure { Timber.e(it, "syncSelectedYtmAccountData failed while syncing %s", label) }
+                .onSuccess { synced ->
+                    if (synced) {
+                        sessionScope.ensureCurrent()
+                        sessionScope.markSyncFresh(label)
+                        syncedAny = true
+                    }
+                }
+                .onFailure {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    Timber.e(it, "syncSelectedYtmAccountData failed while syncing %s", label)
+                }
         }
 
         if (syncedAny) {
@@ -680,6 +889,43 @@ suspend fun syncSelectedYtmAccountData(): Boolean = withContext(Dispatchers.IO) 
         syncedAny
     }
 }
+
+fun requestYtmAccountSync(
+    force: Boolean = false,
+    onComplete: ((Boolean) -> Unit)? = null,
+) = launchDurableYtmSync("account", onComplete, force = force, cacheResult = false) {
+    syncSelectedYtmAccountData(force = force)
+}
+
+fun requestYtmPlaylistLibrarySync(
+    force: Boolean = false,
+    onComplete: ((Boolean) -> Unit)? = null,
+) = launchDurableYtmSync("playlists", onComplete, force = force) {
+    refreshYtmPlaylists(manual = true)
+}
+
+fun requestYtmPrivatePlaylistSync(
+    playlist: Playlist,
+    playlistId: Long,
+    onComplete: ((Boolean) -> Unit)? = null,
+) = launchDurableYtmSync("playlist:${playlist.browseId}", onComplete, cacheResult = false) {
+    ytmPrivatePlaylistSync(playlist, playlistId)
+}
+
+fun requestYtmLikedSongsSync(
+    force: Boolean = false,
+    onComplete: ((Boolean) -> Unit)? = null,
+) = launchDurableYtmSync("liked songs", onComplete, force = force, block = ::importYTMLikedSongs)
+
+fun requestYtmArtistsSync(
+    force: Boolean = false,
+    onComplete: ((Boolean) -> Unit)? = null,
+) = launchDurableYtmSync("artists", onComplete, force = force, block = ::importYTMSubscribedChannels)
+
+fun requestYtmAlbumsSync(
+    force: Boolean = false,
+    onComplete: ((Boolean) -> Unit)? = null,
+) = launchDurableYtmSync("albums", onComplete, force = force, block = ::importYTMLikedAlbums)
 
 /**
  * Remove a song from a YTM playlist. Guaranteed to run on [Dispatchers.IO].

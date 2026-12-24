@@ -94,7 +94,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.navigation.compose.rememberNavController
 import app.kreate.android.BuildConfig
 import app.kreate.android.R
-import app.kreate.android.Threads
 import android.graphics.Bitmap
 import androidx.palette.graphics.Palette
 import app.cubic.android.core.network.NetworkClientFactory
@@ -113,7 +112,7 @@ import app.it.fast4x.compose.persist.PersistMap
 import app.it.fast4x.compose.persist.PersistMapOwner
 import app.it.fast4x.compose.persist.LocalPersistMap
 import it.fast4x.innertube.utils.LocalePreferences
-import it.fast4x.innertube.utils.NewPipeDownloaderImpl
+import it.fast4x.innertube.utils.NewPipeUtils
 import it.fast4x.innertube.utils.ProxyPreferenceItem
 import it.fast4x.innertube.utils.ProxyPreferences
 import it.fast4x.innertube.utils.getProxy
@@ -240,7 +239,6 @@ import me.knighthat.invidious.Invidious
 import me.knighthat.piped.Piped
 import app.kreate.android.me.knighthat.utils.Toaster
 import okhttp3.OkHttpClient
-import org.schabi.newpipe.extractor.NewPipe
 import timber.log.Timber
 import java.net.Proxy
 import java.util.Locale
@@ -477,12 +475,10 @@ class MainActivity :
         proxy = proxy,
         cacheDir = externalCacheDir ?: cacheDir
     )
-    // Fix: Pass a lambda that returns OkHttpClient, not the proxy directly
-    NewPipe.init( 
-        NewPipeDownloaderImpl {
-            NetworkClientFactory.getClient()
-        } 
-    )
+    // Keep NewPipe on the same client stack used by playback, downloads, and warmup.
+    NewPipeUtils.init {
+        NetworkClientFactory.getClient()
+    }
 }
         setContent {
             val colorPaletteMode by rememberPreference(colorPaletteModeKey, ColorPaletteMode.Dark)
@@ -533,7 +529,7 @@ class MainActivity :
             ) {
                 with(preferences) {
                     val colorPaletteName =
-                        getEnum(colorPaletteNameKey, ColorPaletteName.Dynamic)
+                        getEnum(colorPaletteNameKey, ColorPaletteName.Default)
                     val colorPaletteMode = getEnum(colorPaletteModeKey, ColorPaletteMode.Dark)
                     val thumbnailRoundness =
                         getEnum(thumbnailRoundnessKey, ThumbnailRoundness.Heavy)
@@ -583,7 +579,7 @@ class MainActivity :
                     PlayerBackgroundColors.BlurredCoverColor
                 )
                 val colorPaletteName =
-                    preferences.getEnum(colorPaletteNameKey, ColorPaletteName.Dynamic)
+                    preferences.getEnum(colorPaletteNameKey, ColorPaletteName.Default)
                 val isDynamicPalette = colorPaletteName == ColorPaletteName.Dynamic
                 val isCoverColor =
                     playerBackgroundColors == PlayerBackgroundColors.CoverColorGradient ||
@@ -594,15 +590,12 @@ class MainActivity :
                     return
                 }
 
-                // If the URL is null or empty, return to the default palette with violet accent
+                // If the URL is null or empty, return to the default orange palette
                 if (url.isNullOrEmpty()) {
                     val colorPaletteMode = preferences.getEnum(colorPaletteModeKey, ColorPaletteMode.Dark)
                     val isPicthBlack = colorPaletteMode == ColorPaletteMode.PitchBlack
                     val isDark = colorPaletteMode == ColorPaletteMode.Dark || isPicthBlack || (colorPaletteMode == ColorPaletteMode.System && isSystemInDarkTheme)
-                    
-                    // Create a palette with fixed violet accent
-                    val violetAccent = Color(0.54509807f, 0.36078432f, 0.9647059f) // Couleur violette
-                    val defaultColorPalette = dynamicColorPaletteOf(violetAccent, isDark)
+                    val defaultColorPalette = colorPaletteOf(ColorPaletteName.Default, colorPaletteMode, isDark)
                     setSystemBarAppearance(defaultColorPalette.isDark)
                     appearance = appearance.copy(
                         colorPalette = if (!isPicthBlack) defaultColorPalette else defaultColorPalette.copy(
@@ -762,10 +755,7 @@ class MainActivity :
                             customColorKey,
                                 -> {
                                 val colorPaletteName =
-                                    sharedPreferences.getEnum(
-                                        colorPaletteNameKey,
-                                        ColorPaletteName.Dynamic
-                                    )
+                                    sharedPreferences.getEnum(colorPaletteNameKey, ColorPaletteName.Default)
 
                                 val colorPaletteMode =
                                     sharedPreferences.getEnum(
@@ -857,7 +847,7 @@ class MainActivity :
                     registerOnSharedPreferenceChangeListener(listener)
 
                     val colorPaletteName =
-                        getEnum(colorPaletteNameKey, ColorPaletteName.Dynamic)
+                        getEnum(colorPaletteNameKey, ColorPaletteName.Default)
                     if (colorPaletteName == ColorPaletteName.Dynamic) {
                       val currentArtworkUri = binder?.player?.currentMediaItem?.mediaMetadata?.artworkUri?.thumbnail(1000)?.toString()
                         setDynamicPalette(currentArtworkUri)
@@ -896,7 +886,7 @@ class MainActivity :
 
             LaunchedEffect(Unit) {
                 val colorPaletteName =
-                    preferences.getEnum(colorPaletteNameKey, ColorPaletteName.Dynamic)
+                    preferences.getEnum(colorPaletteNameKey, ColorPaletteName.Default)
                 if (colorPaletteName == ColorPaletteName.Customized) {
                     appearance = appearance.copy(
                         colorPalette = customColorPalette(
@@ -933,6 +923,8 @@ class MainActivity :
                 )
 
                 val playerState =
+                    rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                val videoPlayerState =
                     rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
                 val playerAwareWindowInsets by remember(
@@ -1037,6 +1029,8 @@ class MainActivity :
                             val isVideo = binder?.player?.currentMediaItem?.isVideo ?: false
                             val isVideoEnabled =
                                 preferences.getBoolean(showButtonPlayerVideoKey, false)
+                            val showVideoPlayerSheet =
+                                isVideo && isVideoEnabled && showPlayer && !switchToAudioPlayer
 
                             val youtubePlayer: @Composable () -> Unit = {
                                 binder?.player?.currentMediaItem?.mediaId?.let {
@@ -1061,7 +1055,7 @@ class MainActivity :
                                 }
                             ) {
                                 CustomModalBottomSheet(
-                                    showSheet = switchToAudioPlayer || showPlayer,
+                                    showSheet = switchToAudioPlayer || (showPlayer && !showVideoPlayerSheet),
                                     onDismissRequest = {
                                         showPlayer = false
                                         switchToAudioPlayer = false
@@ -1069,6 +1063,7 @@ class MainActivity :
                                     containerColor = finalAppearance.colorPalette.background0,
                                     contentColor = finalAppearance.colorPalette.background0,
                                     modifier = Modifier.fillMaxWidth(),
+                                    fillContentMaxHeight = true,
                                     sheetState = playerState,
                                     dragHandle = {
                                         Surface(
@@ -1087,12 +1082,12 @@ class MainActivity :
                             }
 
                             CustomModalBottomSheet(
-                                showSheet = isVideo && isVideoEnabled && showPlayer,
+                                showSheet = showVideoPlayerSheet,
                                 onDismissRequest = { showPlayer = false },
                                 containerColor = finalAppearance.colorPalette.background0,
                                 contentColor = finalAppearance.colorPalette.background0,
                                 modifier = Modifier.fillMaxWidth(),
-                                sheetState = playerState,
+                                sheetState = videoPlayerState,
                                 dragHandle = {
                                     Surface(
                                         modifier = Modifier.padding(vertical = 0.dp),
@@ -1272,6 +1267,11 @@ class MainActivity :
 
     override fun onResume() {
         super.onResume()
+        if (preferences.getBoolean(isKeepScreenOnEnabledKey, false)) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
         if (preferences.getBoolean(shakeEventEnabledKey, false)) {
             runCatching {
                 sensorManager?.registerListener(
@@ -1320,8 +1320,8 @@ class MainActivity :
             monet.removeMonetColorsChangedListener(this)
             _monet = null
 
-            // Close threads
-            Threads.DATASPEC_DISPATCHER.close()
+            // DATASPEC_DISPATCHER is process-wide and is still used by the playback
+            // service after this Activity stops (including screen-off/recreation).
         }.onFailure {
             Timber.e("MainActivity.onDestroy removeMonetColorsChangedListener ${it.stackTraceToString()}")
         }
@@ -1363,7 +1363,7 @@ class MainActivity :
         isInitialChange: Boolean
     ) {
         val colorPaletteName =
-            preferences.getEnum(colorPaletteNameKey, ColorPaletteName.Dynamic)
+            preferences.getEnum(colorPaletteNameKey, ColorPaletteName.Default)
         if (!isInitialChange && colorPaletteName == ColorPaletteName.MaterialYou) {
             /*
             monet.updateMonetColors()

@@ -30,11 +30,21 @@ import java.util.Collections
 import java.util.concurrent.TimeUnit
 
 object YtmSessionApi {
+    fun normalizeArtistBrowseId(artistId: String): String {
+        val trimmed = artistId.trim()
+        val unwrapped = trimmed.removePrefix("MPLA")
+        return unwrapped.takeIf { it.startsWith("UC") } ?: trimmed
+    }
+
     private val SESSION_ENDPOINT: String
         get() = SecureApiConfig.ytmSessionEndpoint
-    private const val SESSION_ORIGIN = "https://ytm-cookie-sparkle.lovable.app"
+    private val SESSION_ORIGIN: String
+        get() = SecureApiConfig.ytmSessionOrigin
     private const val SESSION_USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36"
+    private const val YTM_WEB_REMIX_VERSION = "1.20260707.12.00"
+    private const val YTM_WEB_USER_AGENT =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
@@ -115,7 +125,7 @@ object YtmSessionApi {
                     throw IOException(parseError(responseBody, response.code))
                 }
 
-                parseApiSession(JSONObject(responseBody), fallbackCookie = normalizedCookies)
+                parseApiSession(parseResponseJson(responseBody, response.code), fallbackCookie = normalizedCookies)
             }
         }
     }
@@ -169,23 +179,47 @@ object YtmSessionApi {
         cookies: String,
         authUser: String? = null,
         pageId: String? = null
+    ): Result<List<YtmPlaylist>> = withContext(Dispatchers.IO) {
+        val direct = runCatching {
+            YtmPlaylistReader.playlists { browseId, continuation ->
+                browsePlaylistPage(cookies, authUser, pageId, browseId, continuation)
+            }
+        }
+        direct.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        if (direct.isSuccess) direct else fetchPlaylistsFromProxy(cookies, authUser, pageId)
+    }
+
+    private suspend fun fetchPlaylistsFromProxy(
+        cookies: String,
+        authUser: String? = null,
+        pageId: String? = null
     ): Result<List<YtmPlaylist>> = postLibrary("playlists", cookies, authUser, pageId) { json ->
         val arr = json.optJSONArray("playlists") ?: JSONArray()
         List(arr.length()) { index ->
             val item = arr.optJSONObject(index) ?: JSONObject()
-            val subtitle = item.optString("subtitle")
+            val subtitle = item.firstField("subtitle")
+            val playlistId = item.firstField("playlistId", "browseId", "rawPlaylistId")
+                .normalizedPlaylistId()
+            val title = item.firstField("title", "name")
+            val thumbnail = item.firstField("thumbnail", "thumbnailUrl")
             YtmPlaylist(
-                playlistId = item.optString("playlistId").normalizedField(),
-                browseId = item.optString("browseId").normalizedField(),
-                rawPlaylistId = item.optString("rawPlaylistId").normalizedField(),
-                title = item.optString("title").normalizedField(),
-                name = item.optString("name").normalizedField(),
-                thumbnail = item.optString("thumbnail").normalizedField(),
-                thumbnailUrl = item.optString("thumbnailUrl").normalizedField(),
-                songCount = item.optString("songCount").normalizedField().ifBlank { extractSongCount(subtitle) },
-                subtitle = subtitle.normalizedField()
+                playlistId = playlistId,
+                browseId = item.firstField("browseId", "playlistId", "rawPlaylistId")
+                    .normalizedPlaylistId()
+                    .ifBlank { playlistId },
+                rawPlaylistId = item.firstField("rawPlaylistId").ifBlank {
+                    if (playlistId.isBlank() || playlistId == "LM") playlistId else "VL$playlistId"
+                },
+                title = title,
+                name = item.firstField("name", "title").ifBlank { title },
+                thumbnail = thumbnail,
+                thumbnailUrl = item.firstField("thumbnailUrl", "thumbnail").ifBlank { thumbnail },
+                songCount = item.firstField("songCount").ifBlank { extractSongCount(subtitle) },
+                subtitle = subtitle
             )
         }
+    }.onSuccess { playlists ->
+        Timber.d("YtmSessionApi parsed playlists count=%d", playlists.size)
     }
 
     suspend fun fetchHomeFeed(
@@ -263,14 +297,16 @@ object YtmSessionApi {
         safetyCap: Int = 5
     ): Result<YtmHomeFeed> = withContext(Dispatchers.IO) {
         runCatching {
-            val firstPage = fetchHomeFeed(
-                cookies = cookies,
-                authUser = authUser,
-                pageId = pageId,
-                debug = debug,
-                maxPages = maxPages,
-                guest = guest
-            ).getOrThrow()
+            val firstPage = YouTubeRequestThrottler.run {
+                fetchHomeFeed(
+                    cookies = cookies,
+                    authUser = authUser,
+                    pageId = pageId,
+                    debug = debug,
+                    maxPages = maxPages,
+                    guest = guest
+                ).getOrThrow()
+            }
 
             val sections = firstPage.sections.toMutableList()
             val parseErrors = firstPage.parseErrors.toMutableList()
@@ -280,15 +316,17 @@ object YtmSessionApi {
             var iterations = 1
 
             while (hasMore && !continuation.isNullOrBlank() && iterations < safetyCap) {
-                val nextPage = fetchHomeFeed(
-                    cookies = cookies,
-                    authUser = authUser,
-                    pageId = pageId,
-                    continuation = continuation,
-                    debug = debug,
-                    maxPages = maxPages,
-                    guest = guest
-                ).getOrThrow()
+                val nextPage = YouTubeRequestThrottler.run {
+                    fetchHomeFeed(
+                        cookies = cookies,
+                        authUser = authUser,
+                        pageId = pageId,
+                        continuation = continuation,
+                        debug = debug,
+                        maxPages = maxPages,
+                        guest = guest
+                    ).getOrThrow()
+                }
 
                 sections += nextPage.sections
                 parseErrors += nextPage.parseErrors
@@ -324,15 +362,73 @@ object YtmSessionApi {
         authUser: String? = null,
         pageId: String? = null
     ): Result<List<YtmSong>> = withContext(Dispatchers.IO) {
-        require(playlistId.isNotBlank()) { "Missing playlistId" }
+        val direct = runCatching {
+            YtmPlaylistReader.songs(playlistId) { browseId, continuation ->
+                browsePlaylistPage(cookies, authUser, pageId, browseId, continuation)
+            }
+        }
+        direct.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        if (direct.isSuccess) return@withContext direct
+        Timber.w("Direct playlist read failed: %s", direct.exceptionOrNull()?.javaClass?.simpleName)
+        val fallback = fetchPlaylistSongsFromProxy(cookies, playlistId, authUser, pageId)
+        // An empty proxy response after a failed authenticated browse is not proof of deletion.
+        if (fallback.getOrNull()?.isEmpty() == true) {
+            Result.failure(IOException("Could not confirm an empty playlist", direct.exceptionOrNull()))
+        } else fallback
+    }
+
+    private suspend fun browsePlaylistPage(
+        cookies: String, authUser: String?, pageId: String?,
+        browseId: String?, continuation: String?
+    ): JSONObject = YouTubeRequestThrottler.run {
+        val normalizedCookies = YouTubeSessionStore.normalizeCookieString(cookies)
+        val body = JSONObject().put(
+            "context",
+            buildYtmContext(normalizedCookies, authUser, pageId)
+        )
+        if (browseId != null) body.put("browseId", browseId)
+        if (continuation != null) body.put("continuation", continuation)
+        val request = Request.Builder()
+            .url("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false")
+            .ytmEditPlaylistHeaders(normalizedCookies, authUser, pageId)
+            .post(body.toString().toRequestBody(jsonMediaType)).build()
+        execute(request).use { response ->
+            if (!response.isSuccessful) throw IOException("Playlist browse HTTP " + response.code)
+            val source = response.body?.source() ?: throw IOException("Empty playlist response")
+            val limit = 8L * 1024L * 1024L
+            if (source.request(limit + 1)) throw IOException("Playlist response too large")
+            JSONObject(source.readUtf8())
+        }
+    }
+
+    private suspend fun fetchPlaylistSongsFromProxy(
+        cookies: String,
+        playlistId: String,
+        authUser: String? = null,
+        pageId: String? = null
+    ): Result<List<YtmSong>> = withContext(Dispatchers.IO) {
+        val normalizedPlaylistId = playlistId.normalizedPlaylistId()
+        require(normalizedPlaylistId.isNotBlank()) { "Missing playlistId" }
         val url = buildString {
             append(SESSION_ENDPOINT)
             append("?action=playlist_songs")
-            append("&playlistId=").append(playlistId.queryValue())
+            append("&playlistId=").append(normalizedPlaylistId.queryValue())
             if (!authUser.isNullOrBlank()) append("&authuser=").append(authUser.queryValue())
             if (!pageId.isNullOrBlank()) append("&pageid=").append(pageId.queryValue())
         }
-        postUrl(url, cookies, ::parseSongs)
+        postUrl(url, cookies, parse = { json ->
+            require(json.optJSONArray("songs") != null) { "Playlist response has no songs field" }
+            require(!json.optBoolean("hasMore") && json.optString("continuation").normalizedField().isBlank()) {
+                "Incomplete playlist response"
+            }
+            parseSongs(json)
+        }).onSuccess { songs ->
+            Timber.d(
+                "YtmSessionApi parsed playlist songs playlistId=%s count=%d",
+                normalizedPlaylistId,
+                songs.size
+            )
+        }
     }
 
     suspend fun fetchLikedSongs(
@@ -353,17 +449,27 @@ object YtmSessionApi {
             require(normalizedCookies.isNotBlank()) { "No YouTube Music cookies found yet" }
             val normalizedPlaylistId = playlistId.removePrefix("VL").trim()
             require(normalizedPlaylistId.isNotBlank()) { "Missing playlistId" }
-            val validVideoIds = videoIds
+            val normalizedVideoIds = videoIds
                 .map { it.substringAfterLast("/").trim() }
-                .filter { VIDEO_ID_REGEX.matches(it) }
-                .distinct()
-            require(validVideoIds.isNotEmpty()) { "No valid YouTube video ids to add" }
+            require(normalizedVideoIds.isNotEmpty()) { "No YouTube video ids to add" }
+            require(normalizedVideoIds.all { VIDEO_ID_REGEX.matches(it) }) {
+                "Playlist contains an invalid YouTube video id"
+            }
+            val validVideoIds = normalizedVideoIds.distinct()
 
             var inserted = 0
             validVideoIds.chunked(100).forEach { chunk ->
                 val request = Request.Builder()
                     .url("https://music.youtube.com/youtubei/v1/browse/edit_playlist?prettyPrint=false")
-                    .post(buildEditPlaylistBody(normalizedPlaylistId, chunk).toString().toRequestBody(jsonMediaType))
+                    .post(
+                        buildEditPlaylistBody(
+                            playlistId = normalizedPlaylistId,
+                            videoIds = chunk,
+                            cookies = normalizedCookies,
+                            authUser = authUser,
+                            pageId = pageId
+                        ).toString().toRequestBody(jsonMediaType)
+                    )
                     .ytmEditPlaylistHeaders(
                         cookies = normalizedCookies,
                         authUser = authUser,
@@ -376,7 +482,28 @@ object YtmSessionApi {
                     if (!response.isSuccessful) {
                         throw IOException(parseError(body, response.code))
                     }
-                    inserted += chunk.size
+
+                    val responseJson = runCatching { JSONObject(body) }
+                        .getOrElse {
+                            throw IOException(
+                                "YouTube Music returned an unreadable playlist edit response",
+                                it
+                            )
+                        }
+                    val editResults = responseJson.optJSONArray("playlistEditResults")
+                    val actionResults = responseJson.optJSONArray("actions")
+                    val confirmedCount = when {
+                        editResults != null -> editResults.length()
+                        actionResults != null -> actionResults.length()
+                        else -> 0
+                    }
+                    if (confirmedCount < chunk.size) {
+                        throw IOException(
+                            "YouTube Music confirmed " + confirmedCount +
+                                " of " + chunk.size + " playlist additions"
+                        )
+                    }
+                    inserted += confirmedCount
                 }
             }
             inserted
@@ -398,12 +525,14 @@ object YtmSessionApi {
         List(arr.length()) { index ->
             val item = arr.optJSONObject(index) ?: JSONObject()
             YtmArtist(
-                browseId = item.optString("browseId").normalizedField(),
-                name = item.optString("name").normalizedField(),
-                thumbnail = item.optString("thumbnail").normalizedField(),
-                subscribers = item.optString("subscribers").normalizedField()
+                browseId = item.firstField("browseId", "artistId", "id", "channelId"),
+                name = item.firstField("name", "title", "artist"),
+                thumbnail = item.firstField("thumbnail", "thumbnailUrl"),
+                subscribers = item.firstField("subscribers", "subscriberCount")
             )
         }
+    }.onSuccess { artists ->
+        Timber.d("YtmSessionApi parsed artists count=%d", artists.size)
     }
 
     suspend fun fetchAlbums(
@@ -433,16 +562,31 @@ object YtmSessionApi {
         pageId: String? = null,
         guest: Boolean = false
     ): Result<YtmArtistDetail> {
-        require(artistId.isNotBlank()) { "Missing artist id" }
+        val safeArtistId = normalizeArtistBrowseId(artistId)
+        if (safeArtistId.isBlank()) {
+            Timber.w("YtmSessionApi fetchArtist skipped blank artist id")
+            return Result.success(YtmArtistDetail())
+        }
         val action = if (guest) "guest_artist" else "artist"
         val url = buildString {
             append(SESSION_ENDPOINT)
             append("?action=").append(action)
-            append("&id=").append(artistId.queryValue())
+            append("&id=").append(safeArtistId.queryValue())
             if (!authUser.isNullOrBlank()) append("&authuser=").append(authUser.queryValue())
             if (!pageId.isNullOrBlank()) append("&pageid=").append(pageId.queryValue())
         }
         return postUrl(url, if (guest) "" else cookies, ::parseArtistDetail, allowEmptyCookies = guest)
+            .onSuccess { artist ->
+                Timber.d(
+                    "YtmSessionApi parsed artist id=%s name=%s songs=%d albums=%d singles=%d related=%d",
+                    safeArtistId,
+                    artist.name,
+                    artist.songs.size,
+                    artist.albums.size,
+                    artist.singles.size,
+                    artist.related.size
+                )
+            }
     }
 
     suspend fun fetchAlbum(
@@ -511,13 +655,18 @@ object YtmSessionApi {
         val songs = json.optJSONArray("songs") ?: JSONArray()
         return List(songs.length()) { index ->
             val item = songs.optJSONObject(index) ?: JSONObject()
+            val videoId = item.firstField("videoId", "id")
+            val artist = item.firstField("artist", "artistsText")
+            val artistsText = item.firstField("artistsText", "artist")
+            val thumbnail = item.firstField("thumbnail", "thumbnailUrl")
+            val duration = item.firstField("duration", "durationText")
             YtmSong(
-                id = item.optString("id").normalizedField().ifBlank { item.optString("videoId").normalizedField() },
-                videoId = item.optString("videoId").normalizedField(),
-                title = item.optString("title").normalizedField(),
-                artist = item.optString("artist").normalizedField(),
-                artistsText = item.optString("artistsText").normalizedField(),
-                artistId = item.optString("artistId").normalizedField(),
+                id = item.firstField("id", "videoId").ifBlank { videoId },
+                videoId = videoId,
+                title = item.firstField("title", "name"),
+                artist = artist,
+                artistsText = artistsText,
+                artistId = item.firstField("artistId", "browseId"),
                 artistIds = item.optJSONArray("artistIds")?.let { artistIds ->
                     List(artistIds.length()) { artistIndex -> artistIds.optString(artistIndex).normalizedField() }
                         .filter { it.isNotBlank() }
@@ -526,18 +675,18 @@ object YtmSessionApi {
                     List(artists.length()) { artistIndex ->
                         val artist = artists.optJSONObject(artistIndex) ?: JSONObject()
                         YtmArtistRef(
-                            id = artist.optString("id").normalizedField(),
-                            name = artist.optString("name").normalizedField()
+                            id = artist.firstField("id", "artistId", "browseId"),
+                            name = artist.firstField("name", "title")
                         )
                     }
                         .filter { it.id.isNotBlank() || it.name.isNotBlank() }
                 } ?: emptyList(),
                 album = item.optString("album").normalizedField(),
                 albumId = item.optString("albumId").normalizedField(),
-                thumbnail = item.optString("thumbnail").normalizedField(),
-                thumbnailUrl = item.optString("thumbnailUrl").normalizedField(),
-                duration = item.optString("duration").normalizedField(),
-                durationText = item.optString("durationText").normalizedField(),
+                thumbnail = thumbnail,
+                thumbnailUrl = item.firstField("thumbnailUrl", "thumbnail").ifBlank { thumbnail },
+                duration = duration,
+                durationText = item.firstField("durationText", "duration").ifBlank { duration },
                 setVideoId = item.optString("setVideoId").normalizedField(),
                 position = item.optInt("position", -1),
                 dateAdded = item.optString("dateAdded").normalizedField(),
@@ -546,20 +695,26 @@ object YtmSessionApi {
         }
     }
 
-    private fun parseArtistDetail(json: JSONObject): YtmArtistDetail =
-        YtmArtistDetail(
-            browseId = json.optString("browseId").normalizedField(),
-            name = json.optString("name").normalizedField(),
-            description = json.optString("description").normalizedField(),
-            subscribers = json.optString("subscribers").normalizedField(),
-            thumbnail = json.optString("thumbnail").normalizedField(),
-            thumbnailUrl = json.optString("thumbnailUrl").normalizedField(),
-            songs = parseArtistTracks(json.optJSONArray("songs")),
-            albums = parseArtistAlbumRefs(json.optJSONArray("albums")),
-            singles = parseArtistAlbumRefs(json.optJSONArray("singles")),
-            videos = parseArtistTracks(json.optJSONArray("videos")),
-            related = parseRelatedArtists(json.optJSONArray("related"))
+    private fun parseArtistDetail(json: JSONObject): YtmArtistDetail {
+        val envelope = json.firstObject("data", "result") ?: json
+        val artist = envelope.optJSONObject("artist") ?: envelope
+        fun firstArray(vararg names: String): JSONArray? =
+            artist.firstArray(*names) ?: envelope.firstArray(*names) ?: json.firstArray(*names)
+        val thumbnail = artist.firstField("thumbnail", "thumbnailUrl")
+        return YtmArtistDetail(
+            browseId = artist.firstField("browseId", "artistId", "id", "channelId"),
+            name = artist.firstField("name", "title", "artist"),
+            description = artist.firstField("description", "bio"),
+            subscribers = artist.firstField("subscribers", "subscriberCount"),
+            thumbnail = thumbnail,
+            thumbnailUrl = artist.firstField("thumbnailUrl", "thumbnail").ifBlank { thumbnail },
+            songs = parseArtistTracks(firstArray("songs", "tracks", "topSongs")),
+            albums = parseArtistAlbumRefs(firstArray("albums", "releases")),
+            singles = parseArtistAlbumRefs(firstArray("singles")),
+            videos = parseArtistTracks(firstArray("videos", "musicVideos")),
+            related = parseRelatedArtists(firstArray("related", "relatedArtists", "similarArtists"))
         )
+    }
 
     private fun parseAlbumDetail(json: JSONObject): YtmAlbumDetail =
         YtmAlbumDetail(
@@ -581,14 +736,15 @@ object YtmSessionApi {
         arr ?: return emptyList()
         return List(arr.length()) { index ->
             val item = arr.optJSONObject(index) ?: JSONObject()
+            val thumbnail = item.firstField("thumbnail", "thumbnailUrl")
             YtmArtistTrack(
-                videoId = item.optString("videoId").normalizedField(),
-                title = item.optString("title").normalizedField(),
+                videoId = item.firstField("videoId", "id"),
+                title = item.firstField("title", "name"),
                 album = item.optString("album").normalizedField(),
                 albumId = item.optString("albumId").normalizedField(),
-                thumbnail = item.optString("thumbnail").normalizedField(),
-                thumbnailUrl = item.optString("thumbnailUrl").normalizedField(),
-                duration = item.optString("duration").normalizedField()
+                thumbnail = thumbnail,
+                thumbnailUrl = item.firstField("thumbnailUrl", "thumbnail").ifBlank { thumbnail },
+                duration = item.firstField("duration", "durationText")
             )
         }.filter { it.videoId.isNotBlank() && it.title.isNotBlank() }
     }
@@ -597,13 +753,14 @@ object YtmSessionApi {
         arr ?: return emptyList()
         return List(arr.length()) { index ->
             val item = arr.optJSONObject(index) ?: JSONObject()
+            val thumbnail = item.firstField("thumbnail", "thumbnailUrl")
             YtmArtistAlbumRef(
-                browseId = item.optString("browseId").normalizedField(),
+                browseId = item.firstField("browseId", "albumId", "id"),
                 playlistId = item.optString("playlistId").normalizedField(),
-                title = item.optString("title").normalizedField(),
+                title = item.firstField("title", "name"),
                 year = item.optString("year").normalizedField(),
-                thumbnail = item.optString("thumbnail").normalizedField(),
-                thumbnailUrl = item.optString("thumbnailUrl").normalizedField(),
+                thumbnail = thumbnail,
+                thumbnailUrl = item.firstField("thumbnailUrl", "thumbnail").ifBlank { thumbnail },
                 type = item.optString("type").normalizedField()
             )
         }.filter { it.browseId.isNotBlank() || it.playlistId.isNotBlank() || it.title.isNotBlank() }
@@ -613,12 +770,13 @@ object YtmSessionApi {
         arr ?: return emptyList()
         return List(arr.length()) { index ->
             val item = arr.optJSONObject(index) ?: JSONObject()
+            val thumbnail = item.firstField("thumbnail", "thumbnailUrl")
             YtmRelatedArtist(
-                browseId = item.optString("browseId").normalizedField(),
-                name = item.optString("name").normalizedField(),
-                thumbnail = item.optString("thumbnail").normalizedField(),
-                thumbnailUrl = item.optString("thumbnailUrl").normalizedField(),
-                subscribers = item.optString("subscribers").normalizedField()
+                browseId = item.firstField("browseId", "artistId", "id", "channelId"),
+                name = item.firstField("name", "title", "artist"),
+                thumbnail = thumbnail,
+                thumbnailUrl = item.firstField("thumbnailUrl", "thumbnail").ifBlank { thumbnail },
+                subscribers = item.firstField("subscribers", "subscriberCount")
             )
         }.filter { it.browseId.isNotBlank() || it.name.isNotBlank() }
     }
@@ -716,7 +874,7 @@ object YtmSessionApi {
                 if (!response.isSuccessful) {
                     throw IOException(parseError(body, response.code))
                 }
-                parse(JSONObject(body))
+                parse(parseResponseJson(body, response.code))
             }
         }
     }
@@ -736,14 +894,33 @@ object YtmSessionApi {
         activeCalls.clear()
     }
 
-    private fun parseError(body: String, statusCode: Int): String =
-        runCatching {
-            JSONObject(body).optString("error").ifBlank {
-                JSONObject(body).optString("message").ifBlank {
-                    describeHttpFailure(statusCode)
-                }
+    private fun parseResponseJson(body: String, statusCode: Int): JSONObject {
+        val trimmed = body.trim()
+        if (trimmed.isBlank()) {
+            throw IOException("Server returned an empty response (status $statusCode).")
+        }
+        if (trimmed.startsWith("<")) {
+            throw IOException("Server returned HTML instead of JSON (status $statusCode).")
+        }
+        return runCatching { JSONObject(trimmed) }.getOrElse { error ->
+            throw IOException("Server returned invalid JSON (status $statusCode): ${error.message}", error)
+        }
+    }
+
+    private fun parseError(body: String, statusCode: Int): String {
+        val trimmed = body.trim()
+        if (trimmed.isBlank()) return describeHttpFailure(statusCode)
+        if (trimmed.startsWith("<")) return "Server returned HTML instead of JSON (status $statusCode)."
+
+        val json = runCatching { JSONObject(trimmed) }.getOrNull()
+            ?: return "Server returned invalid JSON (status $statusCode)."
+
+        return json.optString("error").ifBlank {
+            json.optString("message").ifBlank {
+                describeHttpFailure(statusCode)
             }
-        }.getOrDefault(describeHttpFailure(statusCode))
+        }
+    }
 
     private fun describeConnectivityFailure(originalMessage: String?): String {
         val context = appContext()
@@ -783,25 +960,41 @@ object YtmSessionApi {
     private fun String.normalizedField(): String =
         trim().takeUnless { it.equals("null", ignoreCase = true) }.orEmpty()
 
+    private fun JSONObject.firstField(vararg names: String): String =
+        names.asSequence()
+            .map { name -> optString(name).normalizedField() }
+            .firstOrNull { value -> value.isNotBlank() }
+            .orEmpty()
+
+    private fun JSONObject.firstArray(vararg names: String): JSONArray? =
+        names.asSequence()
+            .mapNotNull { name -> optJSONArray(name) }
+            .firstOrNull()
+
+    private fun JSONObject.firstObject(vararg names: String): JSONObject? =
+        names.asSequence()
+            .mapNotNull { name -> optJSONObject(name) }
+            .firstOrNull()
+
+    private fun String.normalizedPlaylistId(): String {
+        val normalized = normalizedField()
+        return if (normalized.equals("LM", ignoreCase = true)) "LM" else normalized.removePrefix("VL").trim()
+    }
+
     private fun String.queryValue(): String =
         URLEncoder.encode(this, Charsets.UTF_8.name())
 
     private val VIDEO_ID_REGEX = Regex("^[A-Za-z0-9_-]{11}$")
 
-    private fun buildEditPlaylistBody(playlistId: String, videoIds: List<String>): JSONObject =
+    private fun buildEditPlaylistBody(
+        playlistId: String,
+        videoIds: List<String>,
+        cookies: String,
+        authUser: String?,
+        pageId: String?
+    ): JSONObject =
         JSONObject()
-            .put(
-                "context",
-                JSONObject().put(
-                    "client",
-                    JSONObject()
-                        .put("clientName", "WEB_REMIX")
-                        .put("clientVersion", "1.20241120.01.00")
-                        .put("hl", "en")
-                        .put("gl", "US")
-                        .put("platform", "DESKTOP")
-                )
-            )
+            .put("context", buildYtmContext(cookies, authUser, pageId))
             .put("playlistId", playlistId)
             .put(
                 "actions",
@@ -816,6 +1009,57 @@ object YtmSessionApi {
                 }
             )
 
+    private fun buildYtmContext(
+        cookies: String,
+        authUser: String?,
+        pageId: String?
+    ): JSONObject {
+        val session = findAccountSession(cookies, authUser, pageId)
+        val client = JSONObject()
+            .put("clientName", "WEB_REMIX")
+            .put("clientVersion", YTM_WEB_REMIX_VERSION)
+            .put("hl", "en")
+            .put("gl", "US")
+            .put("platform", "DESKTOP")
+
+        session?.visitorData
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?.let { client.put("visitorData", it) }
+
+        return JSONObject()
+            .put("client", client)
+            .put("request", JSONObject().put("useSsl", true))
+            .also { context ->
+                session?.dataSyncId
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { dataSyncId ->
+                        context.put("user", JSONObject().put("onBehalfOfUser", dataSyncId))
+                    }
+            }
+    }
+
+    private fun findAccountSession(
+        cookies: String,
+        authUser: String?,
+        pageId: String?
+    ): YoutubeSession? {
+        val normalizedCookies = YouTubeSessionStore.normalizeCookieString(cookies)
+        if (normalizedCookies.isBlank()) return null
+
+        val normalizedAuthUser = authUser?.trim().orEmpty()
+        val normalizedPageId = pageId?.trim().orEmpty()
+        val cookieMatches = YouTubeSessionStore.getSessions().filter { session ->
+            YouTubeSessionStore.normalizeCookieString(session.cookie) == normalizedCookies
+        }
+        return cookieMatches.firstOrNull { session ->
+            (normalizedAuthUser.isBlank() || session.authUser == normalizedAuthUser) &&
+                (normalizedPageId.isBlank() || session.pageId == normalizedPageId)
+        } ?: cookieMatches.firstOrNull()
+            ?.takeIf { normalizedAuthUser.isBlank() && normalizedPageId.isBlank() }
+    }
+
     private fun Builder.ytmEditPlaylistHeaders(
         cookies: String,
         authUser: String?,
@@ -827,18 +1071,30 @@ object YtmSessionApi {
             .header("Cookie", cookies)
             .header("Origin", "https://music.youtube.com")
             .header("Referer", "https://music.youtube.com/")
-            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+            .header("User-Agent", YTM_WEB_USER_AGENT)
             .header("X-Origin", "https://music.youtube.com")
+            .header("X-Goog-Api-Format-Version", "1")
             .header("X-Youtube-Client-Name", "67")
-            .header("X-Youtube-Client-Version", "1.20241120.01.00")
+            .header("X-Youtube-Client-Version", YTM_WEB_REMIX_VERSION)
+            .header("X-Youtube-Bootstrap-Logged-In", "true")
             .header("Authorization", sapisidHash(cookies))
-        if (!authUser.isNullOrBlank()) header("X-Goog-Authuser", authUser)
+        val accountSession = findAccountSession(cookies, authUser, pageId)
+        accountSession?.visitorData
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?.let { header("X-Goog-Visitor-Id", it) }
+        val safeAuthUser = authUser
+            ?.trim()
+            ?.takeIf { value -> value.all { it.isDigit() } }
+            ?: accountSession?.authUser?.trim()?.takeIf { value -> value.all { it.isDigit() } }
+            ?: "0"
+        header("X-Goog-Authuser", safeAuthUser)
         if (!pageId.isNullOrBlank()) header("X-Goog-PageId", pageId)
         return this
     }
 
     private fun sapisidHash(cookies: String): String {
-        val sapisid = Regex("""(?:^|;\s*)(?:SAPISID|__Secure-3PAPISID)=([^;]+)""")
+        val sapisid = Regex("""(?:^|;\s*)(?:SAPISID|__Secure-3PAPISID|__Secure-1PAPISID)=([^;]+)""")
             .find(cookies)
             ?.groupValues
             ?.getOrNull(1)

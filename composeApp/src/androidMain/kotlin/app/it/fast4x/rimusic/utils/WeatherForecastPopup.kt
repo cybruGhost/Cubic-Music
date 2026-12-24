@@ -61,11 +61,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.kreate.android.R
 import app.it.fast4x.rimusic.ui.styling.ColorPalette
 import app.it.fast4x.rimusic.ui.styling.LocalAppearance
 import app.it.fast4x.rimusic.ui.styling.Typography
@@ -171,6 +173,10 @@ fun WeatherForecastPopup(
     var sportsList     by remember { mutableStateOf<List<LiveSport>>(emptyList()) }
     var loadingSports  by remember { mutableStateOf(false) }
     var selectedLeague by remember { mutableStateOf("eng.1") }
+    val fallbackSportName = stringResource(R.string.weather_football)
+    val fallbackHomeTeam = stringResource(R.string.weather_home_team)
+    val fallbackAwayTeam = stringResource(R.string.weather_away_team)
+    val fallbackVenue = stringResource(R.string.weather_venue_tbd)
 
     // Shared infinite transitions — same pattern as DonateScreen
     val inf = rememberInfiniteTransition(label = "weather")
@@ -187,10 +193,23 @@ fun WeatherForecastPopup(
         label = "orb"
     )
 
-    LaunchedEffect(selectedLeague, showSports) {
+    LaunchedEffect(
+        selectedLeague,
+        showSports,
+        fallbackSportName,
+        fallbackHomeTeam,
+        fallbackAwayTeam,
+        fallbackVenue,
+    ) {
         if (showSports) {
             loadingSports = true
-            sportsList = fetchLiveSportsFromESPN(selectedLeague)
+            sportsList = fetchLiveSportsFromESPN(
+                leagueCode = selectedLeague,
+                fallbackSportName = fallbackSportName,
+                fallbackHomeTeam = fallbackHomeTeam,
+                fallbackAwayTeam = fallbackAwayTeam,
+                fallbackVenue = fallbackVenue,
+            )
             loadingSports = false
         }
     }
@@ -273,7 +292,7 @@ fun WeatherForecastPopup(
                 shape    = RoundedCornerShape(14.dp)
             ) {
                 Text(
-                    "Close",
+                    stringResource(R.string.close),
                     fontWeight = FontWeight.Bold,
                     fontSize   = 15.sp,
                     color      = if (wp.accent.luminance() > 0.35f) Color(0xFF111111) else Color.White
@@ -316,13 +335,13 @@ private fun WeatherDialogHeader(
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                "Hi, $username 👋",
+                stringResource(R.string.weather_hi_user, username),
                 fontWeight = FontWeight.Bold,
                 fontSize   = 17.sp,
                 color      = cp.text
             )
             Text(
-                if (isCelsius) "Showing °C" else "Showing °F",
+                if (isCelsius) stringResource(R.string.weather_showing_celsius) else stringResource(R.string.weather_showing_fahrenheit),
                 fontSize = 11.sp,
                 color    = cp.textSecondary
             )
@@ -352,7 +371,7 @@ private fun WeatherDialogHeader(
                 .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { onCityChange() },
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Default.LocationOn, contentDescription = "Change city",
+            Icon(Icons.Default.LocationOn, contentDescription = stringResource(R.string.change_weather_location),
                 tint = wp.accent, modifier = Modifier.size(20.dp))
         }
     }
@@ -451,7 +470,7 @@ private fun HeroWeatherCard(
                         color      = wp.accent
                     )
                     Text(
-                        "Feels like ${formatTemperature(weatherData.feelsLike, isCelsius)}",
+                        stringResource(R.string.weather_feels_like, formatTemperature(weatherData.feelsLike, isCelsius)),
                         fontSize = 12.sp,
                         color    = cp.textSecondary
                     )
@@ -565,7 +584,7 @@ private fun RainCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment     = Alignment.CenterVertically
             ) {
-                SectionTitle(getRainEmoji(condition, rainPct), "Precipitation", wp, cp)
+                SectionTitle(getRainEmoji(condition, rainPct), stringResource(R.string.weather_precipitation), wp, cp)
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(999.dp))
@@ -607,7 +626,7 @@ private fun InsightCard(
 ) {
     SectionCard(cp) {
         Column {
-            SectionTitle("🧠", "Weather Intelligence", wp, cp)
+            SectionTitle("🧠", stringResource(R.string.weather_intelligence), wp, cp)
             Spacer(Modifier.height(8.dp))
             Text(getSmartForecast(weatherData, condition, rainPct, localHour),
                 fontSize = 12.sp, color = cp.textSecondary, lineHeight = 17.sp)
@@ -631,7 +650,7 @@ private fun ActivityCard(
 ) {
     SectionCard(cp) {
         Column {
-            SectionTitle("🎯", "Something you can do", wp, cp)
+            SectionTitle("🎯", stringResource(R.string.weather_activity_title), wp, cp)
             Spacer(Modifier.height(8.dp))
             Text(getLogicalActivities(weatherData, localHour, isNight, rainPct, condition),
                 fontSize = 12.sp, color = cp.textSecondary, lineHeight = 17.sp)
@@ -651,23 +670,23 @@ private fun MetricsCard(
     cp         : ColorPalette
 ) {
     val metrics = listOf(
-        Triple("💧", "Humidity",
+        Triple("💧", stringResource(R.string.weather_humidity),
             "${weatherData.humidity}%  ·  ${getHumidityAnalysis(weatherData.humidity)}"),
-        Triple("☁️", "Cloud Cover",
+        Triple("☁️", stringResource(R.string.weather_cloud_cover),
             "${getSmartCloudCover(weatherData.cloudCover, weatherData.condition)}%  ·  ${getCloudCoverAnalysis(getSmartCloudCover(weatherData.cloudCover, weatherData.condition))}"),
-        Triple("💨", "Wind",
+        Triple("💨", stringResource(R.string.weather_wind),
             "${weatherData.windSpeed} m/s  ·  ${getWindAnalysis(weatherData.windSpeed)}"),
-        Triple("🌡", "Pressure",
+        Triple("🌡", stringResource(R.string.weather_pressure),
             "${weatherData.pressure} hPa  ·  ${getPressureAnalysis(weatherData.pressure)}"),
-        Triple("👁", "Visibility",
+        Triple("👁", stringResource(R.string.weather_visibility),
             "${weatherData.visibility / 1000} km  ·  ${getVisibilityAnalysis(weatherData.visibility)}"),
-        Triple("↕", "Min / Max",
+        Triple("↕", stringResource(R.string.weather_min_max),
             "${formatTemperature(weatherData.minTemp, isCelsius)} / ${formatTemperature(weatherData.maxTemp, isCelsius)}")
     )
 
     SectionCard(cp) {
         Column {
-            SectionTitle("📊", "Weather Details", wp, cp)
+            SectionTitle("📊", stringResource(R.string.weather_details), wp, cp)
             Spacer(Modifier.height(12.dp))
             metrics.chunked(2).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -732,9 +751,9 @@ private fun HydrationCard(cp: ColorPalette) {
             Text("💧", fontSize = 22.sp)
             Spacer(Modifier.width(10.dp))
             Column {
-                Text("Stay Hydrated",
+                Text(stringResource(R.string.weather_stay_hydrated),
                     fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = Color(0xFF81D4FA))
-                Text("Drink water throughout the day, whatever the weather.",
+                Text(stringResource(R.string.weather_hydration_description),
                     fontSize = 11.sp, color = cp.textSecondary, lineHeight = 15.sp)
             }
         }
@@ -769,7 +788,7 @@ private fun CubeSportsCard(cp: ColorPalette, glowAlpha: Float, onOpen: () -> Uni
             Column(Modifier.weight(1f)) {
                 Text("CubeSports", fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp, color = Color(0xFF81C784))
-                Text("Live scores, streams & match details",
+                Text(stringResource(R.string.weather_cubesports_description),
                     fontSize = 11.sp, color = cp.textSecondary, lineHeight = 15.sp)
             }
             Icon(Icons.Outlined.OpenInNew, contentDescription = null,
@@ -831,9 +850,9 @@ private fun SportsDialog(
                 Spacer(Modifier.width(10.dp))
 
                 Column(Modifier.weight(1f)) {
-                    Text("Live Football", fontWeight = FontWeight.Bold,
+                    Text(stringResource(R.string.weather_live_football), fontWeight = FontWeight.Bold,
                         fontSize = 16.sp, color = cp.text)
-                    Text("Want more data?", fontSize = 11.sp, color = cp.textSecondary)
+                    Text(stringResource(R.string.weather_want_more_data), fontSize = 11.sp, color = cp.textSecondary)
                 }
 
                 // CubeSports link button
@@ -917,7 +936,7 @@ private fun SportsDialog(
                     modifier = Modifier.weight(1f).height(46.dp),
                     colors   = ButtonDefaults.buttonColors(containerColor = cp.background2),
                     shape    = RoundedCornerShape(12.dp)
-                ) { Text("Close", fontWeight = FontWeight.Medium, fontSize = 12.sp, color = cp.textSecondary) }
+                ) { Text(stringResource(R.string.close), fontWeight = FontWeight.Medium, fontSize = 12.sp, color = cp.textSecondary) }
             }
         }
     )
@@ -1107,7 +1126,7 @@ private fun LiveBadge(
                 Spacer(Modifier.width(4.dp))
             }
             Text(
-                text       = when { isLive -> "LIVE"; isFinal -> "FT"; else -> time },
+                text       = when { isLive -> stringResource(R.string.weather_live); isFinal -> stringResource(R.string.weather_full_time_short); else -> time },
                 fontWeight = FontWeight.Bold,
                 fontSize   = 10.sp,
                 color      = when {
@@ -1134,7 +1153,7 @@ private fun SportsLoadingState(wp: WeatherPalette, cp: ColorPalette) {
             CircularProgressIndicator(color = wp.accent, strokeWidth = 2.dp,
                 modifier = Modifier.size(28.dp))
             Spacer(Modifier.height(10.dp))
-            Text("Fetching matches…", fontSize = 12.sp, color = cp.textSecondary)
+            Text(stringResource(R.string.weather_fetching_matches), fontSize = 12.sp, color = cp.textSecondary)
         }
     }
 }
@@ -1152,9 +1171,9 @@ private fun SportsEmptyState(cp: ColorPalette) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text("🏟", fontSize = 34.sp)
             Spacer(Modifier.height(8.dp))
-            Text("No matches right now", fontWeight = FontWeight.SemiBold,
+            Text(stringResource(R.string.weather_no_matches), fontWeight = FontWeight.SemiBold,
                 fontSize = 13.sp, color = cp.text)
-            Text("Check CubeSports for more", fontSize = 11.sp,
+            Text(stringResource(R.string.weather_check_cubesports), fontSize = 11.sp,
                 color = cp.textSecondary, textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 4.dp))
         }
@@ -1165,7 +1184,13 @@ private fun SportsEmptyState(cp: ColorPalette) {
 //  ESPN API
 // ─────────────────────────────────────────────────────────────────
 
-private suspend fun fetchLiveSportsFromESPN(leagueCode: String): List<LiveSport> =
+private suspend fun fetchLiveSportsFromESPN(
+    leagueCode: String,
+    fallbackSportName: String,
+    fallbackHomeTeam: String,
+    fallbackAwayTeam: String,
+    fallbackVenue: String,
+): List<LiveSport> =
     withContext(Dispatchers.IO) {
         try {
             val cal = Calendar.getInstance()
@@ -1192,7 +1217,8 @@ private suspend fun fetchLiveSportsFromESPN(leagueCode: String): List<LiveSport>
                     if (competitors.length() < 2) continue
 
                     val leagueName = comp.optJSONObject("league")?.optString("name")
-                        ?: event.optJSONObject("league")?.optString("name") ?: "Football"
+                        ?: event.optJSONObject("league")?.optString("name")
+                        ?: fallbackSportName
                     val venue      = comp.optJSONObject("venue")?.optString("fullName") ?: ""
 
                     val homeObj = competitors.findJSONObject { it.optString("homeAway") == "home" }
@@ -1200,8 +1226,12 @@ private suspend fun fetchLiveSportsFromESPN(leagueCode: String): List<LiveSport>
                     val awayObj = competitors.findJSONObject { it.optString("homeAway") == "away" }
                         ?: competitors.getJSONObject(1)
 
-                    val homeTeam  = homeObj.optJSONObject("team")?.optString("displayName") ?: "Home"
-                    val awayTeam  = awayObj.optJSONObject("team")?.optString("displayName") ?: "Away"
+                    val homeTeam = homeObj.optJSONObject("team")?.optString("displayName")
+                        ?.takeIf(String::isNotBlank)
+                        ?: fallbackHomeTeam
+                    val awayTeam = awayObj.optJSONObject("team")?.optString("displayName")
+                        ?.takeIf(String::isNotBlank)
+                        ?: fallbackAwayTeam
                     val homeLogo  = homeObj.optJSONObject("team")?.optString("logo") ?: ""
                     val awayLogo  = awayObj.optJSONObject("team")?.optString("logo") ?: ""
                     val homeScore = homeObj.optString("score").ifEmpty { "0" }
@@ -1219,7 +1249,7 @@ private suspend fun fetchLiveSportsFromESPN(leagueCode: String): List<LiveSport>
                     }
 
                     val time = if (event.optString("date").isNotBlank())
-                        formatESPNTime(event.optString("date")) else "TBD"
+                        formatESPNTime(event.optString("date")) else fallbackVenue
 
                     list.add(LiveSport(
                         id = event.optString("id", "0"), league = leagueName,
@@ -1268,11 +1298,12 @@ private fun formatFullDateGMT3(cal: Calendar): String =
     SimpleDateFormat("EEE, d MMM · HH:mm", Locale.getDefault())
         .also { it.timeZone = cal.timeZone }.format(cal.time)
 
+@Composable
 private fun getTimeOfDayGreeting(localHour: Int) = when {
-    localHour in 4..11  -> "Good Morning"
-    localHour in 12..15 -> "Good Afternoon"
-    localHour in 16..19 -> "Good Evening"
-    else                -> "Good Night"
+    localHour in 4..11  -> stringResource(R.string.weather_good_morning)
+    localHour in 12..15 -> stringResource(R.string.weather_good_afternoon)
+    localHour in 16..19 -> stringResource(R.string.weather_good_evening)
+    else                -> stringResource(R.string.weather_good_night)
 }
 
 // ─────────────────────────────────────────────────────────────────
@@ -1317,30 +1348,43 @@ private fun calculateRealRainProbability(h: Int, cond: String, cloud: Int?, pres
     }
 }
 
+@Composable
 private fun getRealRainAnalysis(rainPct: Int, cond: String, h: Int, cloud: Int?, pressure: Int): String {
     val c = getSmartCloudCover(cloud, cond)
     return when {
-        cond.contains("thunderstorm", true)      -> "Thunderstorm active — lightning or strong winds possible."
-        cond.contains("rain", true) && h >= 90   -> "Heavy rain — high humidity ${h}% and ${c}% cloud cover."
-        cond.contains("rain", true)              -> "Light to moderate rain — humidity around ${h}%."
-        cond.contains("drizzle", true)           -> "Light drizzle — damp air at ${h}% humidity."
-        rainPct >= 70                            -> "Rain very likely — ${c}% cloud cover and ${h}% humidity."
-        rainPct >= 40                            -> "Possible showers — ${c}% clouds, ${if (pressure < 1005) "pressure dropping" else "steady"}."
-        h >= 80 && c < 60                        -> "High humidity (${h}%) but partly clear skies."
-        c >= 70                                  -> "Mostly cloudy (${c}%) — dry conditions expected."
-        else                                     -> "Clear and dry — ${h}% humidity, ${c}% cloud cover."
+        cond.contains("thunderstorm", true) -> stringResource(R.string.weather_rain_thunderstorm)
+        cond.contains("rain", true) && h >= 90 -> stringResource(R.string.weather_rain_heavy, h, c)
+        cond.contains("rain", true) -> stringResource(R.string.weather_rain_moderate, h)
+        cond.contains("drizzle", true) -> stringResource(R.string.weather_rain_drizzle, h)
+        rainPct >= 70 -> stringResource(R.string.weather_rain_very_likely, c, h)
+        rainPct >= 40 -> stringResource(
+            R.string.weather_rain_possible_showers,
+            c,
+            if (pressure < 1005) stringResource(R.string.weather_pressure_dropping) else stringResource(R.string.weather_pressure_steady),
+        )
+        h >= 80 && c < 60 -> stringResource(R.string.weather_rain_humid_clear, h)
+        c >= 70 -> stringResource(R.string.weather_rain_cloudy_dry, c)
+        else -> stringResource(R.string.weather_rain_clear_dry, h, c)
     }
 }
 
+@Composable
 private fun getAccurateWeatherDescription(cond: String, wd: WeatherData) = when (cond) {
-    "clear"        -> "Clear skies"
-    "clouds"       -> getCloudCoverDescription(getSmartCloudCover(wd.cloudCover, wd.condition))
-    "rain"         -> "${if (wd.humidity >= 85) "Heavy" else if (wd.humidity >= 75) "Moderate" else "Light"} rain"
-    "drizzle"      -> "Light drizzle"
-    "thunderstorm" -> "Thunderstorm"
-    "snow"         -> "Snowing"
-    "mist"         -> "Misty"
-    else           -> "Clear"
+    "clear" -> stringResource(R.string.weather_clear_skies)
+    "clouds" -> getCloudCoverDescription(getSmartCloudCover(wd.cloudCover, wd.condition))
+    "rain" -> {
+        val intensity = when {
+            wd.humidity >= 85 -> stringResource(R.string.weather_heavy)
+            wd.humidity >= 75 -> stringResource(R.string.weather_moderate)
+            else -> stringResource(R.string.weather_light)
+        }
+        stringResource(R.string.weather_rain_description, intensity)
+    }
+    "drizzle" -> stringResource(R.string.weather_light_drizzle)
+    "thunderstorm" -> stringResource(R.string.weather_thunderstorm)
+    "snow" -> stringResource(R.string.weather_snowing)
+    "mist" -> stringResource(R.string.weather_misty)
+    else -> stringResource(R.string.weather_clear)
 }
 
 private fun getDynamicWeatherEmoji(cond: String, isNight: Boolean) = when (cond) {
@@ -1363,83 +1407,161 @@ private fun getRainEmoji(cond: String, pct: Int) = when {
     else                   -> "💧"
 }
 
+@Composable
 private fun getSmartWeatherAnalysis(wd: WeatherData, cond: String, rainPct: Int): String {
-    val temp   = wd.temp.roundToInt()
-    val h      = wd.humidity
+    val temp = wd.temp.roundToInt()
+    val humidity = wd.humidity
     val clouds = getSmartCloudCover(wd.cloudCover, cond)
-    val adj    = if (h > 80 && clouds > 60 && rainPct < 50) rainPct + 20 else rainPct
-    return listOf(
-        when { temp <= 0 -> "Freezing $temp°C ❄️"; temp in 1..10 -> "Cold $temp°C 🧥"; temp in 11..18 -> "Cool $temp°C"; temp in 19..27 -> "Warm $temp°C ☀️"; else -> "Hot $temp°C 🥵" },
-        when { h >= 85 -> "Very humid ${h}% 💦"; h in 70..84 -> "Humid ${h}%"; else -> "Comfortable ${h}%" },
-        when { adj >= 70 -> "Rain likely (${adj}%) ☔"; adj in 40..69 -> "Possible rain (${adj}%) 🌦️"; else -> "No rain (${adj}%)" }
-    ).joinToString("  ·  ")
-}
-
-private fun getSmartForecast(wd: WeatherData, cond: String, rainPct: Int, localHour: Int): String {
-    val clouds = getSmartCloudCover(wd.cloudCover, cond)
-    return buildString {
-        append(when {
-            wd.temp <= 5   -> "Cold day — good time to stay cozy. "
-            wd.temp <= 17  -> "Cool air — keep a layer on. "
-            wd.temp <= 27  -> "Pleasant temperatures today. "
-            else           -> "Warm day — stay hydrated. "
-        })
-        if (wd.humidity >= 90 && cond != "rain") append("Air feels heavy despite mostly dry skies. ")
-        append(when {
-            clouds >= 86 -> "Overcast (${clouds}%). "
-            clouds >= 31 -> "${getCloudCoverDescription(clouds)} (${clouds}%). "
-            else         -> "Clear skies. "
-        })
-        append(when {
-            rainPct >= 70 -> "High rain chance (${rainPct}%) — bring an umbrella."
-            rainPct >= 40 -> "Some rain possible (${rainPct}%)."
-            else          -> "Dry conditions expected."
-        })
-    }.trim()
-}
-
-private fun getLogicalActivities(wd: WeatherData, localHour: Int, isNight: Boolean, rainPct: Int, cond: String) = buildString {
-    if (cond == "rain" || cond == "thunderstorm" || rainPct > 60) {
-        append("Good weather for staying in — a book, something on screen, or a quiet moment. ")
-        append(if (wd.temp < 15) "Bundle up if you head out. 🧥" else "A jacket and waterproof shoes will do. 🌧️")
-    } else {
-        append(when {
-            isNight            -> "Peaceful night — a slow walk, dinner out, or just breathing the air in. 🌙"
-            localHour in 6..11  -> "Fresh morning — a walk, run, or that first coffee outdoors. ☀️"
-            localHour in 12..17 -> "Afternoon open — eat outside, swim, or soak up the warmth. 🌻"
-            else               -> "Evening setting in — catch the last light, meet someone, unwind. 🌇"
-        })
-        append(when {
-            wd.temp < 10 -> " Cold — dress warm. ❄️"
-            wd.temp < 20 -> " Cool — light jacket is smart. 🧥"
-            wd.temp > 25 -> " Warm — dress light. 👕"
-            else         -> ""
-        })
+    val adjustedRain = if (humidity > 80 && clouds > 60 && rainPct < 50) rainPct + 20 else rainPct
+    val temperatureSummary = when {
+        temp <= 0 -> stringResource(R.string.weather_analysis_freezing, temp)
+        temp in 1..10 -> stringResource(R.string.weather_analysis_cold, temp)
+        temp in 11..18 -> stringResource(R.string.weather_analysis_cool, temp)
+        temp in 19..27 -> stringResource(R.string.weather_analysis_warm, temp)
+        else -> stringResource(R.string.weather_analysis_hot, temp)
     }
-    append(" Comfort first. 💫")
+    val humiditySummary = when {
+        humidity >= 85 -> stringResource(R.string.weather_analysis_very_humid, humidity)
+        humidity in 70..84 -> stringResource(R.string.weather_analysis_humid, humidity)
+        else -> stringResource(R.string.weather_analysis_comfortable, humidity)
+    }
+    val rainSummary = when {
+        adjustedRain >= 70 -> stringResource(R.string.weather_analysis_rain_likely, adjustedRain)
+        adjustedRain in 40..69 -> stringResource(R.string.weather_analysis_possible_rain, adjustedRain)
+        else -> stringResource(R.string.weather_analysis_no_rain, adjustedRain)
+    }
+    return listOf(temperatureSummary, humiditySummary, rainSummary).joinToString("  ·  ")
+}
+
+@Composable
+private fun getSmartForecast(
+    wd: WeatherData,
+    cond: String,
+    rainPct: Int,
+    @Suppress("UNUSED_PARAMETER") localHour: Int,
+): String {
+    val clouds = getSmartCloudCover(wd.cloudCover, cond)
+    val temperatureSummary = when {
+        wd.temp <= 5 -> stringResource(R.string.weather_forecast_cold_day)
+        wd.temp <= 17 -> stringResource(R.string.weather_forecast_cool_air)
+        wd.temp <= 27 -> stringResource(R.string.weather_forecast_pleasant)
+        else -> stringResource(R.string.weather_forecast_warm_day)
+    }
+    val humiditySummary = if (wd.humidity >= 90 && cond != "rain") {
+        stringResource(R.string.weather_forecast_heavy_air)
+    } else {
+        ""
+    }
+    val skySummary = when {
+        clouds >= 86 -> stringResource(R.string.weather_forecast_overcast, clouds)
+        clouds >= 31 -> stringResource(
+            R.string.weather_forecast_clouds,
+            getCloudCoverDescription(clouds),
+            clouds,
+        )
+        else -> stringResource(R.string.weather_forecast_clear_skies)
+    }
+    val rainSummary = when {
+        rainPct >= 70 -> stringResource(R.string.weather_forecast_high_rain, rainPct)
+        rainPct >= 40 -> stringResource(R.string.weather_forecast_some_rain, rainPct)
+        else -> stringResource(R.string.weather_forecast_dry)
+    }
+    return listOf(temperatureSummary, humiditySummary, skySummary, rainSummary)
+        .filter(String::isNotBlank)
+        .joinToString(" ")
+}
+
+@Composable
+private fun getLogicalActivities(
+    wd: WeatherData,
+    localHour: Int,
+    isNight: Boolean,
+    rainPct: Int,
+    cond: String,
+): String {
+    val rainy = cond == "rain" || cond == "thunderstorm" || rainPct > 60
+    val activity = if (rainy) {
+        stringResource(R.string.weather_activity_stay_in)
+    } else {
+        when {
+            isNight -> stringResource(R.string.weather_activity_night)
+            localHour in 6..11 -> stringResource(R.string.weather_activity_morning)
+            localHour in 12..17 -> stringResource(R.string.weather_activity_afternoon)
+            else -> stringResource(R.string.weather_activity_evening)
+        }
+    }
+    val clothing = if (rainy) {
+        if (wd.temp < 15) stringResource(R.string.weather_activity_bundle_up)
+        else stringResource(R.string.weather_activity_waterproof)
+    } else {
+        when {
+            wd.temp < 10 -> stringResource(R.string.weather_activity_dress_warm)
+            wd.temp < 20 -> stringResource(R.string.weather_activity_light_jacket)
+            wd.temp > 25 -> stringResource(R.string.weather_activity_dress_light)
+            else -> ""
+        }
+    }
+    return listOf(activity, clothing, stringResource(R.string.weather_activity_comfort))
+        .filter(String::isNotBlank)
+        .joinToString(" ")
 }
 
 private fun shouldShowRainPrediction(pct: Int, h: Int, cond: String) =
     pct > 0 || cond == "rain" || cond == "drizzle" || cond == "thunderstorm" || h > 80
 
-private fun getHumidityAnalysis(h: Int) =
-    when { h >= 90 -> "Very humid"; h >= 80 -> "Humid"; h >= 70 -> "Moderate"; h <= 35 -> "Dry"; else -> "Normal" }
+@Composable
+private fun getHumidityAnalysis(h: Int) = when {
+    h >= 90 -> stringResource(R.string.weather_humidity_very_humid)
+    h >= 80 -> stringResource(R.string.weather_humidity_humid)
+    h >= 70 -> stringResource(R.string.weather_humidity_moderate)
+    h <= 35 -> stringResource(R.string.weather_humidity_dry)
+    else -> stringResource(R.string.weather_humidity_normal)
+}
 
-private fun getCloudCoverAnalysis(c: Int) =
-    when { c >= 86 -> "Overcast"; c in 71..85 -> "Mostly cloudy"; c in 61..70 -> "Partly cloudy"; c in 51..60 -> "Broken clouds"; c in 41..50 -> "Scattered"; c in 31..40 -> "Few clouds"; else -> "Clear" }
+@Composable
+private fun getCloudCoverAnalysis(c: Int) = when {
+    c >= 86 -> stringResource(R.string.weather_cloud_overcast)
+    c in 71..85 -> stringResource(R.string.weather_cloud_mostly_cloudy)
+    c in 61..70 -> stringResource(R.string.weather_cloud_partly_cloudy)
+    c in 51..60 -> stringResource(R.string.weather_cloud_broken)
+    c in 41..50 -> stringResource(R.string.weather_cloud_scattered)
+    c in 31..40 -> stringResource(R.string.weather_cloud_few)
+    else -> stringResource(R.string.weather_clear)
+}
 
-private fun getWindAnalysis(w: Double) =
-    when { w > 8 -> "Strong winds"; w > 5 -> "Moderate breeze"; w > 2 -> "Light breeze"; else -> "Calm" }
+@Composable
+private fun getWindAnalysis(w: Double) = when {
+    w > 8 -> stringResource(R.string.weather_wind_strong)
+    w > 5 -> stringResource(R.string.weather_wind_moderate)
+    w > 2 -> stringResource(R.string.weather_wind_light)
+    else -> stringResource(R.string.weather_wind_calm)
+}
 
-private fun getPressureAnalysis(p: Int) =
-    when { p > 1020 -> "High — stable"; p < 1000 -> "Low — unsettled"; else -> "Normal" }
+@Composable
+private fun getPressureAnalysis(p: Int) = when {
+    p > 1020 -> stringResource(R.string.weather_pressure_high)
+    p < 1000 -> stringResource(R.string.weather_pressure_low)
+    else -> stringResource(R.string.weather_normal)
+}
 
-private fun getVisibilityAnalysis(v: Int) =
-    when { v > 10000 -> "Excellent"; v > 5000 -> "Good"; v > 2000 -> "Moderate"; else -> "Poor" }
+@Composable
+private fun getVisibilityAnalysis(v: Int) = when {
+    v > 10000 -> stringResource(R.string.weather_visibility_excellent)
+    v > 5000 -> stringResource(R.string.weather_visibility_good)
+    v > 2000 -> stringResource(R.string.weather_visibility_moderate)
+    else -> stringResource(R.string.weather_visibility_poor)
+}
 
-private fun getCloudCoverDescription(c: Int) =
-    when { c >= 86 -> "Overcast"; c in 71..85 -> "Mostly cloudy"; c in 61..70 -> "Partly cloudy"; c in 51..60 -> "Broken clouds"; c in 41..50 -> "Scattered clouds"; c in 31..40 -> "Few clouds"; else -> "Clear skies" }
-
+@Composable
+private fun getCloudCoverDescription(c: Int) = when {
+    c >= 86 -> stringResource(R.string.weather_cloud_overcast)
+    c in 71..85 -> stringResource(R.string.weather_cloud_mostly_cloudy)
+    c in 61..70 -> stringResource(R.string.weather_cloud_partly_cloudy)
+    c in 51..60 -> stringResource(R.string.weather_cloud_broken)
+    c in 41..50 -> stringResource(R.string.weather_cloud_scattered_clouds)
+    c in 31..40 -> stringResource(R.string.weather_cloud_few)
+    else -> stringResource(R.string.weather_clear_skies)
+}
 // ─────────────────────────────────────────────────────────────────
 //  DATA CLASSES
 // ─────────────────────────────────────────────────────────────────

@@ -53,6 +53,8 @@ import app.it.fast4x.rimusic.colorPalette
 import app.it.fast4x.rimusic.ui.components.navigation.header.AppHeader
 import app.it.fast4x.rimusic.ui.components.navigation.header.AppleAppHeader
 import app.it.fast4x.rimusic.ui.components.navigation.nav.HorizontalNavigationBar
+import dev.lelonio.square.ui.glass.backdrop.backdrops.layerBackdrop
+import dev.lelonio.square.ui.glass.backdrop.backdrops.rememberLayerBackdrop
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -83,7 +85,21 @@ fun ScaffoldTB(
     modifier: Modifier = Modifier,
     content: @Composable AnimatedVisibilityScope.(Int) -> Unit
 ) {
-    val horizontalNavBar = HorizontalNavigationBar( tabIndex, onTabChanged, navController, modifier )
+    val glassNavigationBar by rememberGlassNavigationBarEnabled()
+    val overlayGlassNavigationBar = glassNavigationBar &&
+        (NavigationBarPosition.Bottom.isCurrent() || NavigationBarPosition.Top.isCurrent())
+    val overlayGlassNavigationBarAtTop = overlayGlassNavigationBar && NavigationBarPosition.Top.isCurrent()
+    val overlayGlassNavigationBarAtBottom = overlayGlassNavigationBar && NavigationBarPosition.Bottom.isCurrent()
+    val glassNavigationBarHeight = if (overlayGlassNavigationBar) 82.dp else 0.dp
+    val navBackdrop = if (overlayGlassNavigationBar) rememberLayerBackdrop() else null
+    val horizontalNavBar = HorizontalNavigationBar(
+        tabIndex,
+        onTabChanged,
+        navController,
+        modifier,
+        navBackdrop,
+        bottomInsetHandledByParent = overlayGlassNavigationBarAtBottom,
+    )
     horizontalNavBar.add( tabColumnContent )
 
     //val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
@@ -106,7 +122,7 @@ fun ScaffoldTB(
                     UiType.ViMusic -> Unit
                 }
 
-                if ( NavigationBarPosition.Top.isCurrent() )
+                if ( NavigationBarPosition.Top.isCurrent() && !overlayGlassNavigationBarAtTop )
                     horizontalNavBar.Draw()
 
                 /*
@@ -155,14 +171,14 @@ fun ScaffoldTB(
                     }
                      */
 
-                    if ( NavigationBarPosition.Bottom.isCurrent() )
+                    if ( NavigationBarPosition.Bottom.isCurrent() && !overlayGlassNavigationBarAtBottom )
                         horizontalNavBar.Draw()
                 //}
         }
 
     ) {
         val modifierBoxPadding =
-            if ( NavigationBarPosition.Top.isCurrent() )
+            if ( NavigationBarPosition.Top.isCurrent() || overlayGlassNavigationBarAtBottom )
                 Modifier
                     .padding(it)
                     .fillMaxSize()
@@ -176,9 +192,14 @@ fun ScaffoldTB(
                     )
                     .fillMaxSize()
 
-        Box(
-            modifier = modifierBoxPadding
-        ) {
+        Box(modifier = modifierBoxPadding) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .then(navBackdrop?.let {
+                        Modifier.layerBackdrop(it, minCaptureIntervalMillis = 250L)
+                    } ?: Modifier)
+            ) {
 
         Row(
             modifier = modifier
@@ -223,18 +244,30 @@ fun ScaffoldTB(
                 },
                 content = content,
                 label = "",
-                modifier = Modifier
-                    .fillMaxHeight()
+                // The glass capsule samples this content layer. Keep the page painted behind
+                // it; the floating controls themselves retain their existing placement.
+                modifier = Modifier.fillMaxHeight()
             )
         }
         Box(
             modifier = Modifier
-                .padding(vertical = 5.dp)
+                .padding(
+                    top = if (playerPosition == PlayerPosition.Top) {
+                        5.dp + (if (overlayGlassNavigationBarAtTop) glassNavigationBarHeight else 0.dp)
+                    } else 0.dp
+                )
+                .padding(bottom = if (playerPosition == PlayerPosition.Bottom && overlayGlassNavigationBarAtBottom) glassNavigationBarHeight else 0.dp)
                 .align(if (playerPosition == PlayerPosition.Top) Alignment.TopCenter
                 else Alignment.BottomCenter)
         ) {
             miniPlayer?.invoke()
         }
     }
+            if (overlayGlassNavigationBar) {
+                Box(Modifier.align(if (overlayGlassNavigationBarAtTop) Alignment.TopCenter else Alignment.BottomCenter)) {
+                    horizontalNavBar.Draw()
+                }
+            }
     }
+}
 }

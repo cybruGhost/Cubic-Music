@@ -72,6 +72,7 @@ import app.it.fast4x.rimusic.ui.screens.searchresult.SearchResultScreen
 import app.it.fast4x.rimusic.ui.screens.settings.SettingsScreen
 import app.it.fast4x.rimusic.ui.screens.spotify.SpotifyLoginWebView
 import app.it.fast4x.rimusic.ui.screens.statistics.StatisticsScreen
+import app.it.fast4x.rimusic.ui.screens.radio.OnlineRadioScreen
 import app.it.fast4x.rimusic.utils.clearPreference
 import app.it.fast4x.rimusic.utils.ApplyDiscoverToQueue
 import app.it.fast4x.rimusic.utils.homeScreenTabIndexKey
@@ -106,7 +107,10 @@ fun AppNavigation(
     ApplyDiscoverToQueue()
 
     @Composable
-    fun modalBottomSheetPage(content: @Composable () -> Unit) {
+    fun modalBottomSheetPage(
+        showDragHandle: Boolean = false,
+        content: @Composable () -> Unit,
+    ) {
         var showSheet by rememberSaveable { mutableStateOf(true) }
         val thumbnailRoundness by rememberPreference(
             thumbnailRoundnessKey,
@@ -116,16 +120,17 @@ fun AppNavigation(
         CustomModalBottomSheet(
             showSheet = showSheet,
             onDismissRequest = {
-                if (navController.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED)
+                if (showDragHandle || navController.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED)
                     navController.popBackStack()
             },
             containerColor = Color.Transparent,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             dragHandle = {
-                Surface(
-                    modifier = Modifier.padding(vertical = 0.dp),
-                    color = Color.Transparent,
-                ) {}
+                if (showDragHandle) {
+                    androidx.compose.material3.BottomSheetDefaults.DragHandle(
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+                }
             },
             shape = thumbnailRoundness.shape
         ) {
@@ -198,10 +203,12 @@ fun AppNavigation(
 }
 
         composable(route = NavRoutes.queue.name) {
-            modalBottomSheetPage {
+            modalBottomSheetPage(showDragHandle = true) {
                 Queue(
                     navController = navController,
-                    onDismiss = {},
+                    onDismiss = {
+                        navController.popBackStack()
+                    },
                     onDiscoverClick = {}
                 )
             }
@@ -290,6 +297,13 @@ fun AppNavigation(
         composable(route = NavRoutes.settings.name) {
             SettingsScreen(
                 navController = navController,
+                miniPlayer = miniPlayer,
+            )
+        }
+
+        composable(route = NavRoutes.onlineRadio.name) {
+            OnlineRadioScreen(
+                onBack = { navController.popBackStack() },
                 miniPlayer = miniPlayer,
             )
         }

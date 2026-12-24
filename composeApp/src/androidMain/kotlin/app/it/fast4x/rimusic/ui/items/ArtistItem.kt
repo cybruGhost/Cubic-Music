@@ -1,6 +1,7 @@
 package app.it.fast4x.rimusic.ui.items
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
@@ -14,10 +15,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,6 +31,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -39,6 +45,7 @@ import app.it.fast4x.rimusic.thumbnailShape
 import app.it.fast4x.rimusic.typography
 
 import app.it.fast4x.rimusic.utils.conditional
+import app.it.fast4x.rimusic.utils.BlockedArtists
 import app.it.fast4x.rimusic.utils.secondary
 import app.it.fast4x.rimusic.utils.semiBold
 import app.kreate.android.me.knighthat.coil.thumbnail
@@ -59,6 +66,7 @@ fun ArtistItem(
     ArtistItem(
         thumbnailUrl = artist.thumbnailUrl,
         name = artist.name ?: "",
+        artistId = artist.id,
         subscribersCount = null,
         thumbnailSizePx = thumbnailSizePx,
         thumbnailSizeDp = thumbnailSizeDp,
@@ -85,6 +93,7 @@ fun ArtistItem(
     ArtistItem(
         thumbnailUrl = artist.thumbnail?.url,
         name = artist.info?.name,
+        artistId = artist.info?.endpoint?.browseId.orEmpty().ifBlank { artist.key.orEmpty() },
         subscribersCount = artist.subscribersCountText,
         thumbnailSizePx = thumbnailSizePx,
         thumbnailSizeDp = thumbnailSizeDp,
@@ -101,6 +110,7 @@ fun ArtistItem(
 fun ArtistItem(
     thumbnailUrl: String?,
     name: String?,
+    artistId: String = "",
     subscribersCount: String?,
     thumbnailSizePx: Int,
     thumbnailSizeDp: Dp,
@@ -111,6 +121,8 @@ fun ArtistItem(
     isYoutubeArtist : Boolean = false,
     smallThumbnail: Boolean = false
 ) {
+    val blockedEntries by BlockedArtists.entries.collectAsState()
+    val isBlocked = BlockedArtists.isBlocked(artistId, name.orEmpty(), blockedEntries)
     ItemContainer(
         alternative = alternative,
         thumbnailSizeDp = thumbnailSizeDp,
@@ -140,6 +152,18 @@ fun ArtistItem(
                     contentScale = ContentScale.Fit
                 )
             }
+            if (isBlocked) {
+                Icon(
+                    painter = painterResource(R.drawable.blocked_entity),
+                    contentDescription = stringResource(R.string.blocked_artist_label),
+                    tint = Color(0xFFFF3B30),
+                    modifier = Modifier.align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .background(Color.Black.copy(alpha = 0.72f), CircleShape)
+                        .padding(3.dp)
+                        .size(18.dp)
+                )
+            }
         }
 
     if (showName)
@@ -153,6 +177,12 @@ fun ArtistItem(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .conditional(!disableScrollingText) { basicMarquee(iterations = Int.MAX_VALUE) }
+            )
+
+            if (isBlocked) BasicText(
+                text = stringResource(R.string.blocked_artist_label),
+                style = typography().xxs.semiBold.copy(color = Color(0xFFFF3B30)),
+                maxLines = 1
             )
 
             subscribersCount?.let {

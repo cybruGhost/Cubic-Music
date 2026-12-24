@@ -32,6 +32,8 @@ import app.it.fast4x.rimusic.enums.NavRoutes
 import app.it.fast4x.rimusic.enums.NavigationBarType
 import app.it.fast4x.rimusic.enums.UiType
 import app.it.fast4x.rimusic.showSearchIconInNav
+import app.it.fast4x.rimusic.ui.components.cubicGlass
+import app.it.fast4x.rimusic.ui.components.rememberGlassNavigationBarEnabled
 import app.it.fast4x.rimusic.typography
 import app.it.fast4x.rimusic.ui.components.themed.Button
 import app.it.fast4x.rimusic.ui.styling.Dimensions
@@ -179,11 +181,13 @@ class VerticalNavigationBar(
     @Composable
     override fun Draw() {
         if( buttonList.size < 2 ) return
+        val glassNavigationBar by rememberGlassNavigationBarEnabled()
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = modifier
                 .width(Dimensions.navigationRailWidth)
+                .then(if (glassNavigationBar) Modifier.cubicGlass(RoundedCornerShape(20.dp)) else Modifier)
                 .verticalScroll( rememberScrollState() )
         ) {
             val boxPadding: Dp =

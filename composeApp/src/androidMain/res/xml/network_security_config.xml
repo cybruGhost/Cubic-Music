@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false">
+    <!-- Radio Browser includes live stations on arbitrary HTTP hosts. Their origins cannot
+         be enumerated as domain exceptions, so allow HTTP for those streams. HTTPS remains
+         the default for Cubic's own API requests. -->
+    <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
             <certificates src="user" />

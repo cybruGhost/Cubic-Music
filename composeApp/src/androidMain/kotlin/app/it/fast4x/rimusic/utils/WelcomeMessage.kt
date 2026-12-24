@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -49,6 +50,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -57,6 +59,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -177,7 +180,7 @@ fun WelcomeMessage(
     var username by remember { mutableStateOf("") }
     var nameSource by remember { mutableStateOf(NAME_SOURCE_CUSTOM) }
     var city by remember { mutableStateOf("") }
-    var showInputPage by remember { mutableStateOf(true) }
+    var showInputPage by remember { mutableStateOf(false) }
     var showChangeDialog by remember { mutableStateOf(false) }
     var showCityDialog by remember { mutableStateOf(false) }
     var weatherData by remember { mutableStateOf<WeatherData?>(null) }
@@ -186,13 +189,14 @@ fun WelcomeMessage(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var temperatureUnit by remember { mutableStateOf(getSavedTemperatureUnit(context)) }
     val isCelsius = temperatureUnit == "celsius"
+    val defaultUsername = stringResource(R.string.cubic_listener)
     
     // Load username and city on composition
     LaunchedEffect(Unit) {
-        username = DataStoreUtils.getStringBlocking(context, KEY_USERNAME)
+        username = DataStoreUtils.getStringBlocking(context, KEY_USERNAME).ifBlank { defaultUsername }
         nameSource = DataStoreUtils.getStringBlocking(context, KEY_NAME_SOURCE).ifBlank { NAME_SOURCE_CUSTOM }
         city = DataStoreUtils.getStringBlocking(context, KEY_CITY)
-        showInputPage = username.isBlank()
+        showInputPage = false
         
         // If city is not set, try to get location from IP
         if (city.isBlank()) {
@@ -226,7 +230,7 @@ fun WelcomeMessage(
         WeatherSessionCache.update(city, fetchedWeather)
         isLoading = false
         if (fetchedWeather == null) {
-            errorMessage = "Failed to fetch weather data"
+            errorMessage = context.getString(R.string.failed_to_fetch_weather_data)
         }
     }
     
@@ -373,36 +377,85 @@ private fun GreetingMessage(
         underlineAnimated = true
     }
 
+    val greetingStyle = type.xxs.copy(
+        fontSize = 16.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.sp
+    )
+
     Column(
         modifier = Modifier
-            .padding(horizontal = 12.dp)
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp)
             .alpha(alpha)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = message,
-                color = palette.text,
-                style = type.s
-            )
-            Text(
-                text = username,
-                style = type.s.copy(fontWeight = FontWeight.SemiBold),
-                color = palette.accent,
-                modifier = Modifier
-                    .clickable(onClick = onUsernameClick)
-                    .drawWithContent {
-                        drawContent()
-                        if (underlineProgress > 0) {
-                            drawLine(
-                                color = palette.accent,
-                                start = Offset(0f, size.height),
-                                end = Offset(size.width * underlineProgress, size.height),
-                                strokeWidth = 2f,
-                                cap = StrokeCap.Round
-                            )
-                        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val label = message.uppercase(Locale.getDefault()).trimEnd()
+                val name = username.uppercase(Locale.getDefault())
+                val availableWidth = with(density) { maxWidth.toPx() }
+                val fittedGreeting = remember(label, name, availableWidth, greetingStyle, density.fontScale, textMeasurer) {
+                    fun measuredWidth(text: String, style: androidx.compose.ui.text.TextStyle) =
+                        textMeasurer.measure(
+                            text = androidx.compose.ui.text.AnnotatedString(text),
+                            style = style,
+                            softWrap = false,
+                            maxLines = 1,
+                        ).size.width.toFloat()
+                    val baseSize = greetingStyle.fontSize.value.takeIf { greetingStyle.fontSize.isSp } ?: 16f
+                    val minimumSize = 9.5f.coerceAtMost(baseSize)
+                    var size = baseSize
+                    while (size > minimumSize) {
+                        val candidate = greetingStyle.copy(fontSize = size.sp)
+                        if (measuredWidth("$label $name", candidate) <= availableWidth) break
+                        size = (size - 0.5f).coerceAtLeast(minimumSize)
                     }
-            )
+                    val style = greetingStyle.copy(fontSize = size.sp)
+                    style to measuredWidth("$label ", style)
+                }
+                val nameWidth = with(density) {
+                    (availableWidth - fittedGreeting.second).coerceAtLeast(1f).toDp()
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "$label ",
+                        color = palette.text,
+                        style = fittedGreeting.first,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                    Text(
+                        text = name,
+                        style = fittedGreeting.first,
+                        color = if (palette.isDark && palette.accent.luminance() < 0.18f) {
+                            androidx.compose.ui.graphics.lerp(palette.accent, palette.text, 0.5f)
+                        } else palette.accent,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .widthIn(max = nameWidth)
+                            .clickable(onClick = onUsernameClick)
+                            .drawWithContent {
+                                drawContent()
+                                if (underlineProgress > 0) {
+                                    drawLine(
+                                        color = palette.accent,
+                                        start = Offset(0f, size.height),
+                                        end = Offset(size.width * underlineProgress, size.height),
+                                        strokeWidth = 2f,
+                                        cap = StrokeCap.Round,
+                                    )
+                                }
+                            },
+                    )
+                }
+            }
             
             // Weather display
             Spacer(modifier = Modifier.size(8.dp))
@@ -424,8 +477,9 @@ private fun GreetingMessage(
                 weatherData?.let { weather ->
                     Text(
                         text = "${formatTemperature(weather.temp, isCelsius)} ${getWeatherEmoji(weather.condition)}",
-                        style = type.s.copy(fontWeight = FontWeight.Medium),
-                        color = palette.accent,
+                        style = type.xxs.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                        color = palette.text,
+                        maxLines = 1,
                         modifier = Modifier
                             .clickable(onClick = onWeatherClick)
                             .padding(horizontal = 4.dp)
@@ -459,6 +513,7 @@ fun ChangeCityDialog(
 ) {
     var newCity by remember { mutableStateOf(currentCity) }
     val isCelsius = temperatureUnit == "celsius"
+    val defaultUsername = stringResource(R.string.cubic_listener)
 
     // Better color scheme with improved contrast
     val (bgGradient, textColor) = when (condition.lowercase()) {
@@ -492,7 +547,7 @@ fun ChangeCityDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "🌍 Change Weather Location",
+                text = stringResource(R.string.change_weather_location),
                 style = MaterialTheme.typography.titleMedium.copy(
                     color = Color.Black, // 👈 make text black
                     fontWeight = FontWeight.SemiBold
@@ -520,7 +575,7 @@ fun ChangeCityDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Temperature Unit:",
+                            text = stringResource(R.string.temperature_unit),
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 color = textColor,
                                 fontWeight = FontWeight.Medium
@@ -569,7 +624,7 @@ fun ChangeCityDialog(
                     }
 
                     Text(
-                        text = "Enter your city name:",
+                        text = stringResource(R.string.enter_your_city_name),
                         style = MaterialTheme.typography.bodyMedium.copy(
                             color = textColor,
                             fontWeight = FontWeight.Medium
@@ -582,13 +637,13 @@ fun ChangeCityDialog(
                         onValueChange = { newCity = it },
                         label = { 
                             Text(
-                                "City name", 
+                                stringResource(R.string.city_name),
                                 color = textColor.copy(alpha = 0.8f)
                             ) 
                         },
                         placeholder = { 
                             Text(
-                                "e.g., London, Tokyo, Nairobi",
+                                stringResource(R.string.weather_city_placeholder),
                                 color = textColor.copy(alpha = 0.6f)
                             ) 
                         },
@@ -608,7 +663,7 @@ fun ChangeCityDialog(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     Text(
-                        text = "💡 Tip: Weather conditions might not be very accurate",
+                        text = stringResource(R.string.weather_accuracy_tip),
                         style = MaterialTheme.typography.labelSmall.copy(
                             color = textColor.copy(alpha = 0.8f)
                         ),
@@ -616,7 +671,7 @@ fun ChangeCityDialog(
                     )
 
                     Text(
-                        text = "Cyberghost @2026 Cubic Music",
+                        text = stringResource(R.string.cubic_music_signature),
                         style = MaterialTheme.typography.labelSmall.copy(
                             color = textColor.copy(alpha = 0.7f),
                             fontStyle = FontStyle.Italic
@@ -634,7 +689,7 @@ fun ChangeCityDialog(
                 enabled = newCity.isNotBlank(),
                 modifier = Modifier.height(36.dp)
             ) {
-                Text("Save")
+                Text(stringResource(R.string.save))
             }
         },
         dismissButton = {
@@ -642,7 +697,7 @@ fun ChangeCityDialog(
                 onClick = onDismiss,
                 modifier = Modifier.height(36.dp)
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.cancel))
             }
         },
         modifier = Modifier
@@ -687,7 +742,7 @@ private fun UsernameInputPage(onUsernameSubmitted: (String) -> Unit) {
             )
             
             Text(
-                text = "Welcome",
+                text = stringResource(R.string.welcome_title),
                 color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.headlineLarge,
                 fontWeight = FontWeight.Bold,
@@ -695,7 +750,7 @@ private fun UsernameInputPage(onUsernameSubmitted: (String) -> Unit) {
             )
             
             Text(
-                text = "Let's get started with your name",
+                text = stringResource(R.string.welcome_name_subtitle),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.padding(bottom = 32.dp)
@@ -706,7 +761,7 @@ private fun UsernameInputPage(onUsernameSubmitted: (String) -> Unit) {
                 onValueChange = { usernameInput = it },
                 label = { 
                     Text(
-                        "Enter your name",
+                        stringResource(R.string.enter_your_name),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     ) 
                 },
@@ -1008,13 +1063,9 @@ private fun ChangeUsernameDialog(
 
 private suspend fun fetchWeatherData(city: String): WeatherData? = withContext(Dispatchers.IO) {
     return@withContext try {
-        // Fetch API key dynamically from hosted JSON
-        val configUrl = SecureApiConfig.weatherConfigUrl // ww ruto ww kasongo ..wantam
-        val configResponse = URL(configUrl).readText()
-        val configJson = JSONObject(configResponse)
-        val apiKey = configJson.getString("weather_api_key")
+        val apiKey = SecureApiConfig.weatherApiKey
+        if (apiKey.isBlank()) return@withContext null
 
-        // Then use the fetched key normally
         val url = "${SecureApiConfig.weatherApiBaseUrl}?q=$city&units=metric&appid=$apiKey"
         val response = URL(url).readText()
         val json = JSONObject(response)

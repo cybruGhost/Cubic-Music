@@ -1,15 +1,15 @@
 
 [versions]
 compose-plugin = "1.8.2"
-agp = "9.4.1"
+agp = "8.12.2"
 composeMarkdownVersion = "0.5.7"
-kotlin = "2.4.20"
+kotlin = "2.1.0"
 kotlin-ksp = "2.1.0-1.0.29"
 kotlin-datetime = "0.7.1-0.6.x-compat"
 compose = "1.9.0"
 compose-activity = "1.10.1"
 shimmer = "1.3.3"
-coil3 = "3.6.3"
+coil3 = "3.3.0"
 room = "2.7.2"
 sqlite = "2.5.2"
 media3 = "1.8.0"
@@ -21,7 +21,7 @@ appcompat = "1.7.1"
 materialdesktop = "1.7.3"
 material3 = "1.5.0-rc01"
 androidmaterial = "1.12.0"
-constraintlayout = "1.1.2"
+constraintlayout = "1.1.1"
 translator = "1.1.1"
 kotlin-csv = "1.10.0"
 monetcompat = "0.4.1"
@@ -35,9 +35,9 @@ glance = "1.1.1"
 kizzyrpc = "1.0.71"
 gson = "2.13.1"
 mediaPlayerKMP = "2.0.9"
-navigationKMP = "2.10.0-rc01"
+navigationKMP = "2.9.0-rc01"
 vlcj = "4.11.0"
-kotlinxCoroutines = "1.11.0"
+kotlinxCoroutines = "1.10.2"
 hypnoticcanvas = "0.4.1"
 ksoup = "0.6.0"
 uiToolingPreviewAndroid = "1.9.0"
@@ -46,6 +46,7 @@ lombok = "1.18.38"
 junit5 = "5.13.4"
 webkit = "1.14.0"
 newpipe-extractor = "v0.26.3"
+innertubex = "v0.8.4"
 kotlinx-serialization = "1.8.0"
 composeMaterial3 = "1.5.6"
 
@@ -73,6 +74,7 @@ room-sqlite-bundled = { group = "androidx.sqlite", name = "sqlite-bundled", vers
 
 # Media
 media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", version.ref = "media3" }
+media3-exoplayer-hls = { group = "androidx.media3", name = "media3-exoplayer-hls", version.ref = "media3" }
 media3-session = { group = "androidx.media3", name = "media3-session", version.ref = "media3" }
 media3-datasource-okhttp = { group = "androidx.media3", name = "media3-datasource-okhttp", version.ref = "media3" }
 
@@ -124,6 +126,7 @@ hypnoticcanvas-shaders = { group = "com.mikepenz.hypnoticcanvas", name = "hypnot
 # Newpipe extractor
 newpipe-extractor = { group = "com.github.TeamNewPipe", name = "NewPipeExtractor", version.ref = "newpipe-extractor" }
 extractor = { group = "com.github.mostafaalagamy", name = "MetrolistExtractor", version = "a194151" }
+innertubex = { module = "com.github.MetrolistGroup.innertubex:innertubex", version.ref = "innertubex" }
 nanojson = { group = "com.github.TeamNewPipe", name = "nanojson", version = "1d9e1aea9049fc9f85e68b43ba39fe7be1c1f751" }
 
 # Annotations

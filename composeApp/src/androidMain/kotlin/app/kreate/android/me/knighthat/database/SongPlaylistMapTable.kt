@@ -7,6 +7,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.RewriteQueriesToDropUnusedColumns
 import androidx.room.Update
+import androidx.room.Upsert
 import app.it.fast4x.rimusic.MODIFIED_PREFIX
 import app.it.fast4x.rimusic.enums.PlaylistSongSortBy
 import app.it.fast4x.rimusic.enums.SortOrder
@@ -75,6 +76,12 @@ interface SongPlaylistMapTable {
         LIMIT :limit
     """)
     fun allSongsOf( playlistId: Long, limit: Int = Int.MAX_VALUE ): Flow<List<Song>>
+
+    @Query("SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = :playlistId")
+    fun countSongsOf(playlistId: Long): Int
+
+    @Upsert
+    fun upsert(songPlaylistMaps: List<SongPlaylistMap>)
 
     @Update(onConflict = OnConflictStrategy.REPLACE)
     fun updateReplace( songPlaylistMaps: List<SongPlaylistMap> ): Int
@@ -266,9 +273,13 @@ interface SongPlaylistMapTable {
         SELECT S.*
         FROM SongPlaylistMap spm
         LEFT JOIN Song S ON S.id = spm.songId
-        LEFT JOIN Event E ON E.songId = S.id
+        LEFT JOIN (
+            SELECT songId, MAX(timestamp) AS lastPlayedAt
+            FROM Event
+            GROUP BY songId
+        ) E ON E.songId = S.id
         WHERE spm.playlistId = :playlistId
-        ORDER BY E.timestamp
+        ORDER BY E.lastPlayedAt
         LIMIT :limit
     """)
     fun sortSongsByDatePlayed( playlistId: Long, limit: Int = Int.MAX_VALUE ): Flow<List<Song>>

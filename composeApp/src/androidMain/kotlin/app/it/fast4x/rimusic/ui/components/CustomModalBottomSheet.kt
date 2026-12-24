@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -15,8 +16,13 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -46,9 +52,24 @@ fun CustomModalBottomSheet(
     scrimColor: Color = BottomSheetDefaults.ScrimColor,
     dragHandle: @Composable (() -> Unit)? = { BottomSheetDefaults.DragHandle() },
     contentWindowInsets: @Composable () -> WindowInsets = { WindowInsets.ime },
+    fillContentMaxHeight: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val bottomPadding = if(isLandscape) 0.dp else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    var renderSheet by remember { mutableStateOf(showSheet) }
+
+    // Keep the dialog composed until Material finishes its hide animation. Removing it
+    // immediately made a minimize look like a dropped frame and forced abrupt teardown.
+    LaunchedEffect(showSheet) {
+        if (showSheet) {
+            renderSheet = true
+            withFrameNanos { }
+            if (!sheetState.isVisible) sheetState.show()
+        } else if (renderSheet) {
+            if (sheetState.isVisible) sheetState.hide()
+            renderSheet = false
+        }
+    }
 
     //NEW SHEET
 //    val mbSheetState: ModalBottomSheetState = androidx.compose.material.rememberModalBottomSheetState(
@@ -62,7 +83,7 @@ fun CustomModalBottomSheet(
 //        }
 //    )
 
-    if (showSheet) {
+    if (renderSheet) {
 
         //NEW SHEET
 //        val scope = rememberCoroutineScope()
@@ -105,7 +126,10 @@ fun CustomModalBottomSheet(
             val isDark =
                 colorPaletteMode == ColorPaletteMode.Dark || isPicthBlack || (colorPaletteMode == ColorPaletteMode.System && isSystemInDarkTheme())
 
-            Column(modifier = Modifier.padding(bottom = bottomPadding)) {
+            Column(
+                modifier = (if (fillContentMaxHeight) Modifier.fillMaxHeight() else Modifier)
+                    .padding(bottom = bottomPadding)
+            ) {
 
                 val view = LocalView.current
                 (view.parent as? DialogWindowProvider)?.window?.let { window ->

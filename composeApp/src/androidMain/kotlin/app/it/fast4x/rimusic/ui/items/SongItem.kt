@@ -38,6 +38,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -69,6 +71,7 @@ import app.it.fast4x.rimusic.ui.styling.LocalAppearance
 import app.it.fast4x.rimusic.ui.styling.favoritesIcon
 import app.it.fast4x.rimusic.ui.styling.favoritesOverlay
 import app.it.fast4x.rimusic.utils.asMediaItem
+import app.it.fast4x.rimusic.utils.BlockedArtists
 import app.it.fast4x.rimusic.utils.asSong
 import app.it.fast4x.rimusic.utils.colorPaletteNameKey
 import app.it.fast4x.rimusic.utils.conditional
@@ -88,6 +91,18 @@ import app.kreate.android.me.knighthat.coil.thumbnail
 import app.kreate.android.me.knighthat.utils.Toaster
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
+
+@Composable
+private fun BlockedSongIcon(artistBlocked: Boolean) {
+    androidx.compose.material3.Icon(
+        painter = painterResource(R.drawable.blocked_entity),
+        contentDescription = stringResource(
+            if (artistBlocked) R.string.blocked_artist_label else R.string.blocked_song_label
+        ),
+        tint = Color(0xFFFF3B30),
+        modifier = Modifier.padding(end = 6.dp).size(18.dp)
+    )
+}
 
 
 @UnstableApi
@@ -349,6 +364,10 @@ fun SongItem(
     val title = mediaItem.mediaMetadata.title?.toString()?.takeUnless { it.equals("null", true) }.orEmpty()
     val authors = mediaItem.mediaMetadata.artist?.toString()?.takeUnless { it.equals("null", true) }.orEmpty()
     val duration = mediaItem.mediaMetadata.extras?.getString("durationText")
+    val blockedArtists by BlockedArtists.entries.collectAsState()
+    val blockedSongs by BlockedArtists.songs.collectAsState()
+    val blockedArtist = BlockedArtists.blockedArtistForSong(mediaItem.asSong, blockedArtists)
+    val isBlocked = blockedArtist != null || BlockedArtists.isSongBlocked(mediaItem.mediaId, blockedSongs)
 
     val playlistindicator by rememberPreference(playlistindicatorKey,false)
     val isSongMappedToPlaylist by remember {
@@ -427,6 +446,7 @@ fun SongItem(
                 val navController = rememberNavController()
                 val binder = LocalPlayerServiceBinder.current
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isBlocked) BlockedSongIcon(blockedArtist != null)
                     if (isRecommended)
                         IconButton(
                             icon = R.drawable.smart_shuffle,
@@ -516,6 +536,7 @@ fun SongItem(
                     it()
                 }
             } ?: Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isBlocked) BlockedSongIcon(blockedArtist != null)
                 val menuState = LocalMenuState.current
                 val navController = rememberNavController()
                 val binder = LocalPlayerServiceBinder.current

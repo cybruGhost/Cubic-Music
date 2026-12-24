@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -41,6 +42,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -101,10 +106,9 @@ fun SnakeGame(
                 if (currentTime - lastMoveTime >= snakeSpeed) {
                     direction = nextDirection
                     val newSnake = moveSnake(snake, direction, gridSize)
-
-                    // Check self-collision - GAME OVER if snake hits itself
                     val head = newSnake.first()
-                    if (!invincible && head in newSnake.drop(1)) {
+                    val hitSelf = !invincible && head in newSnake.drop(1)
+                    if (hitSelf) {
                         gameState = GameState.GAME_OVER
                         if (score > highScore) {
                             highScore = score
@@ -212,7 +216,7 @@ fun SnakeGame(
 
                         if (invincible) {
                             Text(
-                                text = "⭐ INVINCIBLE ⭐",
+                                text = "â­ INVINCIBLE â­",
                                 color = starColor,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold
@@ -303,6 +307,25 @@ fun GameBoard(
         }
     }
 
+    SmoothSnakeBoard(
+        snake = snake,
+        food = food,
+        starFood = starFood,
+        gridSize = gridSize,
+        currentDirection = currentDirection,
+        invincible = invincible,
+        snakeHeadColor = snakeHeadColor,
+        snakeBodyColor = snakeBodyColor,
+        foodColor = foodColor,
+        starColor = starColor,
+        emptyCellColor = emptyCellColor,
+        cellBorderColor = cellBorderColor,
+        cellSize = cellSize,
+        foodScale = pulseAnim.value,
+        starScale = starPulseAnim.value
+    )
+    return
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -378,16 +401,174 @@ fun GameBoard(
                                     }
                                 }
                                 cell == starFood -> {
-                                    Text("⭐", fontSize = (cellSize.value * 0.6f).sp)
+                                    Text("â­", fontSize = (cellSize.value * 0.6f).sp)
                                 }
                                 cell == food -> {
-                                    Text("🍎", fontSize = (cellSize.value * 0.6f).sp)
+                                    Text("ðŸŽ", fontSize = (cellSize.value * 0.6f).sp)
                                 }
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SmoothSnakeBoard(
+    snake: List<Cell>,
+    food: Cell,
+    starFood: Cell?,
+    gridSize: Int,
+    currentDirection: Direction,
+    invincible: Boolean,
+    snakeHeadColor: Color,
+    snakeBodyColor: Color,
+    foodColor: Color,
+    starColor: Color,
+    emptyCellColor: Color,
+    cellBorderColor: Color,
+    cellSize: androidx.compose.ui.unit.Dp,
+    foodScale: Float,
+    starScale: Float
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(8.dp)
+            .background(emptyCellColor, RoundedCornerShape(24.dp))
+            .border(1.dp, cellBorderColor, RoundedCornerShape(24.dp))
+            .padding(8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(
+            modifier = Modifier
+                .size(cellSize * gridSize)
+                .clip(RoundedCornerShape(16.dp))
+        ) {
+            val cellPx = size.width / gridSize
+            fun centerOf(cell: Cell) = Offset(
+                x = (cell.x + 0.5f) * cellPx,
+                y = (cell.y + 0.5f) * cellPx
+            )
+
+            drawRect(emptyCellColor)
+            for (line in 0..gridSize) {
+                val pos = line * cellPx
+                drawLine(
+                    color = cellBorderColor.copy(alpha = 0.22f),
+                    start = Offset(pos, 0f),
+                    end = Offset(pos, size.height),
+                    strokeWidth = 1f
+                )
+                drawLine(
+                    color = cellBorderColor.copy(alpha = 0.22f),
+                    start = Offset(0f, pos),
+                    end = Offset(size.width, pos),
+                    strokeWidth = 1f
+                )
+            }
+
+            val foodCenter = centerOf(food)
+            drawCircle(
+                color = foodColor,
+                radius = cellPx * 0.34f * foodScale,
+                center = foodCenter
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.28f),
+                radius = cellPx * 0.13f * foodScale,
+                center = foodCenter - Offset(cellPx * 0.09f, cellPx * 0.09f)
+            )
+
+            starFood?.let { bonus ->
+                val bonusCenter = centerOf(bonus)
+                val bonusRadius = cellPx * 0.36f * starScale
+                drawCircle(
+                    color = starColor.copy(alpha = 0.32f),
+                    radius = bonusRadius * 1.35f,
+                    center = bonusCenter
+                )
+                drawCircle(
+                    color = starColor,
+                    radius = bonusRadius,
+                    center = bonusCenter
+                )
+                drawLine(
+                    color = Color.White.copy(alpha = 0.75f),
+                    start = bonusCenter - Offset(bonusRadius * 0.55f, 0f),
+                    end = bonusCenter + Offset(bonusRadius * 0.55f, 0f),
+                    strokeWidth = cellPx * 0.07f,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = Color.White.copy(alpha = 0.75f),
+                    start = bonusCenter - Offset(0f, bonusRadius * 0.55f),
+                    end = bonusCenter + Offset(0f, bonusRadius * 0.55f),
+                    strokeWidth = cellPx * 0.07f,
+                    cap = StrokeCap.Round
+                )
+            }
+
+            if (snake.isEmpty()) return@Canvas
+            val path = Path()
+            snake.forEachIndexed { index, cell ->
+                val center = centerOf(cell)
+                val previous = snake.getOrNull(index - 1)
+                val crossesBoardEdge = previous != null && (
+                    kotlin.math.abs(previous.x - cell.x) > 1 ||
+                        kotlin.math.abs(previous.y - cell.y) > 1
+                    )
+                if (index == 0 || crossesBoardEdge) {
+                    path.moveTo(center.x, center.y)
+                } else {
+                    path.lineTo(center.x, center.y)
+                }
+            }
+
+            if (invincible) {
+                drawPath(
+                    path = path,
+                    color = snakeHeadColor.copy(alpha = 0.18f),
+                    style = Stroke(
+                        width = cellPx * 1.08f,
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round
+                    )
+                )
+            }
+
+            drawPath(
+                path = path,
+                color = snakeBodyColor,
+                style = Stroke(
+                    width = cellPx * 0.78f,
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round
+                )
+            )
+
+            val head = centerOf(snake.first())
+            drawCircle(
+                color = snakeHeadColor,
+                radius = cellPx * 0.47f,
+                center = head
+            )
+
+            val eyeRadius = cellPx * 0.13f
+            val pupilRadius = eyeRadius * 0.48f
+            val eyeOffset = cellPx * 0.18f
+            val (leftEye, rightEye) = when (currentDirection) {
+                Direction.UP -> head - Offset(eyeOffset, eyeOffset) to head + Offset(eyeOffset, -eyeOffset)
+                Direction.DOWN -> head - Offset(eyeOffset, -eyeOffset) to head + Offset(eyeOffset, eyeOffset)
+                Direction.LEFT -> head - Offset(eyeOffset, eyeOffset) to head - Offset(eyeOffset, -eyeOffset)
+                Direction.RIGHT, Direction.NONE -> head + Offset(eyeOffset, -eyeOffset) to head + Offset(eyeOffset, eyeOffset)
+            }
+            drawCircle(Color.White, radius = eyeRadius, center = leftEye)
+            drawCircle(Color.White, radius = eyeRadius, center = rightEye)
+            drawCircle(Color.Black, radius = pupilRadius, center = leftEye)
+            drawCircle(Color.Black, radius = pupilRadius, center = rightEye)
         }
     }
 }
@@ -495,7 +676,7 @@ fun GameOverScreen(
         )
         if (score == highScore && score > 0) {
             Text(
-                text = "🏆 New High Score! 🏆",
+                text = "ðŸ† New High Score! ðŸ†",
                 color = colorPalette.accent,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
@@ -536,12 +717,8 @@ fun moveSnake(snake: List<Cell>, direction: Direction, gridSize: Int): List<Cell
 }
 
 fun growSnake(snake: List<Cell>): List<Cell> {
-    val tail = snake.last()
-    val secondLast = snake.dropLast(1).last()
-    val dx = tail.x - secondLast.x
-    val dy = tail.y - secondLast.y
-    val newTail = Cell(tail.x + dx, tail.y + dy)
-    return snake + newTail
+    if (snake.isEmpty()) return snake
+    return snake + snake.last()
 }
 
 fun generateFood(occupiedCells: List<Cell>, gridSize: Int): Cell {

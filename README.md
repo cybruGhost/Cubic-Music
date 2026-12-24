@@ -5,9 +5,9 @@
 <h1 align="center">Cubic Music</h1>
 
 <p align="center">
-  <strong>Your music. Your freedom.</strong>
+  <strong>Your music. Your rules. Your cube.</strong>
   <br />
-  An independent, open-source music player for Android.
+  A bold, independent, open-source music player for Android.
 </p>
 
 <p align="center">
@@ -22,18 +22,6 @@
   <a href="https://github.com/cybruGhost/Cubic-Music/releases/latest">
     <img src="https://img.shields.io/badge/SEE_WHAT'S_NEW-LATEST_RELEASE-111111?style=for-the-badge&logo=github&logoColor=white" alt="View the latest Cubic Music release" />
   </a>
-</p>
-
-<!-- THE CUBE DISCORD — INDEPENDENT COMMUNITY BUTTON -->
-
-<p align="center">
-  <a href="https://discord.com/invite/RebqmxXqGb">
-    <img src="https://img.shields.io/badge/JOIN_THE_CUBE_DISCORD-COMMUNITY_%26_SUPPORT-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join The Cube Discord community" />
-  </a>
-</p>
-
-<p align="center">
-  <sub>🎬 Using Cubic Music on Android or Android TV? Join The Cube Discord to report issues, get support, and follow updates.</sub>
 </p>
 
 <p align="center">
@@ -54,14 +42,6 @@
 </p>
 
 ---
-
-## Development philosophy
-
-Cubic Music is developed locally, with development and testing carried out primarily on a dedicated local environment. Changes are introduced carefully and incrementally, so updates to the public repository may occasionally appear more gradually than local work.
-
-The local development history contains **2,000+ commits**. This GitHub repository serves both as the public project home and as a reliable backup, rather than a raw stream of every intermediate change.
-
-This workflow allows changes to be tested, refactored, and stabilized locally before being published, keeping the repository history clean and avoiding broken commits.
 
 ## Experience
 
@@ -93,17 +73,42 @@ This workflow allows changes to be tested, refactored, and stabilized locally be
 > [!NOTE]
 > Cubic Music is independently developed and maintained. Account connections are optional, and the application does not require a subscription.
 
-> [!TIP]
-> Desktop Cubic Music v3 is in development. Follow its progress in the [DESKTOP-CUBIC-MUSIC repository](https://github.com/cybruGhost/DESKTOP-CUBIC-MUSIC).
+### Cubic Music for Linux and Windows
+
+The desktop edition has Linux and Windows installers, portable packages, and an in-app update checker. See the [desktop installation and usage guide](./DESKTOP_USER_GUIDE.md) or get the latest [desktop release](https://github.com/cybruGhost/DESKTOP-CUBIC-MUSIC/releases/latest).
 
 ## Built for the way you listen
 
-- **Play without friction:** Stream, queue, shuffle, repeat, crossfade, or keep playback gapless while keeping your listening session front and center.
-- **Take music offline:** Download tracks and playlists, fine-tune the cache, and keep an offline library ready whenever you are without connectivity.
-- **See every word:** Use synchronized lyrics, translations, romanization, editing tools, and word-timed karaoke where available.
-- **Make it unmistakably yours:** Dynamic colors, multiple player surfaces, visualizers, Spotify Canvas support, artwork styling, and configurable notifications.
-- **Know your music story:** Accurate play counts, full listening history, streaks, favorites, and shareable Cubic Rewind cards built from your real listening data.
-- **Keep your library portable:** Import and export playlists, back up and restore settings and data, and bring Spotify or Exportify CSV libraries into Cubic Music.
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <h3>Play without friction</h3>
+      Stream, queue, shuffle, repeat, crossfade, or keep it gapless. Cubic keeps the listening session at the center.
+    </td>
+    <td width="33%" valign="top">
+      <h3>Take music offline</h3>
+      Download songs and playlists, tune the cache, and keep a real offline library ready when the network is not.
+    </td>
+    <td width="33%" valign="top">
+      <h3>See every word</h3>
+      Use synced lyrics, translations, romanization, editing tools, and word-timed karaoke where timing is available.
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <h3>Make it unmistakably yours</h3>
+      Dynamic colors, multiple player surfaces, visualizers, Canvas, artwork styling, and configurable notifications.
+    </td>
+    <td width="33%" valign="top">
+      <h3>Know your music story</h3>
+      Exact play counts, complete history, streaks, favorites, and shareable Cubic Rewind cards built from real listening data.
+    </td>
+    <td width="33%" valign="top">
+      <h3>Keep your library portable</h3>
+      Import and export playlists, restore settings and data, and bring Spotify or Exportify CSV libraries into Cubic.
+    </td>
+  </tr>
+</table>
 
 ## Latest release
 
@@ -128,10 +133,6 @@ Release notes, fixes, known limitations, and APK assets are published on the [la
   <br />
 
 - YouTube Music streaming with automatic source recovery
-- Spotify Canvas support
-- Shazam Music recognition
-- Crossfading
-- Discover smart music filter and filler
 - Background, lock-screen, headset, and media-notification controls
 - Configurable crossfade and gapless transitions
 - Playback speed, pitch, volume normalization, and silence skipping
@@ -284,8 +285,7 @@ Cubic Music is independently developed and maintained by [cybruGhost](https://gi
 
 - Please review the [Privacy Policy](./privacy.md) and [Terms](./terms.md).
 - Cubic Music is licensed under the [GNU General Public License v3.0](./LICENSE).
-- Optional account integrations can be enabled or disabled at any time in the application settings.
-- You remain responsible for how you use this application. Please respect YouTube's [Terms of Service](https://www.youtube.com/static?template=terms).
+- Optional account integrations can be enabled or disabled from app settings.
 
 ## Legal notice
 
@@ -320,6 +320,5 @@ Special thanks to fast4x for his valuable contributions to the open-source commu
   <a href="https://github.com/cybruGhost/Cubic-Music/releases">Releases</a> |
   <a href="https://github.com/cybruGhost/Cubic-Music/issues">Issues</a> |
   <a href="https://crowdin.com/project/cubicmusic-clean">Translate</a> |
-  <a href="https://discord.com/invite/RebqmxXqGb">The Cube Discord</a> |
   <a href="https://cyberghost-shop.fourthwall.com/">Support</a>
 </p>

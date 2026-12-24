@@ -5,48 +5,42 @@ import java.io.FileWriter
 import java.io.PrintWriter
 import java.time.LocalDateTime
 import kotlin.system.exitProcess
+import android.util.Log
 
-class CaptureCrash (private val LOG_PATH: String) : Thread.UncaughtExceptionHandler {
+class CaptureCrash(
+    private val logPath: String,
+    private val processName: String,
+) : Thread.UncaughtExceptionHandler {
 
     override fun uncaughtException(thread: Thread, throwable: Throwable) {
-        // Save crash log to a file
-        saveCrashLog(throwable)
+        val fatalHeader = "FATAL EXCEPTION: ${thread.name}\nProcess: $processName, PID: ${android.os.Process.myPid()}"
 
-        // Terminate the app or perform any other necessary action
-        android.os.Process.killProcess(android.os.Process.myPid());
+        // Keep a copy in logcat as well as the private file. This handler terminates the process
+        // itself, so AndroidRuntime would otherwise never print its usual fatal-exception block.
+        runCatching {
+            Log.e("AndroidRuntime", fatalHeader, throwable)
+        }
+        saveCrashLog(thread, throwable)
+
+        android.os.Process.killProcess(android.os.Process.myPid())
         exitProcess(1)
     }
 
-    private fun saveCrashLog(throwable: Throwable) {
+    private fun saveCrashLog(thread: Thread, throwable: Throwable) {
         try {
-
-            val logFile = File(
-                LOG_PATH,
-                "Cubic-Music_crash_log.txt"
-            )
-            if (!logFile.exists()) {
-                logFile.createNewFile()
-            }
+            val logFile = File(logPath, "Cubic-Music_crash_log.txt")
+            logFile.parentFile?.mkdirs()
 
             FileWriter(logFile, true).use { writer ->
-                writer.append("${LocalDateTime.now()}:\t")
-                printFullStackTrace(throwable,PrintWriter(writer))
+                writer.appendLine("${LocalDateTime.now()}: FATAL EXCEPTION: ${thread.name}")
+                writer.appendLine("Process: $processName, PID: ${android.os.Process.myPid()}")
+                val printWriter = PrintWriter(writer)
+                throwable.printStackTrace(printWriter)
+                printWriter.flush()
+                writer.appendLine()
             }
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.e("AndroidRuntime", "Could not persist Cubic's fatal exception log", e)
         }
-    }
-
-    private fun printFullStackTrace(throwable: Throwable, printWriter: PrintWriter) {
-        printWriter.println(throwable.toString())
-        throwable.stackTrace.forEach { element ->
-            printWriter.print("\t $element \n")
-        }
-        val cause = throwable.cause
-        if (cause != null) {
-            printWriter.print("Caused by:\t")
-            printFullStackTrace(cause, printWriter)
-        }
-        printWriter.print("\n")
     }
 }

@@ -30,10 +30,12 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,11 +45,15 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.offline.Download
 import androidx.navigation.NavController
 import app.kreate.android.R
@@ -72,6 +78,7 @@ import app.it.fast4x.rimusic.ui.styling.Dimensions
 import app.it.fast4x.rimusic.ui.styling.favoritesIcon
 import app.it.fast4x.rimusic.ui.styling.favoritesOverlay
 import app.it.fast4x.rimusic.utils.conditional
+import app.it.fast4x.rimusic.utils.BlockedArtists
 import app.it.fast4x.rimusic.utils.disableScrollingTextKey
 import app.it.fast4x.rimusic.utils.downloadedStateMedia
 import app.it.fast4x.rimusic.utils.getDownloadState
@@ -179,7 +186,24 @@ fun SongItem(
     val hapticFeedback = LocalHapticFeedback.current
 
     val colorPalette = colorPalette()
-    val isPlaying = binder?.player?.isNowPlaying( song.id ) ?: false
+    val blockedArtists by BlockedArtists.entries.collectAsState()
+    val blockedSongs by BlockedArtists.songs.collectAsState()
+    val blockedArtist = BlockedArtists.blockedArtistForSong(song, blockedArtists)
+    val isBlocked = blockedArtist != null || BlockedArtists.isSongBlocked(song.id, blockedSongs)
+    val player = binder?.player
+    var isPlaying by remember(player, song.id) {
+        mutableStateOf(player?.isNowPlaying(song.id) == true)
+    }
+    DisposableEffect(player, song.id) {
+        val listener = object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                isPlaying = mediaItem?.mediaId == song.id
+            }
+        }
+        player?.addListener(listener)
+        isPlaying = player?.isNowPlaying(song.id) == true
+        onDispose { player?.removeListener(listener) }
+    }
 
     val menu = if( navController != null && onLongClick == null ) SongItemMenu( navController, song ) else null
     Row(
@@ -214,11 +238,6 @@ fun SongItem(
         ) {
             // Actual thumbnail (from cache or fetch from url)
             if( showThumbnail ) {
-                // Check if the image is in local cache
-                val isCached = remember(song.thumbnailUrl) {
-                    app.kreate.android.me.knighthat.coil.ImageCacheFactory.isImageCached(song.thumbnailUrl)
-                }
-                
                 ImageCacheFactory.Thumbnail(
                     thumbnailUrl = app.kreate.android.me.knighthat.coil.resolveArtworkUrl(
                         song.id,
@@ -254,6 +273,17 @@ fun SongItem(
             modifier = Modifier.weight( 1f )
         ) {
             Row( verticalAlignment = Alignment.CenterVertically ) {
+                if (isBlocked) {
+                    androidx.compose.material3.Icon(
+                        painter = painterResource(R.drawable.blocked_entity),
+                        contentDescription = stringResource(
+                            if (blockedArtist != null) R.string.blocked_artist_label else R.string.blocked_song_label
+                        ),
+                        tint = Color(0xFFFF3B30),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.padding(horizontal = 3.dp))
+                }
                 // Show icon if song is recommended by the algorithm
                 if( isRecommended )
                     object: SongIndicator {

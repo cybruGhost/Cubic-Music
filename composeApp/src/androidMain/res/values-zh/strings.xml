@@ -1591,9 +1591,9 @@
     <string name="donate_maintainer_pass">维护者通过</string>
     <string name="donate_amounts">4美元 5美元 15美元 30美元</string>
     <string name="donate_no_product">这是捐赠 没有交付实物或数字产品。</string>
-    <string name="donate_fourthwall_title">第四道墙</string>
-    <string name="donate_fourthwall_subtitle">PayPal、卡片和其他可用方法</string>
-    <string name="donate_fourthwall_detail">(原始内容存档于2018-10-21). network-shop. fourthwall.com</string>
+    <string name="donate_fourthwall_title">Ko-fi</string>
+    <string name="donate_fourthwall_subtitle">在 Ko-fi 上支持 Cubic Music</string>
+    <string name="donate_fourthwall_detail">ko-fi.com/noventra</string>
     <string name="donate_mpesa_title">M-佩萨</string>
     <string name="donate_mpesa_detail">支持Pal全球组织</string>
     <string name="donate_report_issue_title">报告一个问题</string>

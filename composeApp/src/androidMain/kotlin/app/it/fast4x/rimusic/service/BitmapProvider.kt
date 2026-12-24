@@ -8,6 +8,7 @@ import androidx.core.graphics.applyCanvas
 import app.it.fast4x.rimusic.appContext
 import timber.log.Timber
 import app.kreate.android.me.knighthat.coil.ImageCacheFactory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -66,8 +67,6 @@ class BitmapProvider(
     }
 
     fun load(uri: Uri?, onDone: (Bitmap) -> Unit) {
-        Timber.d("BitmapProvider load method being called")
-        
         // If URI is null, use the default bitmap
         if (uri == null) {
             lastUri = null
@@ -77,28 +76,44 @@ class BitmapProvider(
         }
         
         if (lastUri == uri) {
-            val safeBitmap = bitmap
-            onDone(safeBitmap)
-            listener?.invoke(validBitmapOrNull(lastBitmap))
+            onDone(bitmap)
             return
         }
 
         loadJob?.cancel()
         lastUri = uri
+        // Never show the previous track's cover while the new artwork is loading.
+        lastBitmap = null
 
         loadJob = scope.launch(Dispatchers.IO) {
             try {
                 val loadedBitmap: Bitmap? = ImageCacheFactory.loadBitmap(uri.toString(), allowHardware = false)
+                    ?.let { source ->
+                        val largestSide = maxOf(source.width, source.height)
+                        if (largestSide <= bitmapSize) source else {
+                            val scale = bitmapSize.toFloat() / largestSide
+                            Bitmap.createScaledBitmap(
+                                source,
+                                (source.width * scale).toInt().coerceAtLeast(1),
+                                (source.height * scale).toInt().coerceAtLeast(1),
+                                true
+                            )
+                        }
+                    }
                 
                 withContext(Dispatchers.Main) {
+                    if (lastUri != uri) return@withContext
                     lastBitmap = validBitmapOrNull(loadedBitmap)
                     val safeBitmap = bitmap
                     onDone(safeBitmap)
                     listener?.invoke(validBitmapOrNull(lastBitmap))
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Timber.e("Failed to load bitmap ${e.stackTraceToString()}")
                 withContext(Dispatchers.Main) {
+                    if (lastUri != uri) return@withContext
                     lastBitmap = null
                     val safeBitmap = bitmap
                     onDone(safeBitmap)

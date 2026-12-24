@@ -37,6 +37,8 @@ class LastFmApiException(
     message: String,
 ) : IOException(message)
 
+class LastFmHttpException(val statusCode: Int) : IOException("Last.fm HTTP $statusCode")
+
 /**
  * Small, playback-independent Last.fm client for Cubic Music.
  *
@@ -287,7 +289,7 @@ object CubicLastFmClient {
         return httpClient.newCall(request).execute().use { response ->
             val payload = response.body.string()
             if (!response.isSuccessful) {
-                throw IOException("Last.fm HTTP ${response.code}")
+                throw LastFmHttpException(response.code)
             }
             val json = runCatching { JSONObject(payload) }
                 .getOrElse { throw IOException("Last.fm returned an invalid response", it) }

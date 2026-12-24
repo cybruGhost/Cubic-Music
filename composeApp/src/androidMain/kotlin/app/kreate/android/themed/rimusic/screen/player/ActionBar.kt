@@ -63,7 +63,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
-import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.navigation.NavController
 import app.kreate.android.R
@@ -254,36 +253,37 @@ fun BoxScope.ActionBar(
                     var currentIndex by remember { mutableIntStateOf( binder.player.currentMediaItemIndex ) }
                     var nextIndex by remember { mutableIntStateOf( binder.player.nextMediaItemIndex ) }
                     val mediaItems = remember { mutableStateListOf<MediaItem>() }
-                    val queuePreviewItems by remember(mediaItems, currentIndex) {
+                    val queuePreviewQueueIndices by remember(mediaItems, currentIndex) {
                         derivedStateOf {
-                            mediaItems.filterIndexed { index, _ -> index != currentIndex }
+                            mediaItems.indices.filter { index -> index != currentIndex }
                         }
                     }
-                    val nextPreviewIndex by remember(queuePreviewItems, mediaItems, nextIndex) {
+                    val nextPreviewIndex by remember(queuePreviewQueueIndices, nextIndex) {
                         derivedStateOf {
-                            val nextMediaId = mediaItems.getOrNull(nextIndex)?.mediaId
-                            queuePreviewItems.indexOfFirst { it.mediaId == nextMediaId }
-                                .takeIf { it >= 0 }
-                                ?: 0
+                            queuePreviewQueueIndices.indexOf(nextIndex).takeIf { it >= 0 } ?: 0
                         }
                     }
 
-                    val pagerStateQueue = rememberPagerState( pageCount = { queuePreviewItems.size } )
+                    val pagerStateQueue = rememberPagerState( pageCount = { queuePreviewQueueIndices.size } )
 
                     binder.player.DisposableListener {
                         object : Player.Listener {
-                            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                                currentIndex = binder.player.currentMediaItemIndex
-                                nextIndex = binder.player.nextMediaItemIndex
-                            }
-
-                            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-                                mediaItems.clear()
-                                for (i in 0 until timeline.windowCount) {
-                                    mediaItems.add(timeline.getWindow(i, Timeline.Window()).mediaItem)
+                            override fun onEvents(player: Player, events: Player.Events) {
+                                if (events.contains(Player.EVENT_TIMELINE_CHANGED)) {
+                                    mediaItems.clear()
+                                    mediaItems.addAll(player.currentTimeline.mediaItems)
                                 }
-                                currentIndex = binder.player.currentMediaItemIndex
-                                nextIndex = binder.player.nextMediaItemIndex
+                                if (
+                                    events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) ||
+                                    events.contains(Player.EVENT_TIMELINE_CHANGED) ||
+                                    events.contains(Player.EVENT_POSITION_DISCONTINUITY) ||
+                                    events.contains(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED) ||
+                                    events.contains(Player.EVENT_REPEAT_MODE_CHANGED) ||
+                                    events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED)
+                                ) {
+                                    currentIndex = player.currentMediaItemIndex
+                                    nextIndex = player.nextMediaItemIndex
+                                }
                             }
                         }
                     }
@@ -292,7 +292,7 @@ fun BoxScope.ActionBar(
                     LaunchedEffect( binder.player.mediaItems ) {
                         mediaItems.clear()
                         mediaItems.addAll( binder.player.mediaItems )
-                        if (queuePreviewItems.isNotEmpty() && pagerStateQueue.pageCount > 0) {
+                        if (queuePreviewQueueIndices.isNotEmpty() && pagerStateQueue.pageCount > 0) {
                             val targetPage = nextPreviewIndex
                                 .takeIf { it >= 0 }
                                 ?.coerceIn(0, pagerStateQueue.pageCount - 1)
@@ -303,7 +303,7 @@ fun BoxScope.ActionBar(
 
                     // Smooth slide when only the track skips
                     LaunchedEffect( nextPreviewIndex ) {
-                        if (queuePreviewItems.isNotEmpty() && pagerStateQueue.pageCount > 0) {
+                        if (queuePreviewQueueIndices.isNotEmpty() && pagerStateQueue.pageCount > 0) {
                             val targetPage = nextPreviewIndex
                                 .takeIf { it >= 0 }
                                 ?.coerceIn(0, pagerStateQueue.pageCount - 1)
@@ -337,7 +337,7 @@ fun BoxScope.ActionBar(
                                                indication = null,
                                                ) {
                                                    coroutine.launch {
-                                                       if (queuePreviewItems.isNotEmpty() && pagerStateQueue.pageCount > 0) {
+                                                       if (queuePreviewQueueIndices.isNotEmpty() && pagerStateQueue.pageCount > 0) {
                                                            pagerStateQueue.safeAnimateScrollToPageIfPresent(
                                                                nextPreviewIndex.takeIf { it >= 0 }
                                                                    ?.coerceIn(0, pagerStateQueue.pageCount - 1)
@@ -362,14 +362,12 @@ fun BoxScope.ActionBar(
                         pageSpacing = 10.dp,
                         modifier = Modifier.weight(1f)
                     ) { index ->
-                        val mediaItemAtIndex by remember(queuePreviewItems, index) {
-                            derivedStateOf { queuePreviewItems.getOrNull(index) }
+                        val actualQueueIndex by remember(queuePreviewQueueIndices, index) {
+                            derivedStateOf { queuePreviewQueueIndices.getOrNull(index) ?: -1 }
                         }
-                        val actualQueueIndex by remember(mediaItems, mediaItemAtIndex?.mediaId) {
+                        val mediaItemAtIndex by remember(mediaItems, actualQueueIndex) {
                             derivedStateOf {
-                                mediaItemAtIndex?.mediaId
-                                    ?.let { mediaId -> mediaItems.indexOfFirst { it.mediaId == mediaId } }
-                                    ?: -1
+                                mediaItems.getOrNull(actualQueueIndex)
                             }
                         }
 
@@ -502,12 +500,10 @@ fun BoxScope.ActionBar(
                         IconButton(
                             icon = R.drawable.trash,
                             color = Color.White,
-                            enabled = nextPreviewIndex in queuePreviewItems.indices,
+                            enabled = nextIndex in mediaItems.indices && nextIndex != currentIndex,
                             onClick = {
-                                val removableMediaId = queuePreviewItems.getOrNull(nextPreviewIndex)?.mediaId
-                                val removableIndex = mediaItems.indexOfFirst { it.mediaId == removableMediaId }
-                                if (removableIndex >= 0) {
-                                    binder.player.removeMediaItem(removableIndex)
+                                if (nextIndex in mediaItems.indices && nextIndex != currentIndex) {
+                                    binder.player.removeMediaItem(nextIndex)
                                 }
                             },
                             modifier = Modifier

@@ -10,11 +10,12 @@ import org.json.JSONObject
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
-import java.util.Calendar
-import java.util.Locale
+import java.util.TimeZone
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.ensureActive
 import java.util.UUID
 import java.util.concurrent.TimeUnit
-import kotlin.random.Random
+
 
 data class RecognizedTrack(
     val title: String,
@@ -28,12 +29,16 @@ class ShazamRepository {
 
     private val client by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(8, TimeUnit.SECONDS)
+            .callTimeout(8, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build()
     }
 
+    private val proxyClient by lazy {
+        client.newBuilder().callTimeout(4, TimeUnit.SECONDS).build()
+    }
     private val signature by lazy { ShazamSignature() }
 
     suspend fun identify(duration: Int, data: ByteArray): RecognizedTrack? {
@@ -46,11 +51,12 @@ class ShazamRepository {
             Log.e(TAG, "Signature generation failed", it)
         }.getOrNull() ?: return null
 
-        val sampleMs = duration * 1000
-
-        // Try proxy first (rate-limited to 10 req/min, but faster and no CORS)
-        identifyViaProxy(sampleMs, signatureUri)?.let { return it }
-        // Fallback to direct Shazam endpoint
+        val sampleMs = (shorts.size * 1000L / AudioRecorder.SAMPLE_RATE).toInt()
+        coroutineContext.ensureActive()
+        if (proxyApiKey.isNotBlank()) {
+            identifyViaProxy(sampleMs, signatureUri)?.let { return it }
+            coroutineContext.ensureActive()
+        }
         return identifyDirect(sampleMs, signatureUri)
     }
 
@@ -62,7 +68,7 @@ class ShazamRepository {
                 put("sampleMs", sampleMs)
             }.toString()
 
-            val response = client.newCall(
+            val response = proxyClient.newCall(
                 Request.Builder()
                     .url(proxyUrl)
                     .post(body.toRequestBody(JSON))
@@ -72,6 +78,7 @@ class ShazamRepository {
                     .build()
             ).execute()
 
+            response.use {
             when (response.code) {
                 429 -> {
                     Log.w(TAG, "Proxy rate-limited — trying direct")
@@ -85,6 +92,7 @@ class ShazamRepository {
 
             val responseBody = response.body?.use { it.string() } ?: return null
             parseTrack(responseBody)
+            }
         }.onFailure {
             Log.w(TAG, "Proxy request exception", it)
         }.getOrNull()
@@ -92,22 +100,18 @@ class ShazamRepository {
     // ── Direct Shazam endpoint (fallback) ────────────────────────────────────
     private fun identifyDirect(sampleMs: Int, signatureUri: String): RecognizedTrack? =
         runCatching {
-            val timestamp = Calendar.getInstance().timeInMillis.toInt()
-            val reqName   = Random(timestamp).nextLong().toString()
+            val timestamp = System.currentTimeMillis()
+            val reqName = UUID.randomUUID().toString()
 
             val body = JSONObject().apply {
-                put("geolocation", JSONObject().apply {
-                    put("altitude",  Random(timestamp).nextDouble() * 400 + 100)
-                    put("latitude",  Random(timestamp).nextDouble() * 180 - 90)
-                    put("longitude", Random(timestamp).nextDouble() * 360 - 180)
-                })
+
                 put("signature", JSONObject().apply {
                     put("samplems",  sampleMs)
                     put("timestamp", timestamp)
                     put("uri",       signatureUri)
                 })
                 put("timestamp", timestamp)
-                put("timezone",  TIMEZONES.random())
+                put("timezone", TimeZone.getDefault().id)
             }.toString()
 
             val uuid1 = uuidFromNamespace(NS_DNS, reqName)
@@ -125,13 +129,14 @@ class ShazamRepository {
                     .build()
             ).execute()
 
-            if (!response.isSuccessful) {
-                Log.w(TAG, "Direct request failed code=${response.code}")
-                return null
+            response.use {
+                if (!response.isSuccessful) {
+                    Log.w(TAG, "Direct request failed code=${response.code}")
+                    return null
+                }
+                val responseBody = response.body?.string() ?: return null
+                parseTrack(responseBody)
             }
-
-            val responseBody = response.body?.use { it.string() } ?: return null
-            parseTrack(responseBody)
         }.onFailure {
             Log.w(TAG, "Direct request exception", it)
         }.getOrNull()
@@ -205,11 +210,6 @@ class ShazamRepository {
             "Dalvik/2.1.0 (Linux; U; Android 6.0.1; SM-G920F Build/MMB29K)",
             "Dalvik/2.1.0 (Linux; U; Android 5.0.2; VS980 4G Build/LRX22G)"
         )
-        private val TIMEZONES = listOf(
-            "Europe/London",
-            "America/New_York",
-            "Asia/Tokyo",
-            Locale.getDefault().toLanguageTag().ifBlank { "Africa/Nairobi" }
-        )
+
     }
 }

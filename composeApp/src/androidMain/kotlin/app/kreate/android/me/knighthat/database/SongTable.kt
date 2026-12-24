@@ -39,6 +39,12 @@ interface SongTable {
         excludeHidden: Boolean = false
     ): Flow<List<Song>>
 
+    @Query("SELECT id FROM Song WHERE id IN (:songIds)")
+    fun findExistingIds(songIds: List<String>): List<String>
+
+    @Query("SELECT DISTINCT * FROM Song WHERE id IN (:songIds)")
+    fun findByIds(songIds: List<String>): Flow<List<Song>>
+
     /**
      * @return all records that have [Song.id] start with [LOCAL_KEY_PREFIX]
      */
@@ -374,10 +380,13 @@ interface SongTable {
     @Query("""
         SELECT DISTINCT S.* 
         FROM Song S 
-        LEFT JOIN Event E ON E.songId = S.id 
+        LEFT JOIN (
+            SELECT songId, MAX(timestamp) AS lastPlayedAt
+            FROM Event
+            GROUP BY songId
+        ) E ON E.songId = S.id
         WHERE totalPlayTimeMs >= :excludeHidden
-        GROUP BY S.id
-        ORDER BY MAX(E.timestamp)
+        ORDER BY E.lastPlayedAt
         LIMIT :limit
     """)
     fun sortAllByDatePlayed( limit: Int = Int.MAX_VALUE, excludeHidden: Boolean = false ): Flow<List<Song>>
@@ -486,10 +495,13 @@ interface SongTable {
     @Query("""
         SELECT DISTINCT S.* 
         FROM Song S 
-        LEFT JOIN Event E ON E.songId = S.id 
+        LEFT JOIN (
+            SELECT songId, MAX(timestamp) AS lastPlayedAt
+            FROM Event
+            GROUP BY songId
+        ) E ON E.songId = S.id
         WHERE likedAt IS NOT NULL AND likedAt > 0
-        GROUP BY S.id
-        ORDER BY MAX(E.timestamp)
+        ORDER BY E.lastPlayedAt
         LIMIT :limit
     """)
     fun sortFavoritesByDatePlayed( limit: Int = Int.MAX_VALUE ): Flow<List<Song>>

@@ -9,9 +9,16 @@ import timber.log.Timber
 import java.io.File
 import java.net.URI
 import java.net.Proxy
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 
 object NetworkClientFactory {
+    enum class StreamValidationResult { VALID, REJECTED, TRANSPORT_FAILURE }
     private const val CHROME_WINDOWS_USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.3"
 
@@ -140,7 +147,17 @@ object NetworkClientFactory {
         userAgent: String = CHROME_WINDOWS_USER_AGENT,
         origin: String? = null,
         referer: String? = null
-    ): Boolean {
+    ): Boolean = validateStreamUrlDetailed(
+        streamUrl, expectedContentTypePrefix, userAgent, origin, referer
+    ) == StreamValidationResult.VALID
+
+    fun validateStreamUrlDetailed(
+        streamUrl: String,
+        expectedContentTypePrefix: String? = null,
+        userAgent: String = CHROME_WINDOWS_USER_AGENT,
+        origin: String? = null,
+        referer: String? = null
+    ): StreamValidationResult {
         fun Request.Builder.applyPlaybackHeaders(): Request.Builder = apply {
             header("User-Agent", userAgent)
             header("Accept", "*/*")
@@ -187,12 +204,101 @@ object NetworkClientFactory {
                         streamUrl.redactedUrl()
                     )
                 }
-                usable
+                if (usable) StreamValidationResult.VALID else StreamValidationResult.REJECTED
             }
         } catch (e: Exception) {
-            Timber.e(e, "validateStreamUrl exception for URL: %s", streamUrl.redactedUrl())
-            false
+            val transportFailure = e is SocketTimeoutException || e is ConnectException ||
+                e is UnknownHostException || e is NoRouteToHostException
+            Timber.w(
+                e,
+                if (transportFailure) "validateStreamUrl connection failed for URL: %s"
+                else "validateStreamUrl failed for URL: %s",
+                streamUrl.redactedUrl()
+            )
+            if (transportFailure) StreamValidationResult.TRANSPORT_FAILURE
+            else StreamValidationResult.REJECTED
         }
+    }
+
+    /**
+     * Cancellable version used by playback resolution. The synchronous validator above is
+     * retained for legacy callers, but OkHttp.execute() cannot be interrupted by a coroutine
+     * timeout. Enqueueing the probe lets cancellation abort the socket request immediately.
+     */
+    suspend fun validateStreamUrlCancellable(
+        streamUrl: String,
+        expectedContentTypePrefix: String? = null,
+        userAgent: String = CHROME_WINDOWS_USER_AGENT,
+        origin: String? = null,
+        referer: String? = null,
+    ): Boolean = validateStreamUrlDetailedCancellable(
+        streamUrl = streamUrl,
+        expectedContentTypePrefix = expectedContentTypePrefix,
+        userAgent = userAgent,
+        origin = origin,
+        referer = referer,
+    ) == StreamValidationResult.VALID
+
+    suspend fun validateStreamUrlDetailedCancellable(
+        streamUrl: String,
+        expectedContentTypePrefix: String? = null,
+        userAgent: String = CHROME_WINDOWS_USER_AGENT,
+        origin: String? = null,
+        referer: String? = null,
+    ): StreamValidationResult = suspendCancellableCoroutine { continuation ->
+        val request = Request.Builder()
+            .url(streamUrl)
+            .get()
+            .header("Range", "bytes=0-1")
+            .header("User-Agent", userAgent)
+            .header("Accept", "*/*")
+            .header("Accept-Encoding", "identity")
+            .apply {
+                origin?.let { header("Origin", it) }
+                referer?.let { header("Referer", it) }
+            }
+            .build()
+        val call = getClientWithTimeout(3, 4).newCall(request)
+        continuation.invokeOnCancellation { call.cancel() }
+
+        call.enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, error: java.io.IOException) {
+                if (!continuation.isActive) return
+                Timber.w(
+                    error,
+                    "validateStreamUrl connection failed for URL: %s",
+                    streamUrl.redactedUrl(),
+                )
+                continuation.resume(StreamValidationResult.TRANSPORT_FAILURE)
+            }
+
+            override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                val usable = response.use {
+                    val contentType = it.header("Content-Type").orEmpty()
+                    it.code in 200..299 && (
+                        expectedContentTypePrefix.isNullOrBlank() ||
+                            contentType.isBlank() ||
+                            contentType.startsWith(expectedContentTypePrefix, ignoreCase = true) ||
+                            contentType.startsWith("application/octet-stream", ignoreCase = true) ||
+                            (expectedContentTypePrefix == "audio/" && contentType.contains("audio", ignoreCase = true)) ||
+                            (expectedContentTypePrefix == "video/" && contentType.contains("video", ignoreCase = true))
+                        )
+                }
+                if (!usable) {
+                    Timber.w(
+                        "Stream range validation failed code=%d expected=%s for URL: %s",
+                        response.code,
+                        expectedContentTypePrefix,
+                        streamUrl.redactedUrl(),
+                    )
+                }
+                if (continuation.isActive) {
+                    continuation.resume(
+                        if (usable) StreamValidationResult.VALID else StreamValidationResult.REJECTED,
+                    )
+                }
+            }
+        })
     }
 
     fun canReachYouTube(): Boolean {

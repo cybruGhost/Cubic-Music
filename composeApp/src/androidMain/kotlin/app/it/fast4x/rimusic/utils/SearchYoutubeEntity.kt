@@ -87,7 +87,7 @@ fun SearchYoutubeEntity(
 
         delay(300)
         searchState = YoutubeSearchState.Loading
-        searchState = OmadaSearchClient.search(normalizedQuery)
+        searchState = InnertubeSearchClient.search(normalizedQuery)
             .fold(
                 onSuccess = { YoutubeSearchState.Success(it) },
                 onFailure = { YoutubeSearchState.Error }
@@ -159,7 +159,7 @@ private sealed interface YoutubeSearchState {
     data object Idle : YoutubeSearchState
     data object Loading : YoutubeSearchState
     data object Error : YoutubeSearchState
-    data class Success(val items: List<OmadaSearchResult>) : YoutubeSearchState
+    data class Success(val items: List<InnertubeSearchResult>) : YoutubeSearchState
 }
 
 private enum class YoutubeResultGroup {
@@ -169,7 +169,7 @@ private enum class YoutubeResultGroup {
     Artists,
     Playlists;
 
-    fun matches(item: OmadaSearchResult): Boolean = when (this) {
+    fun matches(item: InnertubeSearchResult): Boolean = when (this) {
         All -> true
         Songs -> item.type in setOf("song", "music", "track")
         Videos -> item.type == "video"
@@ -236,7 +236,7 @@ private fun CenterText(text: String) {
 
 @Composable
 private fun YoutubeResultRow(
-    item: OmadaSearchResult,
+    item: InnertubeSearchResult,
     navController: NavController,
     onDismiss: () -> Unit,
     disableScrollingText: Boolean
@@ -269,7 +269,7 @@ private fun YoutubeResultRow(
                 thumbnailUrl = thumbnailUrl,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(width = if (playable) 64.dp else 46.dp, height = 46.dp)
+                    .size(width = if (item.type == "video") 64.dp else 46.dp, height = 46.dp)
                     .clip(thumbnailShape())
             )
         } else {
@@ -322,7 +322,7 @@ private fun YoutubeResultRow(
     }
 }
 
-private fun OmadaSearchResult.asMediaItem(thumbnailUrl: String?): MediaItem =
+private fun InnertubeSearchResult.asMediaItem(thumbnailUrl: String?): MediaItem =
     MediaItem.Builder()
         .setMediaId(id)
         .setUri(id)

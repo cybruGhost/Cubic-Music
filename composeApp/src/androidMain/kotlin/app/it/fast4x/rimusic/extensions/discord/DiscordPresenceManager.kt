@@ -18,6 +18,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import it.fast4x.innertube.Innertube
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -40,6 +41,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.jetbrains.annotations.Contract
 import timber.log.Timber
+import java.util.concurrent.ConcurrentHashMap
 
 /**
      * THIS IS STILL IN BETA AND MAY NOT WORK AS EXPECTED AND CAUSE CRASH
@@ -56,23 +58,43 @@ class DiscordPresenceManager(
 ) {
     companion object {
 
+        // Discord requires a numeric application id. Keep Cubic labels/assets isolated from
+        // sister-app branding in the actual RPC payload.
         private const val APPLICATION_ID = "1379051016007454760"
+        private const val APP_NAME = "Cubic Music"
         private const val TEMP_FILE_HOST = "https://litterbox.catbox.moe/resources/internals/api.php"
         private const val MAX_DIMENSION = 1024                           // Per Discord's guidelines
         private const val MAX_FILE_SIZE_BYTES = 2L * 1024 * 1024     // 2 MB in bytes
+        private const val MIN_UPDATE_INTERVAL_MS = 20_000L
+        private const val POSITION_ONLY_UPDATE_INTERVAL_MS = 180_000L
+        private const val PAUSED_UPDATE_DEBOUNCE_MS = 4_000L
+        private const val PRESENCE_REFRESH_INTERVAL_MS = 300_000L
+        private const val TOKEN_VALIDATION_TTL_MS = 15 * 60_000L
+        private const val MAX_RPC_FAILURES = 3
     }
 
     private var rpc: KizzyRPC? = null
     private var lastToken: String? = null
     private var lastMediaItem: MediaItem? = null
     private var lastPosition: Long = 0L
+    private var lastPresenceSignature: String? = null
+    private var lastPresenceMediaId: String? = null
+    private var lastPresenceSentAtMs: Long = 0L
+    private var lastValidatedToken: String? = null
+    private var lastTokenValidationAtMs: Long = 0L
+    private var lastTokenValidationResult: Boolean? = null
     private var isStopped = false
     private val discordScope = externalScope
     private var refreshJob: Job? = null
+    private var pendingPresenceJob: Job? = null
+    @Volatile
+    private var isSendingActivity = false
+    private var consecutiveRpcFailures = 0
     private val client = OkHttpClient.Builder()
         .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
         .readTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
         .build()
+    private val assetCache = ConcurrentHashMap<String, String>()
     @Volatile
     private var smallImage: String? = null
     @Volatile
@@ -113,6 +135,7 @@ class DiscordPresenceManager(
 
     private suspend fun getDiscordAssetUri( imageUrl: String ): String? {
         if ( imageUrl.startsWith( "mp:" ) ) return imageUrl
+        assetCache[imageUrl]?.let { return it }
 
         val token = rpc?.token ?: return null
         return runCatching {
@@ -133,6 +156,7 @@ class DiscordPresenceManager(
                 ?.jsonPrimitive
                 ?.content
                 ?.let { "mp:$it" }
+                ?.also { assetCache[imageUrl] = it }
         }.onFailure { exception ->
             // Handle rate limiting (429) silently to avoid disturbing the user
             if (exception.message?.contains("429") == true || exception.message?.contains("Too Many Requests") == true) {
@@ -162,14 +186,14 @@ class DiscordPresenceManager(
         if ( smallImage != null )
             smallImage
         else
-            getDiscordAssetUri( "https://raw.githubusercontent.com/cybruGhost/Cubic-Music/main/assets/discord/fallback_app.png" )
+            getDiscordAssetUri( "https://raw.githubusercontent.com/cybruGhost/Cubic-Music/main/assets/discord/fallback_app.png?v=cubic" )
                 ?.also { smallImage = it }
 
     private suspend fun getLargeImageFallback(): String? =
         if ( largeImage != null )
             largeImage
         else
-            getDiscordAssetUri( "https://raw.githubusercontent.com/cybruGhost/Cubic-Music/main/assets/discord/fallback_album.png" )
+            getDiscordAssetUri( "https://raw.githubusercontent.com/cybruGhost/Cubic-Music/main/assets/discord/fallback_album.png?v=cubic" )
                 ?.also { largeImage = it }
 
 
@@ -178,6 +202,14 @@ class DiscordPresenceManager(
      */
 
      internal suspend fun validateToken(token: String): Boolean? = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        if (
+            token == lastValidatedToken &&
+            lastTokenValidationResult == true &&
+            now - lastTokenValidationAtMs < TOKEN_VALIDATION_TTL_MS
+        ) {
+            return@withContext true
+        }
         if (!isNetworkAvailable(context)) return@withContext null
         val request = Request.Builder()
             .url("https://discord.com/api/v9/users/@me")
@@ -187,7 +219,11 @@ class DiscordPresenceManager(
 
         runCatching {
             client.newCall(request).execute().use { response ->
-                response.isSuccessful
+                response.isSuccessful.also {
+                    lastValidatedToken = token
+                    lastTokenValidationResult = it
+                    lastTokenValidationAtMs = now
+                }
             }
         }.getOrElse { exception ->
             // Handle rate limiting and network errors silently
@@ -208,55 +244,90 @@ class DiscordPresenceManager(
 
     fun onPlayingStateChanged(mediaItem: MediaItem?, isPlaying: Boolean, position: Long = 0L, duration: Long = 0L, now: Long = System.currentTimeMillis(), getCurrentPosition: (() -> Long)? = null, isPlayingProvider: (() -> Boolean)? = null) {
         if (isStopped) return
-        val token = getToken() ?: return
-        if (token.isEmpty()) return
+        val token = getToken()?.trim().orEmpty()
+        if (token.isEmpty()) {
+            stopRpcSession()
+            return
+        }
 
         if (!isNetworkAvailable(context)) {
             return
         }
 
-        refreshJob?.cancel()
-        refreshJob = null
-
-        if (token != lastToken) {
-            rpc?.closeRPC()
-            rpc = KizzyRPC(token)
-            lastToken = token
-        }
-
         lastMediaItem = mediaItem
         lastPosition = position
-        if (mediaItem == null) {
-            sendPausedPresence(duration, now, position)
-            return
+        val signature = presenceSignature(mediaItem, isPlaying, duration)
+        val mediaId = mediaItem?.mediaId.orEmpty()
+        val onlyPositionChanged = signature == lastPresenceSignature
+        val elapsed = now - lastPresenceSentAtMs
+        val minInterval = if (onlyPositionChanged) POSITION_ONLY_UPDATE_INTERVAL_MS else MIN_UPDATE_INTERVAL_MS
+        if (elapsed < minInterval) return
+
+        pendingPresenceJob?.cancel()
+        val debounceMs = if (!isPlaying) PAUSED_UPDATE_DEBOUNCE_MS else 350L
+        pendingPresenceJob = discordScope.launch {
+            runCatching {
+                delay(debounceMs)
+                if (isStopped || !isNetworkAvailable(context)) return@launch
+                val resolvedIsPlaying = isPlayingProvider?.let {
+                    withContext(Dispatchers.Main.immediate) { it() }
+                } ?: isPlaying
+                val resolvedPosition = getCurrentPosition?.let {
+                    withContext(Dispatchers.Main.immediate) { it() }
+                } ?: position
+                val resolvedNow = System.currentTimeMillis()
+                val resolvedSignature = presenceSignature(mediaItem, resolvedIsPlaying, duration)
+                if (
+                    resolvedSignature == lastPresenceSignature &&
+                    resolvedNow - lastPresenceSentAtMs < POSITION_ONLY_UPDATE_INTERVAL_MS
+                ) return@launch
+
+                ensureRpc(token)
+                lastPresenceSignature = resolvedSignature
+                lastPresenceMediaId = mediaId
+                lastPresenceSentAtMs = resolvedNow
+
+                if (mediaItem == null || !resolvedIsPlaying) {
+                    sendPausedPresence(duration, resolvedNow, resolvedPosition)
+                } else {
+                    sendPlayingPresence(mediaItem, resolvedPosition, duration, resolvedNow)
+                }
+
+                if (mediaItem != null) {
+                    startRefreshJob(
+                        isPlayingProvider = isPlayingProvider ?: { resolvedIsPlaying },
+                        mediaItem = mediaItem,
+                        getCurrentPosition = getCurrentPosition ?: { resolvedPosition },
+                        pausedPosition = resolvedPosition,
+                        duration = duration,
+                        startTime = resolvedNow - resolvedPosition
+                    )
+                }
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                Timber.tag("DiscordPresence").w(error, "Presence update skipped after RPC/player-state failure")
+            }
         }
-        if (isPlaying) {
-            sendPlayingPresence(mediaItem, position, duration, now)
-            // Store current values to avoid calling lambdas later
-            val currentIsPlaying = isPlaying
-            val currentPosition = position
-            startRefreshJob(
-                isPlayingProvider = { currentIsPlaying },
-                mediaItem = mediaItem,
-                getCurrentPosition = { currentPosition },
-                pausedPosition = position,
-                duration = duration,
-                startTime = now // Store the original start time
-            )
-        } else {
-            sendPausedPresence(duration, now, position)
-            // Store current values to avoid calling lambdas later
-            val currentIsPlaying = isPlaying
-            val currentPosition = position
-            startRefreshJob(
-                isPlayingProvider = { currentIsPlaying },
-                mediaItem = mediaItem,
-                getCurrentPosition = { currentPosition },
-                pausedPosition = position,
-                duration = duration,
-                startTime = now
-            )
-        }
+    }
+
+    private fun presenceSignature(mediaItem: MediaItem?, isPlaying: Boolean, duration: Long): String {
+        val metadata = mediaItem?.mediaMetadata
+        return listOf(
+            mediaItem?.mediaId.orEmpty(),
+            metadata?.title?.toString().orEmpty(),
+            metadata?.artist?.toString().orEmpty(),
+            isPlaying.toString(),
+            duration.toString()
+        ).joinToString("|")
+    }
+
+    private fun ensureRpc(token: String) {
+        if (token == lastToken && rpc != null) return
+        runCatching { rpc?.closeRPC() }
+        rpc = KizzyRPC(token)
+        lastToken = token
+        lastPresenceSignature = null
+        assetCache.clear()
     }
 
     /**
@@ -272,7 +343,7 @@ class DiscordPresenceManager(
             if (isStopped) return@launch
             sendActivity(
                 mediaItem = mediaItem,
-                details = "⏸️ Paused: $title",
+                details = "Paused: $title",
                 state = artist,
                 start = frozenTimestamp,
                 end = frozenTimestamp,
@@ -294,10 +365,15 @@ class DiscordPresenceManager(
         status: String,
         paused: Boolean
     ) {
-        if (isStopped) return
-        val token = getToken() ?: return
-        if (token.isEmpty()) return
+        if (isStopped || isSendingActivity) return
+        val token = getToken()?.trim().orEmpty()
+        if (token.isEmpty()) {
+            stopRpcSession()
+            return
+        }
 
+        isSendingActivity = true
+        try {
         when (validateToken(token)) {
             false -> {
                 Timber.tag("DiscordPresence").e("Invalid token, stopping presence updates")
@@ -310,11 +386,7 @@ class DiscordPresenceManager(
             true -> { /* Token is valid, continue */ }
         }
 
-        if (token != lastToken) {
-            rpc?.closeRPC()
-            rpc = KizzyRPC(token)
-            lastToken = token
-        }
+        ensureRpc(token)
         val largeImageUrl = getLargeImageUrl(mediaItem.mediaMetadata.artworkUri)
         val smallImageUrl = getSmallImageUrl()
         val largeTextValue = if (state.isNotBlank()) "$details - $state" else details
@@ -322,7 +394,7 @@ class DiscordPresenceManager(
             rpc?.setActivity(
                 activity = Activity(
                     applicationId = APPLICATION_ID,
-                    name = "Cubic-Music",
+                    name = APP_NAME,
                     details = details,
                     state = state,
                     type = TypeDiscordActivity.LISTENING.value,
@@ -336,7 +408,7 @@ class DiscordPresenceManager(
                         largeText = largeTextValue,
                         smallText = "v${getVersionName(context)}",
                     ),
-                    buttons = listOf("Get Cubic-Music", "Listen to YTMusic"),
+                    buttons = listOf("Get Cubic Music", "Listen on YouTube Music"),
                     metadata = com.my.kizzyrpc.model.Metadata(
                         listOf(
                             "https://github.com/cybruGhost/Cubic-Music/",
@@ -347,9 +419,19 @@ class DiscordPresenceManager(
                 status = status,
                 since = System.currentTimeMillis()
             )
+        }.onSuccess {
+            consecutiveRpcFailures = 0
         }.onFailure {
-            // Log the error but don't show it to the user to avoid disturbance
+            if (it is CancellationException) throw it
+            consecutiveRpcFailures++
             Timber.tag("DiscordPresence").w("Error setting Discord activity: ${it.message}")
+            if (consecutiveRpcFailures >= MAX_RPC_FAILURES) {
+                Timber.tag("DiscordPresence").w("Stopping Discord RPC session after repeated failures")
+                stopRpcSession()
+            }
+        }
+        } finally {
+            isSendingActivity = false
         }
     }
 
@@ -358,9 +440,20 @@ class DiscordPresenceManager(
      */
     fun onStop() {
         isStopped = true
+        pendingPresenceJob?.cancel()
         refreshJob?.cancel()
         rpc?.closeRPC()
         discordScope.cancel()
+    }
+
+    private fun stopRpcSession() {
+        pendingPresenceJob?.cancel()
+        refreshJob?.cancel()
+        runCatching { rpc?.closeRPC() }
+        rpc = null
+        lastToken = null
+        lastPresenceSignature = null
+        consecutiveRpcFailures = 0
     }
 
     /**
@@ -419,18 +512,24 @@ class DiscordPresenceManager(
         duration: Long,
         startTime: Long
     ) {
+        refreshJob?.cancel()
         refreshJob = discordScope.launch {
             while (isActive && !isStopped) {
-                delay(15_000L)
+                delay(PRESENCE_REFRESH_INTERVAL_MS)
                 if (!isNetworkAvailable(context)) {
                     continue
                 }
-                val isPlaying = isPlayingProvider()
-                if (isPlaying) {
-                    val pos = getCurrentPosition()
-                    sendPlayingPresence(mediaItem, pos, duration, startTime)
-                } else {
-                    sendPausedPresence(duration, System.currentTimeMillis(), pausedPosition)
+                runCatching {
+                    val isPlaying = withContext(Dispatchers.Main.immediate) { isPlayingProvider() }
+                    if (isPlaying) {
+                        val pos = withContext(Dispatchers.Main.immediate) { getCurrentPosition() }
+                        sendPlayingPresence(mediaItem, pos, duration, System.currentTimeMillis())
+                    } else {
+                        sendPausedPresence(duration, System.currentTimeMillis(), pausedPosition)
+                    }
+                }.onFailure { error ->
+                    if (error is CancellationException) throw error
+                    Timber.tag("DiscordPresence").w(error, "Presence refresh skipped after RPC/player-state failure")
                 }
             }
         }

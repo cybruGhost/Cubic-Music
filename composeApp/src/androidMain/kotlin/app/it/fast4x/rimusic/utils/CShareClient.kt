@@ -119,7 +119,7 @@ object CShareClient {
                             .ifBlank { item.optString("thumbnail") }
                             .ifBlank {
                                 playableId.takeIf { it.isYoutubeVideoId() }
-                                    ?.let { "https://vi/$it/hqdefault.jpg" }
+                                    ?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
                                     .orEmpty()
                             }
                     )
@@ -142,8 +142,8 @@ object CShareClient {
         val query = listOf(title, artists).filter { it.isNotBlank() }.joinToString(" ").trim()
         if (query.isBlank()) return null
         return runCatching {
-            OmadaSearchClient.search(query, type = "video").getOrNull()
-                ?.firstOrNull { it.type.contains("video") && it.id.isYoutubeVideoId() }
+            InnertubeSearchClient.search(query, type = "song").getOrNull()
+                ?.firstOrNull { it.type == "song" && it.id.isYoutubeVideoId() }
                 ?.id
         }.getOrNull()
     }

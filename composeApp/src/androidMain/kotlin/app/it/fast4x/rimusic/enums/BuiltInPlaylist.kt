@@ -20,6 +20,8 @@ enum class BuiltInPlaylist(
 
     CorruptDownloads( R.drawable.alert_circle, R.string.corrupt_downloads ),
 
+    Blocked( R.drawable.alert_circle, R.string.blocked_items ),
+
     Top( R.drawable.trending, R.string.playlist_top ),
 
     OnDevice( R.drawable.musical_notes, R.string.on_device )

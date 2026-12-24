@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -46,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -196,12 +199,18 @@ class ChangelogsDialog(
             onDismissRequest = { hideDialog() }
         ) {
         val windowInfo = LocalWindowInfo.current
+        val density = LocalDensity.current
+        val maxDialogHeight = with(density) {
+            (windowInfo.containerSize.height * 0.90f).toDp()
+        }
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .fillMaxWidth()
+                .statusBarsPadding()
+                .navigationBarsPadding()
                 .padding(8.dp)
-                .heightIn(max = (windowInfo.containerSize.height * 0.92f).dp)
+                .heightIn(max = maxDialogHeight)
         ) {
             val sections = remember {
                 parseReleaseNotes(

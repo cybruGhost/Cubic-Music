@@ -8,7 +8,6 @@ import androidx.compose.ui.util.fastMap
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.offline.Download
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
@@ -103,7 +102,7 @@ class MediaLibrarySessionCallback(
     var searchedVideos: List<Innertube.VideoItem> = emptyList()
     var searchedAlbums: List<Innertube.AlbumItem> = emptyList()
 
-    private val searchCache = mutableMapOf<String, List<MediaItem>>()
+    private val searchCache = java.util.concurrent.ConcurrentHashMap<String, List<MediaItem>>()
 
     private fun clearSearchCacheIfNeeded() {
     if (searchCache.size > 50) {
@@ -150,7 +149,7 @@ override fun onSearch(
                 downloadHelper.getDownloadManager(context)
                 val downloads = downloadHelper.downloads.value
                 database.songTable.all(excludeHidden = false).map { fl ->
-                    fl.fastFilter { s -> downloads[s.id]?.state == Download.STATE_COMPLETED }
+                    fl.fastFilter { s -> downloadHelper.isSongDownloaded(s.id) }
                         .sortedByDescending { s -> downloads[s.id]?.updateTimeMs ?: 0L }
                 }.first()
             }
@@ -182,33 +181,32 @@ override fun onSearch(
 
     private suspend fun fallbackSetMediaItems(
         mediaItems: MutableList<MediaItem>,
+        startIndex: Int,
         startPositionMs: Long,
     ): MediaSession.MediaItemsWithStartPosition {
-        val firstItem = mediaItems.firstOrNull()
-            ?: return MediaSession.MediaItemsWithStartPosition(emptyList(), 0, 0)
-
-        val songId = firstItem.mediaId.split("/").lastOrNull() ?: firstItem.mediaId
-        val fallbackItem = runCatching {
-            database.songTable.findById(songId).first()?.let { song ->
-                if (firstItem.mediaId.contains("/")) {
-                    MediaItemMapper.mapSongToMediaItem(song, firstItem.mediaId.substringBeforeLast("/"))
-                } else {
-                    MediaItemMapper.mapSongToMediaItem(song)
+        val resolved = mediaItems.mapIndexedNotNull { index, item ->
+            val songId = item.mediaId.substringAfterLast("/")
+            val playableItem = runCatching {
+                database.songTable.findById(songId).first()?.let { song ->
+                    if ('/' in item.mediaId) {
+                        MediaItemMapper.mapSongToMediaItem(song, item.mediaId.substringBeforeLast("/"))
+                    } else {
+                        MediaItemMapper.mapSongToMediaItem(song)
+                    }
                 }
-            }
-        }.getOrNull()
-            ?: firstItem.playbackVideoIdOrNull()?.let { videoId ->
-                firstItem.buildUpon()
+            }.getOrNull() ?: item.playbackVideoIdOrNull()?.let { videoId ->
+                item.buildUpon()
                     .setMediaId(videoId)
                     .setUri(sanitizePlaybackUri(videoId))
                     .setCustomCacheKey(videoId)
                     .build()
             }
-            ?: return MediaSession.MediaItemsWithStartPosition(emptyList(), 0, 0)
-
+            playableItem?.let { index to it }
+        }
+        if (resolved.isEmpty()) return MediaSession.MediaItemsWithStartPosition(emptyList(), 0, 0)
         return MediaSession.MediaItemsWithStartPosition(
-            listOf(fallbackItem),
-            0,
+            resolved.map { it.second },
+            resolved.indexOfFirst { it.first == startIndex }.coerceAtLeast(0),
             startPositionMs.coerceAtLeast(0L),
         )
     }
@@ -428,7 +426,7 @@ override fun onConnect(
                     val shuffleItem = MediaSessionConstants.shuffleItem(context, MediaSessionConstants.ID_SONGS_DOWNLOADED_SHUFFLE)
                     downloadHelper.getDownloadManager(context)
                     val downloads = downloadHelper.downloads.value
-                    val songs = database.songTable.all(excludeHidden = false).first().fastFilter { song -> downloads[song.id]?.state == Download.STATE_COMPLETED }.sortedByDescending { song -> downloads[song.id]?.updateTimeMs ?: 0L }.map { song -> MediaItemMapper.mapSongToMediaItem(song, parentId) }
+                    val songs = database.songTable.all(excludeHidden = false).first().fastFilter { song -> downloadHelper.isSongDownloaded(song.id) }.sortedByDescending { song -> downloads[song.id]?.updateTimeMs ?: 0L }.map { song -> MediaItemMapper.mapSongToMediaItem(song, parentId) }
                     listOf(shuffleItem) + songs
                 }
                 MediaSessionConstants.ID_SONGS_ONDEVICE -> {
@@ -715,6 +713,10 @@ override fun onConnect(
         mediaId: String,
     ): ListenableFuture<LibraryResult<MediaItem>> = scope.future(Dispatchers.IO) {
         runCatching {
+            val parentId = mediaId.substringBeforeLast("/", missingDelimiterValue = "")
+            searchCache[parentId]?.firstOrNull { it.mediaId == mediaId }?.let { cachedItem ->
+                return@future LibraryResult.ofItem(cachedItem, null)
+            }
             val songId = mediaId.split("/").lastOrNull() ?: mediaId
             database.songTable.findById(songId).first()?.let { song ->
                 if (mediaId.contains("/")) {
@@ -751,6 +753,8 @@ override fun onConnect(
         if (requestedMediaItems.isEmpty()) {
             return@future MediaSession.MediaItemsWithStartPosition(emptyList(), 0, 0)
         }
+        val selectedMediaId = requestedMediaItems.getOrNull(startIndex)?.mediaId
+            ?: requestedMediaItems.first().mediaId
 
         try {
             val firstMediaId = requestedMediaItems.firstOrNull()?.mediaId.orEmpty()
@@ -762,6 +766,8 @@ override fun onConnect(
                     return@future MediaSession.MediaItemsWithStartPosition(emptyList(), 0, 0)
                 }
             }
+            val selectedIndex = requestedMediaItems.indexOfFirst { it.mediaId == selectedMediaId }
+                .coerceAtLeast(0)
             if (requestedMediaItems.firstOrNull()?.mediaId == MediaSessionConstants.ID_LUCKY_SHUFFLE) {
                 val allSongs = (QuickPicksRepository.trendingList.value + (QuickPicksRepository.relatedPage.value?.songs?.map { it.asSong } ?: emptyList())).distinctBy { it.id }.shuffled()
                 if (allSongs.isNotEmpty()) return@future MediaSession.MediaItemsWithStartPosition(allSongs.map { song -> MediaItemMapper.mapSongToMediaItem(song) }, 0, 0)
@@ -776,7 +782,7 @@ override fun onConnect(
             }
             if (mediaItems.firstOrNull()?.mediaId == MediaSessionConstants.ID_SONGS_DOWNLOADED_SHUFFLE) {
                 val downloads = downloadHelper.downloads.value
-                val allSongs = database.songTable.all(excludeHidden = false).first().fastFilter { song -> downloads[song.id]?.state == Download.STATE_COMPLETED }.shuffled()
+                val allSongs = database.songTable.all(excludeHidden = false).first().fastFilter { song -> downloadHelper.isSongDownloaded(song.id) }.shuffled()
                 if (allSongs.isNotEmpty()) return@future MediaSession.MediaItemsWithStartPosition(allSongs.map { song -> MediaItemMapper.mapSongToMediaItem(song) }, 0, 0)
             }
             if (mediaItems.firstOrNull()?.mediaId == MediaSessionConstants.ID_SONGS_ONDEVICE_SHUFFLE) {
@@ -832,16 +838,16 @@ override fun onConnect(
             if (requestedMediaItems.firstOrNull()?.mediaId == MediaSessionConstants.ID_PLAYLIST_SHUFFLE) {
                 val paths = requestedMediaItems.first().mediaId.split("/")
                 val playlistId = paths.getOrNull(1)
-                    ?: return@future fallbackSetMediaItems(requestedMediaItems, startPositionMs)
+                    ?: return@future fallbackSetMediaItems(requestedMediaItems, selectedIndex, startPositionMs)
                 val allSongs = resolvePlaylistSongs(playlistId).shuffled()
                 if (allSongs.isNotEmpty()) return@future MediaSession.MediaItemsWithStartPosition(allSongs.map { song -> MediaItemMapper.mapSongToMediaItem(song) }, 0, 0)
             }
 
             var queryList = emptyList<Song>()
-            var startIdx = startIndex
+            var startIdx = selectedIndex
             runCatching {
                 var songId = ""
-                val paths = requestedMediaItems.first().mediaId.split("/")
+                val paths = requestedMediaItems[selectedIndex].mediaId.split("/")
                 when (paths.firstOrNull()) {
                     MediaSessionConstants.ID_QUICK_PICKS -> { songId = paths.getOrNull(1).orEmpty(); queryList = (QuickPicksRepository.trendingList.value + (QuickPicksRepository.relatedPage.value?.songs?.map { it.asSong } ?: emptyList())).distinctBy { it.id } }
                     MediaSessionConstants.ID_SEARCH_SONGS -> { songId = paths.getOrNull(2).orEmpty(); queryList = searchedSongs }
@@ -852,7 +858,7 @@ override fun onConnect(
                     MediaSessionConstants.ID_SONGS_FAVORITES -> { songId = paths.getOrNull(1).orEmpty(); queryList = database.songTable.allFavorites().first().reversed() }
                     MediaSessionConstants.ID_SONGS_DOWNLOADED -> {
                         val downloads = downloadHelper.downloads.value
-                        queryList = database.songTable.all(excludeHidden = false).first().fastFilter { song -> downloads[song.id]?.state == Download.STATE_COMPLETED }.sortedByDescending { song -> downloads[song.id]?.updateTimeMs ?: 0L }
+                        queryList = database.songTable.all(excludeHidden = false).first().fastFilter { song -> downloadHelper.isSongDownloaded(song.id) }.sortedByDescending { song -> downloads[song.id]?.updateTimeMs ?: 0L }
                         songId = paths.getOrNull(1).orEmpty()
                     }
                     MediaSessionConstants.ID_SONGS_ONDEVICE -> { songId = paths.getOrNull(1).orEmpty(); queryList = database.songTable.allOnDevice().first() }
@@ -869,7 +875,12 @@ override fun onConnect(
                     PlayerServiceModern.ARTIST -> {
                         songId = if (paths.size >= 4) paths[3] else paths.getOrNull(2).orEmpty()
                         queryList = if (paths.size >= 4) {
-                            searchedSongs
+                            val parentId = paths.take(3).joinToString("/")
+                            searchCache[parentId]?.filter { it.isPlayable() }?.map { it.asSong }.orEmpty().ifEmpty {
+                                val artistId = paths.getOrNull(1).orEmpty()
+                                YtMusic.getArtistItemsPage(BrowseEndpoint(browseId = artistId, params = "ggMCcgQYAxAAMAO4AgE%3D"))
+                                    .getOrNull()?.items?.filterIsInstance<Innertube.SongItem>()?.map { it.asSong }.orEmpty()
+                            }
                         } else {
                             val artistId = paths.getOrNull(1).orEmpty()
                             if (artistId.isBlank()) emptyList() else database.songArtistMapTable.allSongsBy(artistId).first()
@@ -879,7 +890,13 @@ override fun onConnect(
                         val albumId = paths.getOrNull(1).orEmpty()
                         songId = paths.getOrNull(2).orEmpty()
                         queryList = if (albumId.isBlank()) emptyList() else database.songAlbumMapTable.allSongsOf(albumId).first()
-                        if (queryList.isEmpty()) queryList = searchedSongs
+                        if (queryList.isEmpty()) {
+                            queryList = searchCache["${PlayerServiceModern.ALBUM}/$albumId"]
+                                ?.filter { it.isPlayable() }?.map { it.asSong }.orEmpty().ifEmpty {
+                                Innertube.albumPage(BrowseBody(browseId = albumId))?.getOrNull()
+                                    ?.songsPage?.items?.toList()?.map { it.asSong }.orEmpty()
+                            }
+                        }
                     }
                     PlayerServiceModern.PLAYLIST -> {
                         val playlistId = paths.getOrNull(1).orEmpty()
@@ -903,7 +920,9 @@ override fun onConnect(
             Timber.e("MediaLibrarySessionCallback.onSetMediaItems failed: ${e.stackTraceToString()}")
         }
 
-        return@future fallbackSetMediaItems(requestedMediaItems, startPositionMs)
+        val selectedIndex = requestedMediaItems.indexOfFirst { it.mediaId == selectedMediaId }
+            .coerceAtLeast(0)
+        return@future fallbackSetMediaItems(requestedMediaItems, selectedIndex, startPositionMs)
     }
 
     override fun onAddMediaItems(
@@ -957,6 +976,6 @@ override fun onConnect(
     }
     private fun getCountDownloadedSongs(): Flow<Int> {
         downloadHelper.getDownloadManager(context)
-        return downloadHelper.downloads.map { dm -> dm.filter { ite -> ite.value.state == Download.STATE_COMPLETED }.size }
+        return downloadHelper.downloads.map { dm -> dm.filter { ite -> downloadHelper.isSongDownloaded(ite.key) }.size }
     }
 }

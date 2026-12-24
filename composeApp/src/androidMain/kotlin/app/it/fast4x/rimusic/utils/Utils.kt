@@ -34,6 +34,8 @@ import it.fast4x.innertube.models.bodies.ContinuationBody
 import it.fast4x.innertube.requests.playlistPage
 import it.fast4x.kugou.KuGou
 import it.fast4x.lrclib.LrcLib
+import it.fast4x.lrclib.models.hasConservativeSyncedTiming
+import it.fast4x.lrclib.models.matchesMetadataFor
 import androidx.media3.session.MediaConstants.EXTRAS_KEY_IS_EXPLICIT
 import app.it.fast4x.rimusic.Database
 import app.it.fast4x.rimusic.EXPLICIT_PREFIX
@@ -61,7 +63,6 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Duration
-import kotlin.math.absoluteValue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 
@@ -74,6 +75,11 @@ data class SimpMusicLyricsResult(
     val plainLyrics: String?,
     val translatedLyrics: String? = null,
     val translatedLanguage: String? = null,
+    val videoId: String? = null,
+    val title: String? = null,
+    val artist: String? = null,
+    val album: String? = null,
+    val durationSeconds: Long? = null,
 )
 
 fun resolveLocalMediaUri(id: String): Uri {
@@ -134,22 +140,81 @@ private fun normalizeSimpMusicSyncedLyrics(raw: String?): String? {
     return normalizedLines.joinToString("\n").ifBlank { null }
 }
 
-private fun parseSimpMusicLyricsJson(raw: String): SimpMusicLyricsResult? {
+private fun parseSimpMusicLyricsJson(
+    raw: String,
+    expectedVideoId: String,
+    expectedTitle: String,
+    expectedArtist: String,
+    expectedAlbum: String?,
+    expectedDurationSeconds: Long,
+): SimpMusicLyricsResult? {
     val root = runCatching { org.json.JSONObject(raw) }.getOrNull() ?: return null
 
     fun org.json.JSONObject.toLyricsResult(): SimpMusicLyricsResult? {
+        fun textValue(vararg keys: String): String? = keys.firstNotNullOfOrNull { key ->
+            optString(key).trim().takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+        }
+
+        fun artistValue(): String? {
+            textValue("artistName", "artist", "artistsText")?.let { return it }
+            val artists = optJSONArray("artists") ?: return null
+            return (0 until artists.length()).mapNotNull { index ->
+                artists.optJSONObject(index)?.let { artist ->
+                    artist.optString("name").takeIf(String::isNotBlank)
+                } ?: artists.optString(index).takeIf(String::isNotBlank)
+            }.joinToString(", ").takeIf(String::isNotBlank)
+        }
+
+        fun durationValueSeconds(): Long? {
+            listOf("durationSeconds", "durationSec").forEach { key ->
+                if (has(key)) return optDouble(key, Double.NaN).takeIf(Double::isFinite)?.toLong()
+            }
+            listOf("durationMs", "durationMilliseconds").forEach { key ->
+                if (has(key)) {
+                    return optDouble(key, Double.NaN)
+                        .takeIf(Double::isFinite)
+                        ?.div(1_000.0)
+                        ?.toLong()
+                }
+            }
+            return optDouble("duration", Double.NaN)
+                .takeIf(Double::isFinite)
+                ?.let { value -> if (value > 10_000.0) value / 1_000.0 else value }
+                ?.toLong()
+        }
+
+        val candidateVideoId = textValue("videoId", "youtubeId", "youtubeVideoId")
+        val candidateTitle = textValue("songTitle", "title", "trackName", "name")
+        val candidateArtist = artistValue()
+        val candidateAlbum = textValue("albumName", "album", "albumTitle")
+        val candidateDurationSeconds = durationValueSeconds()
+
+        if (!lyricsMetadataMatches(
+                expectedTitle = expectedTitle,
+                expectedArtist = expectedArtist,
+                expectedAlbum = expectedAlbum,
+                expectedDurationSeconds = expectedDurationSeconds,
+                candidateTitle = candidateTitle,
+                candidateArtist = candidateArtist,
+                candidateAlbum = candidateAlbum,
+                candidateDurationSeconds = candidateDurationSeconds,
+                expectedVideoId = expectedVideoId,
+                candidateVideoId = candidateVideoId,
+            )
+        ) return null
+
         val syncedLyrics = normalizeSimpMusicSyncedLyrics(
             optString("syncedLyrics").takeIf { it.isNotBlank() }
-        )
+        )?.takeIf { timedLyricsFitDuration(it, expectedDurationSeconds) }
         val richSyncLyrics = normalizeSimpMusicSyncedLyrics(
             optString("richSyncLyrics").takeIf { it.isNotBlank() }
-        )
+        )?.takeIf { timedLyricsFitDuration(it, expectedDurationSeconds) }
         val plainLyrics = optString("plainLyrics").takeIf { it.isNotBlank() }
             ?: optString("plainLyric").takeIf { it.isNotBlank() }
         val translatedLyrics = normalizeSimpMusicSyncedLyrics(
             optString("translatedLyrics").takeIf { it.isNotBlank() }
                 ?: optString("translatedLyric").takeIf { it.isNotBlank() }
-        )
+        )?.takeIf { timedLyricsFitDuration(it, expectedDurationSeconds) }
         val translatedLanguage = optString("language").takeIf { it.isNotBlank() }
 
         if (syncedLyrics == null && richSyncLyrics == null && plainLyrics == null && translatedLyrics == null) return null
@@ -160,36 +225,54 @@ private fun parseSimpMusicLyricsJson(raw: String): SimpMusicLyricsResult? {
             plainLyrics = plainLyrics,
             translatedLyrics = translatedLyrics,
             translatedLanguage = translatedLanguage,
+            videoId = candidateVideoId,
+            title = candidateTitle,
+            artist = candidateArtist,
+            album = candidateAlbum,
+            durationSeconds = candidateDurationSeconds,
         )
     }
 
-    root.optJSONObject("data")?.toLyricsResult()?.let { return it }
-
-    val directItems = root.optJSONArray("data")
-    val wrappedData = root.optJSONObject("data")?.optJSONArray("data")
-    val resultItems = root.optJSONArray("result")
-    val candidates = directItems ?: wrappedData ?: resultItems ?: return null
-
-    val parsedCandidates = (0 until candidates.length())
-        .mapNotNull { index -> candidates.optJSONObject(index)?.toLyricsResult() }
-
-    return parsedCandidates.maxByOrNull { candidate ->
-        when {
-            !candidate.translatedLyrics.isNullOrBlank() -> 4
-            !candidate.syncedLyrics.isNullOrBlank() -> 3
-            !candidate.richSyncLyrics.isNullOrBlank() -> 2
-            !candidate.plainLyrics.isNullOrBlank() -> 1
-            else -> 0
+    val candidateObjects = buildList {
+        root.optJSONObject("data")?.let { data ->
+            val wrapped = data.optJSONArray("data")
+            if (wrapped != null) {
+                (0 until wrapped.length()).mapNotNullTo(this) { wrapped.optJSONObject(it) }
+            } else {
+                add(data)
+            }
         }
+        listOf(root.optJSONArray("data"), root.optJSONArray("result")).forEach { candidates ->
+            if (candidates != null) {
+                (0 until candidates.length()).mapNotNullTo(this) { candidates.optJSONObject(it) }
+            }
+        }
+        if (isEmpty()) add(root)
     }
+
+    return candidateObjects
+        .mapNotNull { it.toLyricsResult() }
+        .maxByOrNull { candidate ->
+            when {
+                !candidate.translatedLyrics.isNullOrBlank() -> 4
+                !candidate.syncedLyrics.isNullOrBlank() -> 3
+                !candidate.richSyncLyrics.isNullOrBlank() -> 2
+                !candidate.plainLyrics.isNullOrBlank() -> 1
+                else -> 0
+            }
+        }
 }
 
 suspend fun fetchSimpMusicLyrics(
     videoId: String,
+    title: String,
+    artist: String,
+    album: String?,
+    durationSeconds: Long,
     translatedLanguage: String? = null,
     useTranslatedLyrics: Boolean = false,
 ): SimpMusicLyricsResult? {
-    if (videoId.isBlank()) return null
+    if (videoId.isBlank() || title.isBlank() || artist.isBlank() || durationSeconds <= 0L) return null
 
     return withContext(Dispatchers.IO) {
         runCatching {
@@ -210,8 +293,18 @@ suspend fun fetchSimpMusicLyrics(
                 }
             }
 
+            fun parseResponse(raw: String): SimpMusicLyricsResult? =
+                parseSimpMusicLyricsJson(
+                    raw = raw,
+                    expectedVideoId = videoId,
+                    expectedTitle = title,
+                    expectedArtist = artist,
+                    expectedAlbum = album,
+                    expectedDurationSeconds = durationSeconds,
+                )
+
             val baseResult = fetchJson("$SIMPMUSIC_LYRICS_API/$videoId?limit=10")
-                ?.let(::parseSimpMusicLyricsJson)
+                ?.let(::parseResponse)
                 ?: return@runCatching null
 
             if (!useTranslatedLyrics || translatedLanguage.isNullOrBlank()) {
@@ -219,7 +312,7 @@ suspend fun fetchSimpMusicLyrics(
             }
 
             val translatedResult = fetchJson("$SIMPMUSIC_LYRICS_API/translated/$videoId/${translatedLanguage.lowercase()}?limit=1")
-                ?.let(::parseSimpMusicLyricsJson)
+                ?.let(::parseResponse)
 
             if (translatedResult?.translatedLyrics.isNullOrBlank()) {
                 return@runCatching baseResult
@@ -230,8 +323,7 @@ suspend fun fetchSimpMusicLyrics(
                 translatedLyrics = translatedResult?.translatedLyrics,
                 translatedLanguage = translatedResult?.translatedLanguage ?: translatedLanguage.lowercase()
             )
-        }
-            .getOrNull()
+        }.getOrNull()
     }
 }
 
@@ -241,6 +333,8 @@ private fun filteredVideoAuthorNames(authors: List<Innertube.Info<*>>?): List<St
             val name = author.name?.trim().orEmpty()
             when {
                 name.isBlank() -> null
+                name.equals("null", ignoreCase = true) -> null
+                name.matches(Regex("\\s*([,&])\\s*")) -> null
                 author.endpoint != null -> name
                 name.contains(" views", ignoreCase = true) -> null
                 name.contains(" view", ignoreCase = true) -> null
@@ -341,7 +435,7 @@ val Innertube.Podcast.EpisodeItem.asMediaItem: MediaItem
                     bundleOf(
                         //"albumId" to album?.endpoint?.browseId,
                         "durationText" to durationString,
-                        "artistNames" to author,
+                        "artistNames" to ArrayList(listOfNotNull(author)),
                         EXTRAS_KEY_IS_EXPLICIT to false,
                         //"artistIds" to authors?.mapNotNull { it.endpoint?.browseId },
                     )
@@ -359,16 +453,15 @@ val Innertube.SongItem.asMediaItem: MediaItem
         .setMediaMetadata(
             MediaMetadata.Builder()
                 .setTitle(info?.name)
-                .setArtist(authors?.filter {it.name?.matches(Regex("\\s*([,&])\\s*")) == false }?.joinToString(", ") { it.name ?: "" })
+                .setArtist(filteredVideoAuthorNames(authors).joinToString(", ").takeIf { it.isNotBlank() })
                 .setAlbumTitle(album?.name)
                 .setArtworkUri(thumbnail?.url?.toUri())
                 .setExtras(
                     bundleOf(
                         "albumId" to album?.endpoint?.browseId,
                         "durationText" to durationText,
-                        "artistNames" to authors?.filter { it.endpoint != null }
-                            ?.mapNotNull { it.name },
-                        "artistIds" to authors?.mapNotNull { it.endpoint?.browseId },
+                        "artistNames" to ArrayList(filteredVideoAuthorNames(authors)),
+                        "artistIds" to ArrayList(authors?.mapNotNull { it.endpoint?.browseId }.orEmpty()),
                         EXPLICIT_BUNDLE_TAG to explicit,
                         EXTRAS_KEY_IS_EXPLICIT to explicit,
                         "setVideoId" to setVideoId,
@@ -382,7 +475,7 @@ val Innertube.SongItem.asSong: Song
     get() = Song (
         id = key,
         title = (if( explicit ) EXPLICIT_PREFIX else "").plus( info?.name ?: "" ),
-        artistsText = authors?.joinToString(", ") { it.name ?: "" },
+        artistsText = filteredVideoAuthorNames(authors).joinToString(", ").takeIf { it.isNotBlank() },
         durationText = durationText,
         thumbnailUrl = thumbnail?.url
     )
@@ -401,8 +494,8 @@ val Innertube.VideoItem.asMediaItem: MediaItem
                 .setExtras(
                     bundleOf(
                         "durationText" to durationText,
-                        "artistNames" to filteredVideoAuthorNames(authors),
-                        "artistIds" to authors?.mapNotNull { it.endpoint?.browseId },
+                        "artistNames" to ArrayList(filteredVideoAuthorNames(authors)),
+                        "artistIds" to ArrayList(authors?.mapNotNull { it.endpoint?.browseId }.orEmpty()),
                         "isOfficialMusicVideo" to isOfficialMusicVideo,
                         "isUserGeneratedContent" to isUserGeneratedContent,
                         "isVideo" to true,
@@ -530,35 +623,76 @@ fun durationToMillis(duration: String): Long {
 
 fun durationTextToMillis(duration: String): Long = durationToMillis(duration)
 
+private fun stripLyricDelimitedSegments(
+    text: String,
+    open: Char,
+    close: Char
+): String {
+    val builder = StringBuilder(text.length)
+    var index = 0
+    while (index < text.length) {
+        if (text[index] == open) {
+            val end = text.indexOf(close, startIndex = index + 1)
+            if (end > index) {
+                index = end + 1
+                continue
+            }
+        }
+        builder.append(text[index])
+        index++
+    }
+    return builder.toString()
+}
+
+private fun cleanPlainTimedLyricLine(line: String): String =
+    stripLyricDelimitedSegments(
+        stripLyricDelimitedSegments(
+            line.replace(Regex("""\[[^\]]*]"""), "").trim(),
+            '{',
+            '}'
+        ),
+        '<',
+        '>'
+    ).trim()
+
 fun plainLyricsFromTimedText(timedLyrics: String?): String? =
     timedLyrics
         ?.lineSequence()
-        ?.map { line -> line.replace(Regex("""\[[^\]]*]"""), "").trim() }
+        ?.map(::cleanPlainTimedLyricLine)
         ?.filter { it.isNotBlank() }
         ?.joinToString("\n")
         ?.ifBlank { null }
 
+fun matchingLrcLibTracks(
+    tracks: List<it.fast4x.lrclib.models.Track>,
+    title: String,
+    artist: String,
+    durationMs: Long,
+    album: String? = null,
+): List<it.fast4x.lrclib.models.Track> {
+    val durationSeconds = (durationMs / 1_000L).coerceAtLeast(0L)
+    if (title.isBlank() || artist.isBlank() || durationSeconds <= 0L) return emptyList()
+
+    return tracks
+        .asSequence()
+        .filter { it.matchesMetadataFor(artist, title, durationSeconds, album) }
+        .filter { it.hasConservativeSyncedTiming(durationSeconds) }
+        .sortedWith(
+            compareBy<it.fast4x.lrclib.models.Track> {
+                kotlin.math.abs(it.duration - durationSeconds)
+            }.thenBy(it.fast4x.lrclib.models.Track::id)
+        )
+        .toList()
+}
+
 fun pickBestLrcLibTrack(
     tracks: List<it.fast4x.lrclib.models.Track>,
     title: String,
-    durationMs: Long
-): it.fast4x.lrclib.models.Track? {
-    if (tracks.isEmpty()) return null
-
-    val normalizedTitle = cleanPrefix(title).trim().lowercase()
-    val durationSeconds = (durationMs / 1000L).coerceAtLeast(0L)
-
-    return tracks.minByOrNull { track ->
-        val normalizedTrackTitle = cleanPrefix(track.trackName).trim().lowercase()
-        val durationDelta = (track.duration - durationSeconds).absoluteValue
-        val titlePenalty = if (normalizedTrackTitle == normalizedTitle) 0L else 1_000L
-        val syncedPenalty = if (track.syncedLyrics.isNullOrBlank()) 500L else 0L
-        val plainPenalty = if (track.plainLyrics.isNullOrBlank()) 250L else 0L
-
-        durationDelta + titlePenalty + syncedPenalty + plainPenalty
-    }
-}
-
+    artist: String,
+    durationMs: Long,
+    album: String? = null,
+): it.fast4x.lrclib.models.Track? =
+    matchingLrcLibTracks(tracks, title, artist, durationMs, album).firstOrNull()
 
 fun formatAsTime(millis: Long): String {
     //if (millis == 0L) return ""
@@ -762,55 +896,95 @@ suspend fun downloadSyncedLyrics( song: Song ) {
     val storedLyrics = Database.lyricsTable.findBySongId( song.id ).first()
     if( storedLyrics?.synced != null ) return
 
+    val title = song.cleanTitle()
+    val artist = song.cleanArtistsText()
+    val durationMs = durationTextToMillis(song.durationText.orEmpty())
     var fetchedLyrics: Lyrics? = null
+
     LrcLib.lyrics(
-        artist = song.cleanArtistsText(),
-        title = song.cleanTitle(),
-        duration = durationTextToMillis( song.durationText.orEmpty() ).milliseconds
-    )?.onSuccess {
+        artist = artist,
+        title = title,
+        duration = durationMs.milliseconds
+    )?.getOrNull()?.text?.takeIf(String::isNotBlank)?.let {
         fetchedLyrics = Lyrics(
             songId = song.id,
-            fixed = storedLyrics?.fixed,
-            synced = it?.text.orEmpty()
+            fixed = storedLyrics?.fixed ?: plainLyricsFromTimedText(it),
+            synced = it
         )
-    }?.onFailure {
-        // Try out different source for lyrics
-        KuGou.lyrics(
-            artist = song.cleanArtistsText(),
-            title = song.cleanTitle(),
-            duration = durationTextToMillis( song.durationText.orEmpty() ) / 1000
-        )?.onSuccess {
+    }
+
+    if (fetchedLyrics?.synced.isNullOrBlank()) {
+        BetterLyricsProvider.lyrics(
+            title = title,
+            artist = artist,
+            durationSeconds = (durationMs / 1000).toInt()
+        )?.let { betterLyrics ->
             fetchedLyrics = Lyrics(
                 songId = song.id,
-                fixed = storedLyrics?.fixed,
-                synced = it?.value.orEmpty()
+                fixed = betterLyrics.plainLyrics ?: storedLyrics?.fixed,
+                synced = betterLyrics.syncedLyrics ?: storedLyrics?.synced
             )
-        }?.onFailure {
-            fetchSimpMusicLyrics(song.id)?.let { simpLyrics ->
-                fetchedLyrics = Lyrics(
-                    songId = song.id,
-                    fixed = simpLyrics.plainLyrics ?: storedLyrics?.fixed,
-                    synced = simpLyrics.syncedLyrics ?: storedLyrics?.synced
-                )
-            }
+        }
+    }
+
+    if (fetchedLyrics?.synced.isNullOrBlank()) {
+        fetchSimpMusicLyrics(
+            videoId = song.id,
+            title = title,
+            artist = artist,
+            album = null,
+            durationSeconds = durationMs / 1_000L,
+        )?.let { simpLyrics ->
+            fetchedLyrics = Lyrics(
+                songId = song.id,
+                fixed = simpLyrics.plainLyrics ?: storedLyrics?.fixed,
+                synced = simpLyrics.syncedLyrics ?: storedLyrics?.synced
+            )
+        }
+    }
+
+    if (fetchedLyrics?.synced.isNullOrBlank()) {
+        KuGou.lyrics(
+            artist = artist,
+            title = title,
+            duration = durationMs / 1000
+        )?.getOrNull()?.value?.takeIf(String::isNotBlank)?.let {
+            fetchedLyrics = Lyrics(
+                songId = song.id,
+                fixed = fetchedLyrics?.fixed ?: storedLyrics?.fixed,
+                synced = it
+            )
         }
     }
 
     if( fetchedLyrics != null )
         Database.asyncTransaction {
+            songTable.insertIgnore(song)
             lyricsTable.upsert( fetchedLyrics!! )
         }
 }
 
-suspend fun addToYtPlaylist(localPlaylistId: Long, position: Int, ytplaylistId: String, mediaItems: List<MediaItem>){
+suspend fun addToYtPlaylist(
+    localPlaylistId: Long,
+    position: Int,
+    ytplaylistId: String,
+    mediaItems: List<MediaItem>
+) {
+    if (mediaItems.isEmpty()) return
+
     if (isYouTubeSyncEnabled()) {
         addVideosToYtmPlaylistDirect(ytplaylistId, mediaItems.map { it.mediaId })
-            ?.onSuccess {
+            ?.onSuccess { insertedCount ->
                 Database.playlistTable
                     .findById(localPlaylistId)
                     .first()
-                    ?.let { playlist -> Database.mapIgnore(playlist, *mediaItems.toTypedArray()) }
-                Toaster.n("${mediaItems.size} " + appContext().resources.getString(R.string.songs_added_in_yt))
+                    ?.let { playlist ->
+                        Database.mapIgnore(playlist, *mediaItems.toTypedArray())
+                    }
+                Toaster.n(
+                    insertedCount.toString() + " " +
+                        appContext().resources.getString(R.string.songs_added_in_yt)
+                )
                 return
             }
             ?.onFailure {
@@ -818,57 +992,73 @@ suspend fun addToYtPlaylist(localPlaylistId: Long, position: Int, ytplaylistId: 
             }
     }
 
+    val confirmedItems = mutableListOf<MediaItem>()
     val mediaItemsChunks = mediaItems.chunked(50)
     mediaItemsChunks.forEachIndexed { index, items ->
-        if (mediaItems.size <= 50) {}
-        else if (index == 0) {
+        if (mediaItems.size > 50 && index == 0) {
             Toaster.i(
-                "${mediaItems.size} "+appContext().resources.getString(R.string.songs_adding_in_yt)
+                mediaItems.size.toString() + " " +
+                    appContext().resources.getString(R.string.songs_adding_in_yt)
             )
-        } else {
-            delay(2000)
+        } else if (index > 0) {
+            delay(2_000L)
         }
+
         addToPlaylist(ytplaylistId, items.map { it.mediaId })
             .onSuccess {
-                Database.playlistTable
-                        .findById( localPlaylistId )
-                        .first()
-                        ?.let {
-                            Database.mapIgnore( it, *items.toTypedArray() )
-                        }
-                if (items.size == 50)
-                    Toaster.i( "${mediaItems.size - (index + 1) * 50} Songs Remaining" )
+                confirmedItems += items
             }
-            .onFailure {
-                println("YtMusic addToPlaylist (list of size ${items.size}) error: ${it.stackTraceToString()}")
-                if(it is ClientRequestException && it.response.status == HttpStatusCode.BadRequest) {
-                    Toaster.w( R.string.adding_yt_to_pl_failed )
+            .onFailure { error ->
+                Timber.w(
+                    error,
+                    "YtMusic bulk playlist insert failed for chunk size=%s",
+                    items.size
+                )
+                if (
+                    error is ClientRequestException &&
+                    error.response.status == HttpStatusCode.BadRequest
+                ) {
+                    Toaster.w(R.string.adding_yt_to_pl_failed)
                     items.forEach { item ->
-                        delay(500)
-                        addToPlaylist(ytplaylistId, item.mediaId).onFailure {
-                            println("YtMusic addToPlaylist (list insert backup) error: ${it.stackTraceToString()}")
-                                Toaster.e(
-                                    appContext().resources.getString(R.string.songs_add_yt_failed)+"${item.mediaMetadata.title} - ${item.mediaMetadata.artist}"
+                        delay(500L)
+                        addToPlaylist(ytplaylistId, item.mediaId)
+                            .onSuccess {
+                                confirmedItems += item
+                            }
+                            .onFailure { itemError ->
+                                Timber.w(
+                                    itemError,
+                                    "YtMusic single playlist insert failed mediaId=%s",
+                                    item.mediaId
                                 )
-                        }.onSuccess {
-                            Database.playlistTable
-                                    .findById( localPlaylistId )
-                                    .first()
-                                    ?.let { playlist ->
-                                        Database.mapIgnore( playlist, *items.toTypedArray() )
-                                    }
-                            Toaster.n( "${items.size - (index + 1)} Songs Remaining" )
-                        }
+                                Toaster.e(
+                                    appContext().resources.getString(
+                                        R.string.songs_add_yt_failed
+                                    ) + item.mediaMetadata.title + " - " +
+                                        item.mediaMetadata.artist
+                                )
+                            }
                     }
                 }
             }
     }
 
-    Toaster.n(
-        "${mediaItems.size} "+ appContext().resources.getString(R.string.songs_added_in_yt)
-    )
+    if (confirmedItems.isNotEmpty()) {
+        val uniqueConfirmedItems = confirmedItems.distinctBy { it.mediaId }
+        Database.playlistTable
+            .findById(localPlaylistId)
+            .first()
+            ?.let { playlist ->
+                Database.mapIgnore(playlist, *uniqueConfirmedItems.toTypedArray())
+            }
+        Toaster.n(
+            uniqueConfirmedItems.size.toString() + " " +
+                appContext().resources.getString(R.string.songs_added_in_yt)
+        )
+    } else {
+        Toaster.e(R.string.songs_add_yt_failed)
+    }
 }
-
 suspend fun addSongToYtPlaylist(localPlaylistId: Long, position: Int, ytplaylistId: String, mediaItem: MediaItem){
     if (isYouTubeSyncEnabled()) {
         addVideosToYtmPlaylistDirect(ytplaylistId, listOf(mediaItem.mediaId))

@@ -242,6 +242,13 @@ object Updater {
     private suspend fun fetchGithubAtomUpdateCandidate(
         checkBetaUpdates: Boolean = false
     ): UpdateCandidate = withContext(Dispatchers.IO) {
+        // The Atom feed does not expose release assets. Our Atom fallback can only
+        // safely point at GitHub's stable "latest/full" APK, so never use it for
+        // beta or minified update tracks. Those must resolve a concrete asset URL.
+        if (extractBuildType(BuildConfig.VERSION_NAME) != "full" || checkBetaUpdates) {
+            throw NoSuchFileException("")
+        }
+
         val body = executeUpdateRequest("${Repository.REPO_URL}/releases.atom")
             .orEmpty()
             .ifBlank { throw NoSuchFileException("") }
@@ -351,7 +358,8 @@ object Updater {
         checkBetaUpdates: Boolean = false,
         viaGithubFallback: Boolean = false
     ): UpdateCandidate = withContext(Dispatchers.IO) {
-        val channel = if (checkBetaUpdates || extractVersionSuffix(BuildConfig.VERSION_NAME) == "b") "beta" else "stable"
+        val currentBuildType = extractBuildType(BuildConfig.VERSION_NAME)
+        val channel = if (currentBuildType != "minified" && checkBetaUpdates) "beta" else "stable"
         val current = URLEncoder.encode(BuildConfig.VERSION_NAME, Charsets.UTF_8.name())
         val url = if (viaGithubFallback) {
             val repo = URLEncoder.encode(Repository.REPO, Charsets.UTF_8.name())
@@ -368,7 +376,11 @@ object Updater {
 
         val latest = root.optJSONObject("latest") ?: throw NoSuchFileException("")
         val version = latest.optString("version").ifBlank { throw NoSuchFileException("") }
-        val buildType = if (channel == "beta") "beta" else extractBuildType(BuildConfig.VERSION_NAME)
+        val buildType = when {
+            currentBuildType == "minified" -> "minified"
+            channel == "beta" -> "beta"
+            else -> "full"
+        }
         val downloadUrl = latest.optString("downloadUrl")
             .takeIf { it.isNotBlank() }
             ?: if (buildType == "full") SecureApiConfig.githubLatestFullApkUrl else throw NoSuchFileException("")

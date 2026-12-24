@@ -23,6 +23,8 @@ import app.kreate.android.R
 import app.kreate.android.me.knighthat.coil.ImageCacheFactory
 import app.it.fast4x.rimusic.RescueCenterActivity
 import app.it.fast4x.rimusic.colorPalette
+import app.it.fast4x.rimusic.ui.components.cubicGlass
+import app.it.fast4x.rimusic.ui.components.rememberGlassNavigationBarEnabled
 import app.it.fast4x.rimusic.enums.FontType
 import app.it.fast4x.rimusic.enums.NavRoutes
 import app.it.fast4x.rimusic.extensions.pip.isPipSupported
@@ -31,12 +33,14 @@ import app.it.fast4x.rimusic.extensions.youtubelogin.YouTubeSessionStore
 import app.it.fast4x.rimusic.extensions.youtubelogin.YoutubeSession
 import app.it.fast4x.rimusic.ui.components.navigation.header.HeaderIcon
 import app.it.fast4x.rimusic.utils.enablePictureInPictureKey
+import app.it.fast4x.rimusic.utils.checkBetaUpdatesKey
 import app.it.fast4x.rimusic.utils.rememberPreference
 import app.it.fast4x.rimusic.utils.showRescueCenterInMenuKey
 import app.it.fast4x.rimusic.utils.ytCookieKey
 import app.it.fast4x.rimusic.ui.styling.Typography
 import app.it.fast4x.rimusic.ui.styling.typographyOf
 import app.it.fast4x.rimusic.ui.components.themed.DropdownMenu as ThemedDropdownMenu
+import app.kreate.android.me.knighthat.updater.Updater
 import androidx.compose.ui.window.PopupProperties
 
 @Composable
@@ -44,8 +48,10 @@ private fun HamburgerMenu(
     expanded: Boolean,
     onItemClick: (NavRoutes) -> Unit,
     onRescueClick: () -> Unit,
+    onCheckUpdateClick: () -> Unit,
     onDismissRequest: () -> Unit
 ) {
+    val glassNavigationBar by rememberGlassNavigationBarEnabled()
     val enablePictureInPicture by rememberPreference(enablePictureInPictureKey, false)
     val showRescueCenterInMenu by rememberPreference(showRescueCenterInMenuKey, true)
     val pipHandler = rememberPipHandler()
@@ -62,6 +68,7 @@ private fun HamburgerMenu(
     // Menu items data
     val menuItems = remember(showRescueCenter, enablePictureInPicture) {
         buildList {
+            add(MenuItem(R.drawable.online_radio, R.string.online_radio, NavRoutes.onlineRadio))
             add(MenuItem(R.drawable.history, R.string.history, NavRoutes.history))
             add(MenuItem(R.drawable.stats_chart, R.string.statistics, NavRoutes.statistics))
             add(MenuItem(R.drawable.trophy, R.string.rewind, NavRoutes.rewind))
@@ -69,6 +76,7 @@ private fun HamburgerMenu(
             if (showRescueCenter) {
                 add(MenuItem(R.drawable.rescue, R.string.rescue_center, isRescueItem = true))
             }
+            add(MenuItem(R.drawable.update, R.string.check_update, isUpdateItem = true))
             if (isPipSupported && enablePictureInPicture) {
                 add(MenuItem(
                     iconRes = R.drawable.images_sharp,
@@ -84,10 +92,12 @@ private fun HamburgerMenu(
     // Create the custom dropdown menu - adjusted width and positioning
     val dropdownMenu = ThemedDropdownMenu(
         expanded = expanded,
-        containerColor = colorPalette().background0.copy(alpha = 0.90f),
+        containerColor = if (glassNavigationBar) Color.Transparent
+            else colorPalette().background0.copy(alpha = 0.90f),
         modifier = Modifier
             .width(260.dp) // Reduced from 280.dp to 260.dp (quarter reduction)
-            .padding(top = 12.dp), // Increased from 8.dp to 12.dp (micro-millimeter down)
+            .padding(top = 12.dp)
+            .then(if (glassNavigationBar) Modifier.cubicGlass(RoundedCornerShape(16.dp)) else Modifier),
         onDismissRequest = onDismissRequest,
         properties = PopupProperties(focusable = true)
     )
@@ -115,6 +125,8 @@ private fun HamburgerMenu(
                                     pipHandler.enterPictureInPictureMode()
                                 } else if (item.isRescueItem) {
                                     onRescueClick()
+                                } else if (item.isUpdateItem) {
+                                    onCheckUpdateClick()
                                 } else {
                                     onItemClick(item.route!!)
                                 }
@@ -217,6 +229,7 @@ private data class MenuItem(
     val isDivider: Boolean = false,
     val isPipItem: Boolean = false,
     val isRescueItem: Boolean = false,
+    val isUpdateItem: Boolean = false,
     val isLast: Boolean = false
 )
 
@@ -234,6 +247,7 @@ fun ActionBar(
     val isYouTubeLoggedIn = remember(activeCookie, currentSession?.sessionId) {
         YouTubeSessionStore.hasAuthCookies(currentSession?.cookie ?: activeCookie)
     }
+    val checkBetaUpdates by rememberPreference(checkBetaUpdatesKey, false)
 
     // Search Icon
     HeaderIcon(R.drawable.search) { 
@@ -271,6 +285,10 @@ fun ActionBar(
         expanded = false
         context.startActivity(Intent(context, RescueCenterActivity::class.java))
     }
+    val onCheckUpdateClick: () -> Unit = {
+        expanded = false
+        Updater.checkForUpdate(isForced = true, checkBetaUpdates = checkBetaUpdates)
+    }
     val onDismissRequest: () -> Unit = { expanded = false }
 
     // Hamburger menu
@@ -278,6 +296,7 @@ fun ActionBar(
         expanded = expanded,
         onItemClick = onItemClick,
         onRescueClick = onRescueClick,
+        onCheckUpdateClick = onCheckUpdateClick,
         onDismissRequest = onDismissRequest
     )
 }

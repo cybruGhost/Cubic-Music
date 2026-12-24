@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
@@ -38,16 +40,20 @@ import app.it.fast4x.rimusic.enums.NavigationBarType
 import app.it.fast4x.rimusic.enums.UiType
 import app.it.fast4x.rimusic.showSearchIconInNav
 import app.it.fast4x.rimusic.showStatsIconInNav
+import app.it.fast4x.rimusic.ui.components.cubicGlass
 import app.it.fast4x.rimusic.ui.components.themed.Button
 import app.it.fast4x.rimusic.ui.components.themed.TextIconButton
 import app.it.fast4x.rimusic.ui.styling.Dimensions
+import dev.lelonio.square.ui.glass.backdrop.Backdrop
 
 // Shown when "Navigation bar position" is set to "top" or "bottom"
 class HorizontalNavigationBar(
     val tabIndex: Int,
     val onTabChanged: (Int) -> Unit,
     navController: NavController,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    private val backdrop: Backdrop? = null,
+    private val bottomInsetHandledByParent: Boolean = false,
 ): AbstractNavigationBar( navController, modifier ) {
 
     private fun navButtonProperties(): Modifier {
@@ -79,6 +85,7 @@ class HorizontalNavigationBar(
 
     @Composable
     private fun bottomPadding(): Dp {
+        if (bottomInsetHandledByParent) return 0.dp
         return if ( NavigationBarPosition.Bottom.isCurrent() )
             with( LocalDensity.current ) {
                 WindowInsets.systemBars.getBottom( this ).toDp()
@@ -92,8 +99,13 @@ class HorizontalNavigationBar(
     @Composable
     override fun add(buttons: @Composable (@Composable (Int, String, Int) -> Unit) -> Unit) {
         val transition = updateTransition(targetState = tabIndex, label = null)
-        val selectedColor = if (UiType.Apple.isCurrent()) colorPalette().accent else colorPalette().text
-        val unselectedColor = colorPalette().textDisabled
+        val isGlass = backdrop != null
+        val selectedColor = when {
+            isGlass -> Color(0xFFFFF8E8)
+            UiType.Apple.isCurrent() -> colorPalette().accent
+            else -> colorPalette().text
+        }
+        val unselectedColor = if (isGlass) Color.White.copy(alpha = 0.78f) else colorPalette().textDisabled
 
         buttons { index, text, iconId ->
 
@@ -108,6 +120,7 @@ class HorizontalNavigationBar(
                     TextIconButton( text, iconId, color, 0.dp, Dimensions.navigationRailIconOffset * 3 )
 
             val contentModifier = Modifier
+                .then(if (isGlass) Modifier.fillMaxSize() else Modifier)
                 .clip(RoundedCornerShape(12.dp))
                 .clickable(onClick = { onTabChanged(index) })
 
@@ -157,7 +170,7 @@ class HorizontalNavigationBar(
                 verticalArrangement = Arrangement.SpaceAround,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(Dimensions.navigationBarHeight - 10.dp)
+                    .height(if (backdrop != null) 82.dp else Dimensions.navigationBarHeight - 10.dp)
             ) {
 
                 val scrollState = rememberScrollState()
@@ -175,26 +188,63 @@ class HorizontalNavigationBar(
                 if( UiType.ViMusic.isCurrent() && NavRoutes.home.isNotHere( navController ) )
                     BackButton().Draw()
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(roundedCornerShape)
-                        .background(if (isApple) colorPalette().background0 else colorPalette().background1)
-                        .border(
-                            width = if (isApple) 1.dp else 0.dp,
-                            color = if (isApple) colorPalette().textDisabled.copy(alpha = 0.16f) else colorPalette().background1,
-                            shape = roundedCornerShape
-                        )
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceEvenly,
+                if (backdrop == null) {
+                    // Keep the original navigation appearance and layout when glass is off.
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .fillMaxSize()
-                            .horizontalScroll(scrollState),
-                        content = { buttonList().forEach { it() } }
-                    )
+                            .clip(roundedCornerShape)
+                            .background(if (isApple) colorPalette().background0 else colorPalette().background1)
+                            .border(
+                                width = if (isApple) 1.dp else 0.dp,
+                                color = if (isApple) colorPalette().textDisabled.copy(alpha = 0.16f)
+                                    else colorPalette().background1,
+                                shape = roundedCornerShape,
+                            )
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            modifier = Modifier.fillMaxWidth().fillMaxSize().horizontalScroll(scrollState),
+                            content = { buttonList().forEach { it() } }
+                        )
+                    }
+                } else {
+                    // Square-inspired floating capsule: refracted page underneath,
+                    // bright hairline rim, and a dark inset for the selected Cubic tab.
+                    val capsule = RoundedCornerShape(50)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                            .height(74.dp)
+                            .cubicGlass(capsule, backdrop)
+                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Start,
+                            modifier = Modifier.fillMaxSize().horizontalScroll(scrollState),
+                        ) {
+                            val selectionTransition = updateTransition(targetState = tabIndex, label = "glass-nav-selection")
+                            buttonList().forEachIndexed { index, tab ->
+                                val selectedSurface by selectionTransition.animateColor(label = "glass-nav-tab-$index") {
+                                    if (it == index) Color.Black.copy(alpha = 0.38f) else Color.Transparent
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .width(if (NavigationBarType.IconOnly.isCurrent()) 62.dp else 84.dp)
+                                        .fillMaxSize()
+                                        .padding(horizontal = 2.dp, vertical = 1.dp)
+                                        .clip(capsule)
+                                        .background(selectedSurface),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    tab()
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // Search button only visible when

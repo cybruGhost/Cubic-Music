@@ -67,6 +67,7 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheSpan
+import androidx.media3.exoplayer.offline.Download
 import androidx.navigation.NavController
 import app.kreate.android.R
 import app.kreate.android.me.knighthat.component.dialog.RestartAppDialog
@@ -84,6 +85,7 @@ import app.it.fast4x.rimusic.LocalPlayerServiceBinder
 import app.it.fast4x.rimusic.appContext
 import app.it.fast4x.rimusic.colorPalette
 import app.it.fast4x.rimusic.enums.BuiltInPlaylist
+import app.it.fast4x.rimusic.utils.BlockedArtists
 import app.it.fast4x.rimusic.enums.CacheType
 import app.it.fast4x.rimusic.enums.NavRoutes
 import app.it.fast4x.rimusic.enums.NavigationBarPosition
@@ -154,10 +156,16 @@ private data class ExportSummary(
 fun HomeSongsScreen(navController: NavController) {
     val context = LocalContext.current
     val binder = LocalPlayerServiceBinder.current
+    val downloadRecords by MyDownloadHelper.downloads.collectAsState()
+    val downloadedSongsCount = remember(downloadRecords) {
+        downloadRecords.values.count { it.state == Download.STATE_COMPLETED }
+    }
     val lazyListState = rememberLazyListState()
     val customDownloadUri by rememberPreference(MyDownloadHelper.CUSTOM_DOWNLOAD_URI_KEY, "")
 
     var builtInPlaylist by rememberPreference(builtInPlaylistKey, BuiltInPlaylist.Favorites)
+    val blockedArtists by BlockedArtists.entries.collectAsState()
+    val blockedSongs by BlockedArtists.songs.collectAsState()
     var isRecommendationEnabled by remember { mutableStateOf(false) }
     val recommendationsNumber by rememberPreference(recommendationsNumberKey, RecommendationsNumber.Adaptive)
     var recommendationCount by remember { mutableStateOf(0) }
@@ -203,10 +211,17 @@ fun HomeSongsScreen(navController: NavController) {
     val buttons = remember(builtInPlaylist) {
         itemSelector.isActive = false
         mutableStateListOf<Button>().apply {
+            if (builtInPlaylist == BuiltInPlaylist.Blocked) return@apply
             add(search)
             add(locator)
             add(shuffle)
-            add(smartShuffle)
+            if (builtInPlaylist != BuiltInPlaylist.Downloaded &&
+                builtInPlaylist != BuiltInPlaylist.Offline &&
+                builtInPlaylist != BuiltInPlaylist.CorruptDownloads &&
+                builtInPlaylist != BuiltInPlaylist.OnDevice
+            ) {
+                add(smartShuffle)
+            }
             add(itemSelector)
             add(playNext)
             add(enqueue)
@@ -235,7 +250,11 @@ fun HomeSongsScreen(navController: NavController) {
             TabHeader(R.string.songs) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        HeaderInfo(itemsOnDisplayState.size.toString(), R.drawable.musical_notes)
+                        HeaderInfo(
+                            (if (builtInPlaylist == BuiltInPlaylist.Blocked)
+                                blockedArtists.size + blockedSongs.size else itemsOnDisplayState.size).toString(),
+                            R.drawable.musical_notes
+                        )
                     }
                     if (isRecommendationEnabled) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -308,6 +327,7 @@ fun HomeSongsScreen(navController: NavController) {
                                 if (showCachedPlaylist) add(BuiltInPlaylist.Offline)
                                 if (showDownloadedPlaylist) add(BuiltInPlaylist.Downloaded)
                                 if (showDownloadedPlaylist) add(BuiltInPlaylist.CorruptDownloads)
+                                add(BuiltInPlaylist.Blocked)
                                 if (showMyTopPlaylist) add(BuiltInPlaylist.Top)
                                 if (showOnDeviceChip) add(BuiltInPlaylist.OnDevice)
                             }
@@ -336,7 +356,7 @@ fun HomeSongsScreen(navController: NavController) {
                             Spacer(modifier = Modifier.height(8.dp))
                             DownloadStorageStatusCard(
                                 context = context,
-                                downloadedSongsCount = MyDownloadHelper.getDownloadedSongsCount()
+                                downloadedSongsCount = downloadedSongsCount
                             )
                         }
                     }
@@ -346,10 +366,11 @@ fun HomeSongsScreen(navController: NavController) {
             }
 
             TabToolBar.Buttons(buttons)
-            search.SearchBar(this)
+            if (builtInPlaylist != BuiltInPlaylist.Blocked) search.SearchBar(this)
 
             Box(modifier = Modifier.weight(1f)) {
                 when (builtInPlaylist) {
+                    BuiltInPlaylist.Blocked -> BlockedItems()
                     BuiltInPlaylist.OnDevice -> OnDeviceSong(
                         navController,
                         lazyListState,
@@ -377,7 +398,8 @@ fun HomeSongsScreen(navController: NavController) {
             }
         }
 
-        val showScrollToTopFab = builtInPlaylist != BuiltInPlaylist.Downloaded &&
+        val showScrollToTopFab = builtInPlaylist != BuiltInPlaylist.Blocked &&
+            builtInPlaylist != BuiltInPlaylist.Downloaded &&
             builtInPlaylist != BuiltInPlaylist.CorruptDownloads &&
             builtInPlaylist != BuiltInPlaylist.Offline
 

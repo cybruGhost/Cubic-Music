@@ -62,13 +62,14 @@ fun PlayerMenu(
     onClosePlayer: () -> Unit,
     onMatchingSong: (() -> Unit)? = null,
     onShowSleepTimer: () -> Unit,
-    disableScrollingText: Boolean
+    disableScrollingText: Boolean,
+    useITuneStyle: Boolean = true,
     ) {
     
     val menuState = LocalMenuState.current
     val styleState = rememberPreference(menuStyleKey, MenuStyle.List)
 
-    val menu = remember(mediaItem.mediaId, binder, menuState, styleState) {
+    val menu = remember(mediaItem.mediaId, binder, menuState, styleState, useITuneStyle) {
         PlayerItemMenu.create(
             navController = navController,
             binder = binder,
@@ -77,7 +78,8 @@ fun PlayerMenu(
             styleState = styleState,
             onDismiss = onDismiss,
             onClosePlayer = onClosePlayer,
-            onShowSleepTimer = onShowSleepTimer
+            onShowSleepTimer = onShowSleepTimer,
+            useITuneStyle = useITuneStyle,
         )
     }
     

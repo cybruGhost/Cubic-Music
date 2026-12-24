@@ -1,6 +1,7 @@
 @file:kotlin.OptIn(ExperimentalMaterial3ExpressiveApi::class)
 package app.it.fast4x.rimusic.ui.components
 
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +22,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +44,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadService
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import it.fast4x.innertube.Innertube
 import app.it.fast4x.rimusic.Database
 import app.it.fast4x.rimusic.colorPalette
@@ -80,9 +85,22 @@ fun SwipeableContent(
     content: @Composable () -> Unit
 ) {
     val hapticFeedback = LocalHapticFeedback.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var lastResumeMs by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) lastResumeMs = SystemClock.elapsedRealtime()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val dismissState = rememberSwipeToDismissBoxState(
-        positionalThreshold = { distance: Float -> distance * 0.25f },
+        positionalThreshold = { distance: Float -> distance * 0.35f },
         confirmValueChange = { value ->
+            // The unlock gesture can complete a row swipe as the activity resumes.
+            if (SystemClock.elapsedRealtime() - lastResumeMs < 1_200L) {
+                return@rememberSwipeToDismissBoxState false
+            }
             if (value == SwipeToDismissBoxValue.StartToEnd) {onSwipeToRight();hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)}
             else if (value == SwipeToDismissBoxValue.EndToStart) {onSwipeToLeft();hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)}
 

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
@@ -51,21 +52,17 @@ import app.it.fast4x.rimusic.models.Playlist
 import app.it.fast4x.rimusic.models.Song
 import app.it.fast4x.rimusic.ui.components.tab.toolbar.Descriptive
 import app.it.fast4x.rimusic.ui.components.tab.toolbar.MenuIcon
-import app.it.fast4x.rimusic.utils.SecureApiConfig
-import app.it.fast4x.rimusic.utils.asSong
 import app.it.fast4x.rimusic.utils.formatAsDuration
+import app.it.fast4x.rimusic.utils.isYouTubeVideoId
 import app.kreate.android.R
 import app.kreate.android.exception.InvalidHeaderException
 import app.kreate.android.me.knighthat.component.ImportFromFile
 import app.kreate.android.me.knighthat.utils.DurationUtils
 import app.kreate.android.me.knighthat.utils.csv.CSVLocaleManager
 import app.kreate.android.me.knighthat.utils.csv.SongCSV
+import app.kreate.android.service.findReplacementVideoId
 import androidx.documentfile.provider.DocumentFile
 import com.github.doyaaaaaken.kotlincsv.dsl.csvReader
-import it.fast4x.innertube.Innertube
-import it.fast4x.innertube.models.bodies.SearchBody
-import it.fast4x.innertube.requests.searchPage
-import it.fast4x.innertube.utils.from
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -200,15 +197,8 @@ private object CsvImportConversionTracker {
     }
 }
 
-private enum class CsvYoutubeMatchSource {
-    Song,
-    Video,
-    Omada
-}
-
 private data class CsvYoutubeMatch(
-    val song: Song,
-    val source: CsvYoutubeMatchSource
+    val song: Song
 )
 
 private data class CsvParseResult(
@@ -250,79 +240,82 @@ class ImportSongsFromCSV(
             false
         }
 
-        private suspend fun fetchYoutubeVideoId(query: String, maxRetries: Int = 3): String? {
-            if (!hasInternetConnection()) {
-                throw IllegalStateException("No internet connection")
-            }
 
-            var lastException: Exception? = null
-            repeat(maxRetries) { attempt ->
-                try {
-                    val encoded = URLEncoder.encode(query, "UTF-8")
-                    val connection = (URL("${SecureApiConfig.resolveOmadaSearchApi()}?q=$encoded&type=video").openConnection() as HttpURLConnection).apply {
-                        requestMethod = "GET"
-                        connectTimeout = 15_000
-                        readTimeout = 15_000
-                    }
+        private fun youtubeVideoIdFrom(rawValue: String): String? {
+            val raw = rawValue.trim()
+            if (raw.isYouTubeVideoId()) return raw
 
-                    if (connection.responseCode != HttpURLConnection.HTTP_OK) {
-                        throw IllegalStateException("HTTP ${connection.responseCode}")
-                    }
-
-                    val responseText = connection.inputStream.bufferedReader().use { it.readText() }
-                    val results = org.json.JSONArray(responseText)
-                    if (results.length() == 0) {
-                        throw IllegalStateException("No video found for: $query")
-                    }
-
-                    return results.getJSONObject(0).optString("videoId").takeIf { it.isNotBlank() }
-                } catch (error: Exception) {
-                    lastException = error
-                    if (attempt < maxRetries - 1) {
-                        kotlinx.coroutines.delay(2_000L * (attempt + 1))
+            return runCatching {
+                val uri = Uri.parse(raw)
+                val candidates = buildList {
+                    add(uri.getQueryParameter("v"))
+                    if (uri.host.equals("youtu.be", ignoreCase = true)) add(uri.lastPathSegment)
+                    if (uri.pathSegments.firstOrNull() in setOf("embed", "shorts", "live")) {
+                        add(uri.pathSegments.getOrNull(1))
                     }
                 }
-            }
-
-            throw lastException ?: IllegalStateException("Failed to convert: $query")
+                candidates.filterNotNull().firstOrNull(String::isYouTubeVideoId)
+            }.getOrNull()
         }
 
-        private suspend fun searchInnertubeMatch(query: String, maxRetries: Int = 2): CsvYoutubeMatch? {
+        private fun searchPlaceholderId(title: String, artists: String): String {
+            val query = listOf(title, artists)
+                .filter(String::isNotBlank)
+                .joinToString(" ")
+                .trim()
+            return "search:${URLEncoder.encode(query, "UTF-8")}"
+        }
+
+        private fun cleanSpotifyArtists(rawArtists: String): String =
+            rawArtists
+                .replace("spotify:artist:", "", ignoreCase = true)
+                // Exportify escapes commas inside an artist's name as \\,.
+                .split(Regex("(?<!\\\\)[,;|]"))
+                .map { it.replace("\\,", ",").trim() }
+                .filter(String::isNotBlank)
+                .distinct()
+                .joinToString(", ")
+
+        private suspend fun searchInnertubeMatch(
+            title: String,
+            artists: String,
+            durationText: String? = null,
+            thumbnailUrl: String? = null,
+            maxRetries: Int = 2
+        ): CsvYoutubeMatch? {
+            val query = listOf(title, artists)
+                .filter(String::isNotBlank)
+                .joinToString(" ")
+                .trim()
+            if (title.isBlank() || query.isBlank()) return null
+
+            val placeholderId = searchPlaceholderId(title, artists)
             var lastError: Exception? = null
 
             repeat(maxRetries) { attempt ->
                 try {
-                    val songPage = Innertube.searchPage(
-                        body = SearchBody(query = query, params = Innertube.SearchFilter.Song.value),
-                        fromMusicShelfRendererContent = { content -> Innertube.SongItem.from(content) }
-                    )?.getOrThrow()
-
-                    val songItem = songPage?.items
-                        ?.filterIsInstance<Innertube.SongItem>()
-                        ?.firstOrNull { it.key.isNotBlank() && !it.title.isNullOrBlank() }
-
-                    if (songItem != null) {
+                    val resolvedId = findReplacementVideoId(
+                        videoId = placeholderId,
+                        titleHint = title,
+                        artistHint = artists,
+                        durationHint = durationText?.takeUnless { it == "0" },
+                        searchVideos = true
+                    )
+                    if (resolvedId?.isYouTubeVideoId() == true) {
                         return CsvYoutubeMatch(
-                            song = songItem.asSong.copy(title = cleanPrefix(songItem.asSong.title)),
-                            source = CsvYoutubeMatchSource.Song
+                            song = Song(
+                                id = resolvedId,
+                                title = cleanPrefix(title),
+                                artistsText = artists.ifBlank { null },
+                                durationText = durationText?.takeUnless { it == "0" },
+                                thumbnailUrl = thumbnailUrl?.takeIf(String::isNotBlank)
+                            )
                         )
                     }
+                    // A completed search with no safe match will return the same
+                    // result on the next pass; retry only transient failures.
+                    return null
 
-                    val videoPage = Innertube.searchPage(
-                        body = SearchBody(query = query, params = Innertube.SearchFilter.Video.value),
-                        fromMusicShelfRendererContent = { content -> Innertube.VideoItem.from(content) }
-                    )?.getOrThrow()
-
-                    val videoItem = videoPage?.items
-                        ?.filterIsInstance<Innertube.VideoItem>()
-                        ?.firstOrNull { it.key.isNotBlank() && !it.title.isNullOrBlank() }
-
-                    if (videoItem != null) {
-                        return CsvYoutubeMatch(
-                            song = videoItem.asSong.copy(title = cleanPrefix(videoItem.asSong.title)),
-                            source = CsvYoutubeMatchSource.Video
-                        )
-                    }
                 } catch (error: Exception) {
                     lastError = error
                     if (attempt < maxRetries - 1) {
@@ -405,11 +398,10 @@ class ImportSongsFromCSV(
                         row.containsKey("Artists") && row.containsKey("Duration")
 
                     if (isExportifyFormat || isSpotifyFormat) {
-                        val explicitPrefix = if (row["Explicit"] == "true") "e:" else ""
+                        val explicitPrefix = if (row["Explicit"].equals("true", ignoreCase = true)) "e:" else ""
                         val title = row["Track Name"].orEmpty()
                         val artists = row["Artist Name(s)"].orEmpty()
-                        val cleanArtists = artists.split(", ")
-                            .joinToString(", ") { artist -> artist.split("spotify:artist:").last().trim() }
+                        val cleanArtists = cleanSpotifyArtists(artists)
                         val query = "$title $cleanArtists".trim()
 
                         if (query.isBlank() || title.isBlank()) {
@@ -435,65 +427,43 @@ class ImportSongsFromCSV(
                             )
                         )
 
+                        val rawDurationMs = row["Track Duration (ms)"]?.toLongOrNull() ?: 0L
+                        val importedDuration = if (rawDurationMs > 0) {
+                            formatAsDuration(rawDurationMs)
+                        } else {
+                            null
+                        }
+
                         try {
-                            val omadaVideoId = runCatching { fetchYoutubeVideoId(query) }.getOrNull()
-                            val rawDurationMs = row["Track Duration (ms)"]?.toLongOrNull() ?: 0L
-                            val convertedDuration = if (rawDurationMs > 0) formatAsDuration(rawDurationMs) else "0"
-
-                            when {
-                                !omadaVideoId.isNullOrBlank() -> {
-                                    converted += SongCSV(
-                                        songId = omadaVideoId,
-                                        playlistBrowseId = "",
-                                        playlistName = playlistName,
-                                        title = explicitPrefix + title,
-                                        artists = cleanArtists,
-                                        duration = convertedDuration,
-                                        thumbnailUrl = "https://yt.omada.cafe/vi/$omadaVideoId/hqdefault.jpg"
-                                    )
-                                    successCount++
-                                    CsvImportConversionTracker.markFinished(
-                                        index = index,
-                                        title = title,
-                                        artists = cleanArtists,
-                                        status = CsvImportEntryStatus.Success,
-                                        message = appContext().getString(R.string.csv_import_status_success_omada)
-                                    )
-                                }
-
-                                else -> {
-                                    val innertubeMatch = searchInnertubeMatch(query)
-                                        ?: throw IllegalStateException("No conversion match found")
-
-                                    converted += SongCSV(
-                                        songId = innertubeMatch.song.id,
-                                        playlistBrowseId = "",
-                                        playlistName = playlistName,
-                                        title = explicitPrefix + title,
-                                        artists = cleanArtists,
-                                        duration = convertedDuration,
-                                        thumbnailUrl = innertubeMatch.song.thumbnailUrl.orEmpty()
-                                    )
-                                    successCount++
-                                    val messageRes = when (innertubeMatch.source) {
-                                        CsvYoutubeMatchSource.Song -> R.string.csv_import_status_success_song
-                                        CsvYoutubeMatchSource.Video -> R.string.csv_import_status_success_video
-                                        CsvYoutubeMatchSource.Omada -> R.string.csv_import_status_success_omada
-                                    }
-                                    CsvImportConversionTracker.markFinished(
-                                        index = index,
-                                        title = title,
-                                        artists = cleanArtists,
-                                        status = CsvImportEntryStatus.Success,
-                                        message = appContext().getString(messageRes)
-                                    )
-                                }
-                            }
+                            val innertubeMatch = searchInnertubeMatch(
+                                title = title,
+                                artists = cleanArtists,
+                                durationText = importedDuration,
+                                thumbnailUrl = row["Album Image URL"]
+                            )
+                                ?: throw IllegalStateException("No conversion match found")
+                            val convertedDuration = importedDuration
+                                ?: innertubeMatch.song.durationText.orEmpty()
+                            converted += SongCSV(
+                                songId = innertubeMatch.song.id,
+                                playlistBrowseId = "",
+                                playlistName = playlistName,
+                                title = explicitPrefix + title,
+                                artists = cleanArtists,
+                                duration = convertedDuration,
+                                thumbnailUrl = innertubeMatch.song.thumbnailUrl.orEmpty()
+                            )
+                            successCount++
+                            CsvImportConversionTracker.markFinished(
+                                index = index,
+                                title = title,
+                                artists = cleanArtists,
+                                status = CsvImportEntryStatus.Success,
+                                message = appContext().getString(R.string.csv_import_status_success_song)
+                            )
                         } catch (_: Exception) {
-                            val encodedSearch = URLEncoder.encode(query, "UTF-8")
-                            val fallbackSongId = "search:$encodedSearch"
-                            val rawDurationMs = row["Track Duration (ms)"]?.toLongOrNull() ?: 0L
-                            val convertedDuration = if (rawDurationMs > 0) formatAsDuration(rawDurationMs) else "0"
+                            val fallbackSongId = searchPlaceholderId(title, cleanArtists)
+                            val convertedDuration = importedDuration ?: "0"
 
                             converted += SongCSV(
                                 songId = fallbackSongId,
@@ -531,15 +501,26 @@ class ImportSongsFromCSV(
                             artists = row["Artists"].orEmpty()
                         )
                         val rawMediaId = row["MediaId"].orEmpty()
-                        val mediaId = if (rawMediaId.contains("spotify:", true) || rawMediaId.contains("spotify.com/", true)) {
-                            val query = listOf(inferred.first, inferred.second)
-                                .filter { it.isNotBlank() }
-                                .joinToString(" ")
-                                .trim()
-                            runCatching { fetchYoutubeVideoId(query) }.getOrNull().orEmpty()
+                        val verifiedYoutubeId = youtubeVideoIdFrom(rawMediaId)
+                        val resolvedMatch = if (verifiedYoutubeId == null) {
+                            runCatching {
+                                searchInnertubeMatch(
+                                    title = inferred.first,
+                                    artists = inferred.second,
+                                    durationText = convertedDuration,
+                                    thumbnailUrl = row["ThumbnailUrl"]
+                                )
+                            }.getOrNull()
                         } else {
-                            rawMediaId
+                            null
                         }
+                        val resolvedYoutubeId = verifiedYoutubeId ?: resolvedMatch?.song?.id
+                        val mediaId = resolvedYoutubeId
+                            ?: if (inferred.first.isNotBlank()) {
+                                searchPlaceholderId(inferred.first, inferred.second)
+                            } else {
+                                ""
+                            }
                         if (mediaId.isNotBlank()) {
                             converted += SongCSV(
                                 songId = mediaId,
@@ -550,13 +531,17 @@ class ImportSongsFromCSV(
                                 duration = convertedDuration,
                                 thumbnailUrl = row["ThumbnailUrl"].orEmpty()
                             )
-                            successCount++
+                            val isVerified = resolvedYoutubeId?.isYouTubeVideoId() == true
+                            if (isVerified) successCount++ else fallbackCount++
                             CsvImportConversionTracker.markFinished(
                                 index = index,
                                 title = inferred.first,
                                 artists = inferred.second,
-                                status = CsvImportEntryStatus.Success,
-                                message = appContext().getString(R.string.csv_import_status_kept_media_id)
+                                status = if (isVerified) CsvImportEntryStatus.Success else CsvImportEntryStatus.Fallback,
+                                message = appContext().getString(
+                                    if (isVerified) R.string.csv_import_status_success_song
+                                    else R.string.csv_import_status_fallback_search
+                                )
                             )
                         } else {
                             failCount++
@@ -769,7 +754,7 @@ private fun CsvImportConversionOverlay(state: CsvImportConversionState) {
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (state.isRunning) {
-                        CircularProgressIndicator(modifier = Modifier.width(18.dp), strokeWidth = 2.dp)
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     } else {
                         Icon(
                             painter = painterResource(R.drawable.import_outline),

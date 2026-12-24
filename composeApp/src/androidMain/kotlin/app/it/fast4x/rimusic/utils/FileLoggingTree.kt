@@ -5,18 +5,29 @@ import timber.log.Timber
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
-import java.io.FileWriter
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
-class FileLoggingTree(private val logFile: File) : Timber.DebugTree() {
+class FileLoggingTree(
+    private val logFile: File,
+    private val captureVerbose: () -> Boolean = { false },
+) : Timber.DebugTree() {
 
     private val maxLogSize = 5 * 1024 * 1024 // 5 MB
 
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss:SSS", Locale.getDefault())
+    private val writer = ThreadPoolExecutor(
+        1, 1, 0L, TimeUnit.MILLISECONDS,
+        ArrayBlockingQueue(1024),
+        { task -> Thread(task, "Cubic-Rescue-Log").apply { isDaemon = true } },
+        ThreadPoolExecutor.DiscardOldestPolicy(),
+    )
 
     private fun getPriorityString(priority: Int): String {
         return when (priority) {
@@ -31,13 +42,17 @@ class FileLoggingTree(private val logFile: File) : Timber.DebugTree() {
     }
 
     override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
-        if (priority >= Log.DEBUG) {
-            val log = generateLog(priority, tag, message)
-            if (!logFile.exists()) {
-                logFile.createNewFile()
+        if (priority < Log.WARN && !captureVerbose()) return
+        // Timber can be called from the UI and Media3 playback threads. File I/O and
+        // rotation must not stall either one, especially when a stream fails repeatedly.
+        runCatching {
+            writer.execute {
+                runCatching {
+                    val entry = generateLog(priority, tag, message)
+                    logFile.appendText(entry)
+                    ensureLogSize(logFile)
+                }.onFailure { Log.e("CubicRescueLog", "Could not save log entry", it) }
             }
-            writeLog(logFile, log)
-            ensureLogSize(logFile)
         }
     }
 
@@ -48,13 +63,6 @@ class FileLoggingTree(private val logFile: File) : Timber.DebugTree() {
             .append(getPriorityString(priority)).append(": ")
             .append(tag).append(" - ")
             .append(message).append('\n').toString()
-    }
-
-    private fun writeLog(logFile: File, log: String) {
-        val writer = FileWriter(logFile, true)
-        writer.append(log)
-        writer.flush()
-        writer.close()
     }
 
     @Throws(IOException::class)

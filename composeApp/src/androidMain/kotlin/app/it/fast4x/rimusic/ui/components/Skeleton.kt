@@ -52,6 +52,8 @@ import app.kreate.android.me.knighthat.updater.ChangelogsDialog
 import app.kreate.android.me.knighthat.updater.CheckForUpdateDialog
 import app.kreate.android.me.knighthat.updater.NewUpdateAvailableDialog
 import app.kreate.android.me.knighthat.updater.Updater
+import dev.lelonio.square.ui.glass.backdrop.backdrops.layerBackdrop
+import dev.lelonio.square.ui.glass.backdrop.backdrops.rememberLayerBackdrop
 
 // THIS IS THE SCAFFOLD
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,12 +67,26 @@ fun Skeleton(
     navBarContent: @Composable (@Composable (Int, String, Int) -> Unit) -> Unit,
     content: @Composable AnimatedVisibilityScope.(Int) -> Unit
 ) {
+    val glassNavigationBar by rememberGlassNavigationBarEnabled()
+    val overlayGlassNavigationBar = glassNavigationBar &&
+        (NavigationBarPosition.Bottom.isCurrent() || NavigationBarPosition.Top.isCurrent())
+    val overlayGlassNavigationBarAtTop = overlayGlassNavigationBar && NavigationBarPosition.Top.isCurrent()
+    val overlayGlassNavigationBarAtBottom = overlayGlassNavigationBar && NavigationBarPosition.Bottom.isCurrent()
+    val glassNavigationBarHeight = if (overlayGlassNavigationBar) 82.dp else 0.dp
+    val navBackdrop = if (overlayGlassNavigationBar) rememberLayerBackdrop() else null
+    val playerPosition by rememberPreference(playerPositionKey, PlayerPosition.Bottom)
     val navigationBar: AbstractNavigationBar =
         when( NavigationBarPosition.current() ) {
             NavigationBarPosition.Left, NavigationBarPosition.Right ->
                 VerticalNavigationBar( tabIndex, onTabChanged, navController )
             NavigationBarPosition.Top, NavigationBarPosition.Bottom ->
-                HorizontalNavigationBar( tabIndex, onTabChanged, navController )
+                HorizontalNavigationBar(
+                    tabIndex,
+                    onTabChanged,
+                    navController,
+                    backdrop = navBackdrop,
+                    bottomInsetHandledByParent = overlayGlassNavigationBarAtBottom,
+                )
         }
     navigationBar.add( navBarContent )
 
@@ -85,7 +101,7 @@ fun Skeleton(
                 UiType.ViMusic -> Unit
             }
 
-            if ( NavigationBarPosition.Top.isCurrent() )
+            if ( NavigationBarPosition.Top.isCurrent() && !overlayGlassNavigationBarAtTop )
                 navigationBar.Draw()
         }
     }
@@ -102,7 +118,7 @@ fun Skeleton(
         containerColor = colorPalette().background0,
         topBar = appHeader,
         bottomBar = {
-            if ( NavigationBarPosition.Bottom.isCurrent() )
+            if ( NavigationBarPosition.Bottom.isCurrent() && !overlayGlassNavigationBarAtBottom )
                 navigationBar.Draw()
         }
     ) {
@@ -110,15 +126,19 @@ fun Skeleton(
         val innerPadding =
             if( NavigationBarPosition.Top.isCurrent() )
                 windowInsets.only( paddingSides ).asPaddingValues()
+            else if (overlayGlassNavigationBar)
+                windowInsets.only(WindowInsetsSides.Horizontal).asPaddingValues()
             else
                 PaddingValues( Dp.Hairline )
 
-        Box(
-            Modifier
-                .padding(it)
-                .padding(innerPadding)
-                .fillMaxSize()
-        ) {
+        Box(Modifier.padding(it).padding(innerPadding).fillMaxSize()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .then(navBackdrop?.let {
+                        Modifier.layerBackdrop(it, minCaptureIntervalMillis = 250L)
+                    } ?: Modifier)
+            ) {
             Row(
                 Modifier
                     .background(colorPalette().background0)
@@ -151,6 +171,8 @@ fun Skeleton(
                     label = "",
                     modifier = Modifier
                         .fillMaxHeight()
+                        .padding(top = if (overlayGlassNavigationBarAtTop) glassNavigationBarHeight else 0.dp)
+                        .padding(bottom = if (overlayGlassNavigationBarAtBottom) glassNavigationBarHeight else 0.dp)
                         .padding( top = topPadding )
                         .then(swipeModifier)
                 )
@@ -159,7 +181,6 @@ fun Skeleton(
                     navigationBar.Draw()
             }
 
-            val playerPosition by rememberPreference(playerPositionKey, PlayerPosition.Bottom)
             val playerAlignment =
                 if (playerPosition == PlayerPosition.Top)
                     Alignment.TopCenter
@@ -168,10 +189,22 @@ fun Skeleton(
 
             Box(
                 Modifier
-                    .padding( vertical = 5.dp )
+                    .padding(
+                        top = if (playerPosition == PlayerPosition.Top) {
+                            5.dp + (if (overlayGlassNavigationBarAtTop) glassNavigationBarHeight else 0.dp)
+                        } else 0.dp
+                    )
+                    .padding(bottom = if (playerPosition == PlayerPosition.Bottom && overlayGlassNavigationBarAtBottom) glassNavigationBarHeight else 0.dp)
                     .align( playerAlignment ),
                 content = { miniPlayer?.invoke() }
             )
+            }
+
+            if (overlayGlassNavigationBar) {
+                Box(Modifier.align(if (overlayGlassNavigationBarAtTop) Alignment.TopCenter else Alignment.BottomCenter)) {
+                    navigationBar.Draw()
+                }
+            }
         }
     }
 

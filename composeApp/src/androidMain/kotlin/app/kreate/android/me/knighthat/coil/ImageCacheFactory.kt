@@ -48,13 +48,19 @@ import app.it.fast4x.rimusic.utils.coilDiskCacheMaxSizeKey
 import app.it.fast4x.rimusic.utils.exoPlayerCacheLocationKey
 import app.it.fast4x.rimusic.utils.getEnum
 import app.it.fast4x.rimusic.utils.imageQualityFormatKey
-import app.it.fast4x.rimusic.utils.isConnectionMeteredEnabledKey
+import app.it.fast4x.rimusic.utils.MobileDataPolicy
 import app.it.fast4x.rimusic.utils.preferences
 import okhttp3.OkHttpClient
 import okio.Path.Companion.toOkioPath
+import java.io.File
+import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import timber.log.Timber
 
 @OptIn(ExperimentalCoilApi::class)
 object ImageCacheFactory {
@@ -92,6 +98,7 @@ object ImageCacheFactory {
     private val cooldownMap = ConcurrentHashMap<String, Long>()
     private val retryScheduleMap = ConcurrentHashMap<String, Long>()
     private val cacheKeyMap = ConcurrentHashMap<String, String>()
+    private val artworkPinning = ConcurrentHashMap.newKeySet<String>()
     private val storeVersion = kotlinx.coroutines.flow.MutableStateFlow(0)
     private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile
@@ -193,7 +200,9 @@ object ImageCacheFactory {
 
         ImageLoader.Builder(appContext())
             .crossfade(false)
-            .memoryCache { MemoryCache.Builder().maxSizePercent(appContext(), 0.22).strongReferencesEnabled(true).build() }
+            // Home can show many unique thumbnails. A 22% heap cache is too aggressive
+            // on 4 GB devices; keep a smaller hot set and rely on the disk cache.
+            .memoryCache { MemoryCache.Builder().maxSizePercent(appContext(), 0.10).strongReferencesEnabled(true).build() }
             .diskCache(DISK_CACHE)
             .components {
                 add(OkHttpNetworkFetcherFactory(httpClient))
@@ -231,7 +240,10 @@ object ImageCacheFactory {
 
     fun getNetworkQuality(): NetworkQuality {
         val context = appContext()
-        val forcedQuality = context.preferences.getEnum(imageQualityFormatKey, ImageQualityFormat.Auto)
+        val forcedQuality = MobileDataPolicy.effectiveImageQuality(
+            context = context,
+            configured = context.preferences.getEnum(imageQualityFormatKey, ImageQualityFormat.Auto),
+        )
         if (forcedQuality != ImageQualityFormat.Auto) {
             val quality = when (forcedQuality) {
                 ImageQualityFormat.High -> NetworkQuality.HIGH
@@ -375,11 +387,71 @@ object ImageCacheFactory {
         if (validUrl == null) return null to quality
         if (validUrl.isLocalArtSource()) return validUrl to NetworkQuality.HIGH
         if (!useNetwork) {
+            pinnedArtworkUri(validUrl)?.let { return it to NetworkQuality.MEDIUM }
+        }
+        if (!useNetwork) {
             cachedVariantCandidates(validUrl, quality)
                 .firstOrNull { (url, candidateQuality) -> hasCachedImage(url, candidateQuality) }
                 ?.let { return it }
         }
         return validUrl.thumbnail(quality.size) to quality
+    }
+
+    private fun pinnedArtworkFile(url: String): File {
+        val hash = MessageDigest.getInstance("SHA-256")
+            .digest(url.toByteArray())
+            .joinToString("") { byte -> "%02x".format(byte) }
+        return File(File(appContext().filesDir, "download_artwork"), "$hash.jpg")
+    }
+
+    private fun pinnedArtworkUri(url: String): String? =
+        runCatching { pinnedArtworkFile(url).takeIf(File::isFile)?.let { Uri.fromFile(it).toString() } }
+            .getOrNull()
+
+    /** Keep downloaded-song artwork outside the evictable Coil cache. */
+    suspend fun pinDownloadedArtwork(thumbnailUrl: String?, allowNetwork: Boolean = true) {
+        val url = thumbnailUrl?.takeIf { it.isNotBlank() && it != "null" } ?: return
+        if (url.isLocalArtSource() || pinnedArtworkUri(url) != null) return
+        if (!artworkPinning.add(url)) return
+        try {
+            withContext(Dispatchers.IO) {
+                val cached = cachedVariantCandidates(url, NetworkQuality.MEDIUM)
+                    .firstOrNull { (candidate, quality) -> hasCachedImage(candidate, quality) }
+                val source = cached?.first ?: url.thumbnail(NetworkQuality.MEDIUM.size) ?: url
+                if (cached == null && (!allowNetwork || !isNetworkConnected())) return@withContext
+                val quality = cached?.second ?: NetworkQuality.MEDIUM
+                val request = ImageRequest.Builder(appContext())
+                    .data(source)
+                    .diskCacheKey(generateCacheKeySync(source, quality))
+                    .memoryCacheKey(generateCacheKeySync(source, quality))
+                    .networkCachePolicy(if (allowNetwork) CachePolicy.ENABLED else CachePolicy.DISABLED)
+                    .allowHardware(false)
+                    .build()
+                val bitmap = LOADER.execute(request).image?.toBitmap() ?: return@withContext
+                val target = pinnedArtworkFile(url)
+                val directory = target.parentFile ?: return@withContext
+                if (!directory.isDirectory && !directory.mkdirs()) return@withContext
+                val temporary = File(directory, "${target.name}.tmp")
+                val written = FileOutputStream(temporary).use { output ->
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 82, output)
+                }
+                if (!written) {
+                    temporary.delete()
+                    return@withContext
+                }
+                if (!temporary.renameTo(target)) {
+                    temporary.delete()
+                    return@withContext
+                }
+                storeVersion.value++
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Timber.w(error, "Could not retain downloaded artwork")
+        } finally {
+            artworkPinning.remove(url)
+        }
     }
 
     private fun scheduleOnlineRetry(thumbnailUrl: String?) {

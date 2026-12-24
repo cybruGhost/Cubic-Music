@@ -54,6 +54,7 @@ import app.it.fast4x.rimusic.enums.RecommendationsNumber
 import app.it.fast4x.rimusic.enums.SongSortBy
 import app.it.fast4x.rimusic.models.Song
 import app.it.fast4x.rimusic.service.MyDownloadHelper
+import app.it.fast4x.rimusic.service.DownloadedMediaMetadata
 import app.it.fast4x.rimusic.service.modern.LOCAL_KEY_PREFIX
 import app.it.fast4x.rimusic.service.modern.isLocal
 import app.it.fast4x.rimusic.thumbnailShape
@@ -78,7 +79,6 @@ import app.it.fast4x.rimusic.utils.enqueue
 import app.it.fast4x.rimusic.utils.excludeSongsWithDurationLimitKey
 import app.it.fast4x.rimusic.utils.forcePlayAtIndex
 import app.it.fast4x.rimusic.utils.includeLocalSongsKey
-import app.it.fast4x.rimusic.utils.importYTMLikedSongs
 import app.it.fast4x.rimusic.utils.isDownloadedSong
 import app.it.fast4x.rimusic.utils.manageDownload
 import app.it.fast4x.rimusic.utils.parentalControlEnabledKey
@@ -87,10 +87,15 @@ import app.it.fast4x.rimusic.utils.recommendationsNumberKey
 import app.it.fast4x.rimusic.utils.rememberPreference
 import app.it.fast4x.rimusic.utils.semiBold
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import app.kreate.android.me.knighthat.component.SongItem
 import app.kreate.android.me.knighthat.component.Sort
@@ -106,6 +111,10 @@ import app.kreate.android.themed.rimusic.component.AlphabetIndexBar
 import app.kreate.android.themed.rimusic.component.buildSongAlphabetIndex
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import timber.log.Timber
+import java.util.concurrent.ConcurrentHashMap
+
+private val homeSongsSnapshots = ConcurrentHashMap<BuiltInPlaylist, List<Song>>()
 
 @UnstableApi
 @ExperimentalFoundationApi
@@ -136,7 +145,12 @@ fun HomeSongs(
     val customDownloadUri by rememberPreference(MyDownloadHelper.CUSTOM_DOWNLOAD_URI_KEY, "")
     //</editor-fold>
 
-    var items by remember { mutableStateOf(emptyList<Song>()) }
+    var items by remember(builtInPlaylist) {
+        mutableStateOf(homeSongsSnapshots[builtInPlaylist].orEmpty())
+    }
+    var alphabetIndex by remember(builtInPlaylist) {
+        mutableStateOf<Map<Char, Int>>(emptyMap())
+    }
     var customFolderSongs by remember { mutableStateOf(emptyList<Song>()) }
     var ytmFavoritesSynced by remember { mutableStateOf(false) }
 
@@ -178,14 +192,11 @@ fun HomeSongs(
      * > This variable should **_NOT_** be set to `false` while inside **first** phrase,
      * and should **_NOT_** be set to `true` while in **second** phrase.
      */
-    var isLoading by remember { mutableStateOf(false) }
-    var loadedPlaylist by remember { mutableStateOf<BuiltInPlaylist?>(null) }
-
-    LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) {
-            MyDownloadHelper.getDownloadManager(context.applicationContext)
-            MyDownloadHelper.getDownloads()
-        }
+    var isLoading by remember(builtInPlaylist) {
+        mutableStateOf(!homeSongsSnapshots.containsKey(builtInPlaylist))
+    }
+    var loadedPlaylist by remember(builtInPlaylist) {
+        mutableStateOf(homeSongsSnapshots[builtInPlaylist]?.let { builtInPlaylist })
     }
 
     LaunchedEffect(customDownloadUri) {
@@ -204,22 +215,64 @@ fun HomeSongs(
 
     LaunchedEffect(builtInPlaylist) {
         if (builtInPlaylist == BuiltInPlaylist.Favorites && isYouTubeSyncEnabled() && !ytmFavoritesSynced) {
-            importYTMLikedSongs()
-            ytmFavoritesSynced = true
+            app.it.fast4x.rimusic.utils.requestYtmLikedSongsSync { synced ->
+                if (synced) ytmFavoritesSynced = true
+            }
         }
     }
 
     val homeDownloadStates by MyDownloadHelper.downloads.collectAsState()
-    val songPlayCounts by remember {
-        Database.eventTable.findCompleteSongHistory().map { stats ->
-            stats.associate { it.song.id to it.playCount }
+    val downloadRevision = remember(builtInPlaylist, homeDownloadStates) {
+        when (builtInPlaylist) {
+            BuiltInPlaylist.Downloaded -> {
+                // Progress changes do not change which completed songs belong here.
+                homeDownloadStates.values.asSequence()
+                    .filter { it.state == Download.STATE_COMPLETED }
+                    .map { it.request.id }
+                    .sorted()
+                    .toList()
+                    .hashCode()
+            }
+            BuiltInPlaylist.CorruptDownloads -> homeDownloadStates.hashCode()
+            else -> 0
+        }
+    }
+    val customFolderRevision = if (builtInPlaylist == BuiltInPlaylist.Downloaded) {
+        customFolderSongs.hashCode()
+    } else {
+        0
+    }
+    val songPlayCounts by remember(builtInPlaylist, topPlaylists.period, maxTopPlaylistItems) {
+        if (builtInPlaylist == BuiltInPlaylist.Top) {
+            Database.eventTable.findSongListeningStatsBetween(
+                from = topPlaylists.period.timeStampInMillis(),
+                limit = maxTopPlaylistItems.toInt()
+            ).map { stats -> stats.associate { it.song.id to it.playCount } }
+        } else {
+            flowOf(emptyMap<String, Long>())
         }
     }.collectAsState(emptyMap(), Dispatchers.IO)
 
     // This phrase loads all songs across types into [items]
     // No filtration applied to this stage, only sort
-    LaunchedEffect( builtInPlaylist, topPlaylists.period, songSort.sortBy, songSort.sortOrder, hiddenSongs.isFirstIcon, customFolderSongs, homeDownloadStates ) {
-        isLoading = loadedPlaylist != builtInPlaylist
+    LaunchedEffect(
+        builtInPlaylist,
+        topPlaylists.period,
+        songSort.sortBy,
+        songSort.sortOrder,
+        hiddenSongs.isFirstIcon,
+        includeLocalSongs,
+        excludeSongWithDurationLimit,
+        maxTopPlaylistItems,
+        customFolderRevision,
+        downloadRevision,
+    ) {
+        val playlistChanged = loadedPlaylist != builtInPlaylist
+        if (playlistChanged && !homeSongsSnapshots.containsKey(builtInPlaylist)) {
+            items = emptyList()
+            itemsOnDisplay.clear()
+        }
+        isLoading = playlistChanged && !homeSongsSnapshots.containsKey(builtInPlaylist)
 
         val retrievedSongs = when( builtInPlaylist ) {
             BuiltInPlaylist.All -> Database.songTable
@@ -232,28 +285,58 @@ fun HomeSongs(
                                            }
 
             BuiltInPlaylist.Downloaded -> {
-                // [MyDownloadHelper] provide a list of downloaded songs, which is faster to retrieve
-                // than using `Cache.isCached()` call
-                val corruptDownloaded = MyDownloadHelper.getCorruptDownloadedSongIds()
-                val downloaded: Set<String> = homeDownloadStates
-                                                               .values
-                                                               .filter {
-                                                                   it.request.id !in corruptDownloaded &&
-                                                                       MyDownloadHelper.isSongDownloaded(it.request.id)
-                                                               }
-                                                               .fastMap { it.request.id }
-                                                               .toSet()
                 val customFolderSongsSnapshot = customFolderSongs
-                Database.songTable
-                        .sortAll( songSort.sortBy, songSort.sortOrder )
-                        .map { list ->
-                            (
-                                list.fastFilter { it.id in downloaded } +
-                                    customFolderSongsSnapshot.fastFilter { it.id !in corruptDownloaded }
-                                )
-                                .distinctBy(Song::id)
-                                .sortedForHome(songSort.sortBy, songSort.sortOrder)
-                        }
+                val hasVisibleSongs = items.isNotEmpty()
+                flow {
+                    // Initialize/read the local download index away from the UI thread.
+                    MyDownloadHelper.getDownloadManager(context.applicationContext)
+                    MyDownloadHelper.getDownloads()
+                    MyDownloadHelper.refreshDownloadedArtwork(context.applicationContext)
+
+                    val completedDownloads = MyDownloadHelper.downloads.value.values
+                        .filter { download -> download.state == Download.STATE_COMPLETED }
+                    // The download manager's map iteration order is not chronological. Use its
+                    // completion/update timestamp for Date Added, then keep that order when the
+                    // richer Room rows are substituted below.
+                    val downloadsForDisplay = if (songSort.sortBy == SongSortBy.DateAdded) {
+                        songSort.sortOrder.applyTo(completedDownloads.sortedBy { it.updateTimeMs })
+                    } else {
+                        completedDownloads
+                    }
+                    val metadataRows = (downloadsForDisplay.map(Download::asFallbackSong) + customFolderSongsSnapshot)
+                        .distinctBy(Song::id)
+
+                    // Render persisted download metadata immediately, then replace it with
+                    // richer database rows once the targeted query completes.
+                    if (!hasVisibleSongs) {
+                        emit(metadataRows.sortedForHome(songSort.sortBy, songSort.sortOrder))
+                    }
+
+                    // The completed local index is the Downloads list source of truth.
+                    // A per-song integrity scan here can block on cache/DB work for
+                    // every row and then remove rows after they have appeared.
+                    val downloadIds = downloadsForDisplay.map { it.request.id }.distinct()
+                    val songFlows = downloadIds.chunked(400).map(Database.songTable::findByIds)
+
+                    if (songFlows.isEmpty()) {
+                        emit(customFolderSongsSnapshot.sortedForHome(songSort.sortBy, songSort.sortOrder))
+                    } else {
+                        emitAll(
+                            combine(songFlows) { rowChunks ->
+                                val songsById = rowChunks.flatMap { rows -> rows }.associateBy(Song::id)
+                                val indexedSongs = downloadsForDisplay.map { download ->
+                                    songsById[download.request.id] ?: download.asFallbackSong()
+                                }
+                                // This is a read path. Writing fallback rows from a
+                                // reactive query can trigger another query emission and
+                                // repeatedly rebuild the visible list while it is scrolled.
+                                (indexedSongs + customFolderSongsSnapshot)
+                                    .distinctBy(Song::id)
+                                    .sortedForHome(songSort.sortBy, songSort.sortOrder)
+                            }
+                        )
+                    }
+                }
             }
 
             BuiltInPlaylist.CorruptDownloads -> {
@@ -298,19 +381,32 @@ fun HomeSongs(
                                            }
 
             BuiltInPlaylist.OnDevice -> flowOf( emptyList() )
+            BuiltInPlaylist.Blocked -> flowOf( emptyList() )
         }
 
-        retrievedSongs.flowOn( Dispatchers.IO )
-                      .distinctUntilChanged()
-                       .collect { 
-                          items = it
-                          loadedPlaylist = builtInPlaylist
-                          isLoading = false
-                      }
+        try {
+            retrievedSongs.flowOn(Dispatchers.IO)
+                .distinctUntilChanged()
+                .collect { songs ->
+                    homeSongsSnapshots[builtInPlaylist] = songs
+                    items = songs
+                    loadedPlaylist = builtInPlaylist
+                    isLoading = false
+                }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            isLoading = false
+            Timber.e(error, "Failed to load Songs tab filter=%s", builtInPlaylist)
+        }
     }
 
-    LaunchedEffect(isRecommendationEnabled, items) {
-        if (!isRecommendationEnabled || items.isEmpty()) {
+    LaunchedEffect(builtInPlaylist, isRecommendationEnabled, items) {
+        val localOnlyPlaylist = builtInPlaylist == BuiltInPlaylist.Downloaded ||
+            builtInPlaylist == BuiltInPlaylist.Offline ||
+            builtInPlaylist == BuiltInPlaylist.CorruptDownloads ||
+            builtInPlaylist == BuiltInPlaylist.OnDevice
+        if (!isRecommendationEnabled || items.isEmpty() || localOnlyPlaylist) {
             relatedSongs = emptyList()
             isRecommendationsLoading = false
             onRecommendationsLoadingChange(false)
@@ -386,28 +482,79 @@ fun HomeSongs(
         onRecommendationsLoadingChange(false)
     }
 
-    LaunchedEffect( items, search.inputValue, isRecommendationEnabled, relatedSongsPositions ) {
-        val filteredItems = items
-             .toMutableList()
-             .apply {
-                 if (isRecommendationEnabled) {
-                     relatedSongsPositions.forEach { (song, position) ->
-                         // Use the memorized position, but ensure it's within bounds
-                         val safePosition = position.coerceIn(0, size)
-                         add( safePosition, song )
-                     }
-                 }
-             }
-             .distinctBy( Song::id )
-             .filter { !parentalControlEnabled || !it.title.startsWith( EXPLICIT_PREFIX, true ) }
-             .filter { song ->
-                 val containsTitle = song.cleanTitle().contains( search.inputValue, true )
-                 val containsArtist = song.cleanArtistsText().contains( search.inputValue, true )
-                 containsTitle || containsArtist
-             }
+    LaunchedEffect(items, search.inputValue, isRecommendationEnabled, relatedSongsPositions, parentalControlEnabled) {
+        val query = search.inputValue
+        val (filteredItems, newAlphabetIndex) = withContext(Dispatchers.Default) {
+            val mergedItems = if (isRecommendationEnabled) {
+                items.toMutableList().apply {
+                    relatedSongsPositions.forEach { (song, position) ->
+                        add(position.coerceIn(0, size), song)
+                    }
+                }
+            } else {
+                items
+            }
+            val seenIds = HashSet<String>(mergedItems.size)
+            val filtered = ArrayList<Song>(mergedItems.size)
+            val hasQuery = query.isNotBlank()
+            for (song in mergedItems) {
+                if (!seenIds.add(song.id)) continue
+                if (parentalControlEnabled && song.title.startsWith(EXPLICIT_PREFIX, true)) continue
+                if (hasQuery &&
+                    !song.cleanTitle().contains(query, true) &&
+                    !song.cleanArtistsText().contains(query, true)
+                ) continue
+                filtered.add(song)
+            }
+            filtered to if (!hasQuery && filtered.size >= 20) {
+                buildSongAlphabetIndex(filtered)
+            } else {
+                emptyMap()
+            }
+        }
+        alphabetIndex = newAlphabetIndex
 
-        itemsOnDisplay.clear()
-        itemsOnDisplay.addAll(filteredItems)
+        // The All tab can contain ten thousand rows. Searching SnapshotStateList
+        // for every row was quadratic. Replace wholesale for All and for a large
+        // tab switch; keep the fine-grained diff for normal Downloads updates.
+        if (builtInPlaylist == BuiltInPlaylist.All ||
+            (itemsOnDisplay.size > 2_000 && filteredItems.size < itemsOnDisplay.size / 2)
+        ) {
+            val sameOrder = itemsOnDisplay.size == filteredItems.size &&
+                filteredItems.indices.all { itemsOnDisplay[it].id == filteredItems[it].id }
+            if (sameOrder) {
+                filteredItems.forEachIndexed { index, song ->
+                    if (itemsOnDisplay[index] != song) itemsOnDisplay[index] = song
+                }
+            } else {
+                itemsOnDisplay.clear()
+                itemsOnDisplay.addAll(filteredItems)
+            }
+            return@LaunchedEffect
+        }
+
+        // Keep existing lazy-list items in place when a downloaded song's database
+        // metadata/play count changes. Clearing and reinserting every row made the
+        // whole screen animate and disturbed the user's scroll position.
+        val targetIds = filteredItems.mapTo(HashSet<String>(filteredItems.size)) { it.id }
+        for (index in itemsOnDisplay.lastIndex downTo 0) {
+            if (itemsOnDisplay[index].id !in targetIds) itemsOnDisplay.removeAt(index)
+        }
+        filteredItems.forEachIndexed { index, song ->
+            val existingIndex = if (itemsOnDisplay.getOrNull(index)?.id == song.id) {
+                index
+            } else {
+                itemsOnDisplay.indexOfFirst { it.id == song.id }
+            }
+            when {
+                existingIndex < 0 -> itemsOnDisplay.add(index, song)
+                existingIndex != index -> {
+                    itemsOnDisplay.removeAt(existingIndex)
+                    itemsOnDisplay.add(index, song)
+                }
+                itemsOnDisplay[index] != song -> itemsOnDisplay[index] = song
+            }
+        }
     }
 
     LaunchedEffect( relatedSongs.size, isRecommendationEnabled ) {
@@ -440,20 +587,20 @@ fun HomeSongs(
     val downloadStates = homeDownloadStates
 
     val visibleBulkDownloadSongs = remember(items, bulkDownloadIds, downloadStates) {
-        val songsById = items.associateBy { it.id }
-        bulkDownloadIds.mapNotNull { id ->
-            songsById[id]?.takeIf { song ->
-                downloadStates[song.id]?.state in setOf(
-                    Download.STATE_DOWNLOADING,
-                    Download.STATE_QUEUED,
-                    Download.STATE_RESTARTING
-                ) || MyDownloadHelper.isSongDownloaded(song.id)
+        if (bulkDownloadIds.isEmpty()) {
+            emptyList()
+        } else {
+            val songsById = items.associateBy { it.id }
+            bulkDownloadIds.mapNotNull { id ->
+                songsById[id]?.takeIf { song ->
+                    downloadStates[song.id]?.state in setOf(
+                        Download.STATE_DOWNLOADING,
+                        Download.STATE_QUEUED,
+                        Download.STATE_RESTARTING
+                    ) || MyDownloadHelper.isSongDownloaded(song.id)
+                }
             }
         }
-    }
-
-    val alphabetIndex = remember(itemsOnDisplay.toList()) {
-        buildSongAlphabetIndex(itemsOnDisplay)
     }
     val listHeaderOffset = if (visibleBulkDownloadSongs.isNotEmpty()) 1 else 0
 
@@ -545,7 +692,7 @@ fun HomeSongs(
             }
         }
 
-        if( isLoading )
+        if (isLoading && itemsOnDisplay.isEmpty())
             items(
                 count = 20,
                 key = { it }
@@ -553,12 +700,16 @@ fun HomeSongs(
 
         itemsIndexed(
             items = itemsOnDisplay,
-            key = { index, song -> "${song.id.ifBlank { "home_song" }}_$index" }
+            key = { index, song -> song.id.ifBlank { "home_song_$index" } }
         ) { index, song ->
             val mediaItem = song.asMediaItem
 
             val isLocal by remember { derivedStateOf { mediaItem.isLocal } }
-            val isDownloaded = isLocal || isDownloadedSong( mediaItem.mediaId )
+            val isDownloaded = isLocal || if (builtInPlaylist == BuiltInPlaylist.Downloaded) {
+                downloadStates[mediaItem.mediaId]?.state == Download.STATE_COMPLETED
+            } else {
+                isDownloadedSong(mediaItem.mediaId)
+            }
 
             SwipeablePlaylistItem(
                 mediaItem = mediaItem,
@@ -588,17 +739,19 @@ fun HomeSongs(
                     itemSelector = itemSelector,
                     navController = navController,
                     isRecommended = isRecommended,
-                    modifier = Modifier.animateItem(),
-                    trailingContent = {
-                        BasicText(
-                            text = context.getString(
-                                R.string.rewind_card_song_plays_meta,
-                                songPlayCounts[song.id] ?: 0L
-                            ),
-                            style = typography().xxs.semiBold.color(colorPalette().textSecondary),
-                            maxLines = 1
-                        )
-                    },
+                    modifier = if (builtInPlaylist == BuiltInPlaylist.Downloaded) Modifier else Modifier.animateItem(),
+                    trailingContent = if (builtInPlaylist == BuiltInPlaylist.Top) {
+                        {
+                            BasicText(
+                                text = context.getString(
+                                    R.string.rewind_card_song_plays_meta,
+                                    songPlayCounts[song.id] ?: 0L
+                                ),
+                                style = typography().xxs.semiBold.color(colorPalette().textSecondary),
+                                maxLines = 1
+                            )
+                        }
+                    } else null,
                     thumbnailOverlay = {
                         if ( songSort.sortBy == SongSortBy.PlayTime || builtInPlaylist == BuiltInPlaylist.Top ) {
                             var text = song.formattedTotalPlayTime
@@ -634,12 +787,16 @@ fun HomeSongs(
                     },
                     onClick = {
                         search.hideIfEmpty()
-
-                        binder?.stopRadio()
-
-                        val mediaItems = itemsOnDisplay.fastMap( Song::asMediaItem )
-                        PlaybackContextStore.set(context.getString(R.string.playing_from_format, context.resources.getString(builtInPlaylist.textId)))
-                        binder?.player?.forcePlayAtIndex( mediaItems, index )
+                        binder?.let { activeBinder ->
+                            val mediaItems = itemsOnDisplay.fastMap(Song::asMediaItem)
+                            PlaybackContextStore.set(context.getString(R.string.playing_from_format, context.resources.getString(builtInPlaylist.textId)))
+                            if (builtInPlaylist == BuiltInPlaylist.Downloaded) {
+                                activeBinder.playFromDownloads(mediaItems, song.id)
+                            } else {
+                                activeBinder.stopRadio()
+                                activeBinder.player.forcePlayAtIndex(mediaItems, mediaItems.indexOfFirst { it.mediaId == song.id })
+                            }
+                        }
                     }
                 )
             }
@@ -660,6 +817,10 @@ fun HomeSongs(
             }
         }
     }
+}
+
+private fun Download.asFallbackSong(): Song {
+    return DownloadedMediaMetadata.decode(request.id, request.data)
 }
 
 private suspend fun loadCustomDownloadFolderSongs(

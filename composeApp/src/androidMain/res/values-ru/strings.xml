@@ -1580,9 +1580,9 @@
   <string name="donate_maintainer_pass">Пассажирский билет</string>
   <string name="donate_amounts">4 $ 5 $ 15 $ 30 $</string>
   <string name="donate_no_product">Это пожертвование. Никакой цифровой или физический продукт не поставляется.</string>
-  <string name="donate_fourthwall_title">Четвертая стена</string>
-  <string name="donate_fourthwall_subtitle">PayPal, карта и другие доступные методы</string>
-  <string name="donate_fourthwall_detail">Cyberghost-shop.fourthwall.com</string>
+  <string name="donate_fourthwall_title">Ko-fi</string>
+  <string name="donate_fourthwall_subtitle">Поддержите Cubic Music на Ko-fi</string>
+  <string name="donate_fourthwall_detail">ko-fi.com/noventra</string>
   <string name="donate_mpesa_title">М-Песа</string>
   <string name="donate_mpesa_detail">Поддержка PAL Global</string>
   <string name="donate_report_issue_title">Сообщить о проблеме</string>

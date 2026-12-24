@@ -21,10 +21,27 @@ object DataStoreUtils {
     const val KEY_USERNAME = "username"
     // Add other keys here as needed
     // const val KEY_SOME_SETTING = "some_setting"
+
+    private val mirroredStringKeys = setOf(
+        KEY_USERNAME,
+        "weather_city",
+        "welcome_name_source",
+        "welcome_joined_at",
+        "temperature_unit"
+    )
+
+    private fun fallbackPrefs(context: Context) =
+        context.getSharedPreferences("preferences", Context.MODE_PRIVATE)
+
+    private fun shouldMirror(key: String): Boolean =
+        key in mirroredStringKeys
     
     suspend fun saveString(context: Context, key: String, value: String) {
         context.dataStore.edit { preferences ->
             preferences[stringPreferencesKey(key)] = value
+        }
+        if (shouldMirror(key)) {
+            fallbackPrefs(context).edit().putString(key, value).apply()
         }
     }
     
@@ -35,6 +52,9 @@ object DataStoreUtils {
                 preferences[stringPreferencesKey(key)] = value
             }
         }
+        if (shouldMirror(key)) {
+            fallbackPrefs(context).edit().putString(key, value).apply()
+        }
     }
     
     fun getStringFlow(context: Context, key: String, default: String = ""): Flow<String> {
@@ -44,9 +64,16 @@ object DataStoreUtils {
     }
     
     fun getStringBlocking(context: Context, key: String, default: String = ""): String {
-        return runBlocking {
+        val dataStoreValue = runBlocking {
             getStringFlow(context, key, default).first()
         }
+        if (dataStoreValue.isNotBlank() || !shouldMirror(key)) return dataStoreValue
+
+        val fallbackValue = fallbackPrefs(context).getString(key, default).orEmpty()
+        if (fallbackValue.isNotBlank()) {
+            saveStringBlocking(context, key, fallbackValue)
+        }
+        return fallbackValue
     }
     
     suspend fun saveBoolean(context: Context, key: String, value: Boolean) {

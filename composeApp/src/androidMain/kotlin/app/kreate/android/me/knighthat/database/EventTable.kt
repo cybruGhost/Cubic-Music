@@ -17,6 +17,9 @@ import app.kreate.android.me.knighthat.database.ext.AlbumListeningStat
 import app.kreate.android.me.knighthat.database.ext.ArtistListeningStat
 import app.kreate.android.me.knighthat.database.ext.EventWithSong
 import app.kreate.android.me.knighthat.database.ext.SongListeningStat
+import app.kreate.android.me.knighthat.database.ext.RewindArtistSong
+import app.kreate.android.me.knighthat.database.ext.RewindAlbumSong
+import app.kreate.android.me.knighthat.database.ext.RewindPlaylistSong
 
 @Dao
 @RewriteQueriesToDropUnusedColumns
@@ -31,6 +34,38 @@ interface EventTable {
     @Transaction
     @Query("SELECT DISTINCT * FROM Event LIMIT :limit")
     fun allWithSong( limit: Int = Int.MAX_VALUE ): Flow<List<EventWithSong>>
+
+    /** Fetch only plays whose recorded timestamp falls inside one Rewind year. */
+    @Transaction
+    @Query("SELECT * FROM Event WHERE timestamp >= :from AND timestamp < :toExclusive ORDER BY timestamp ASC, id ASC")
+    fun allWithSongBetween(from: Long, toExclusive: Long): Flow<List<EventWithSong>>
+
+    @Query("""
+        SELECT SAM.songId AS songId, A.* FROM SongArtistMap SAM
+        JOIN Artist A ON A.id = SAM.artistId
+        WHERE SAM.songId IN (
+            SELECT DISTINCT songId FROM Event WHERE timestamp >= :from AND timestamp < :toExclusive
+        )
+    """)
+    fun rewindArtistSongsBetween(from: Long, toExclusive: Long): Flow<List<RewindArtistSong>>
+
+    @Query("""
+        SELECT SAM.songId AS songId, A.* FROM SongAlbumMap SAM
+        JOIN Album A ON A.id = SAM.albumId
+        WHERE SAM.songId IN (
+            SELECT DISTINCT songId FROM Event WHERE timestamp >= :from AND timestamp < :toExclusive
+        )
+    """)
+    fun rewindAlbumSongsBetween(from: Long, toExclusive: Long): Flow<List<RewindAlbumSong>>
+
+    @Query("""
+        SELECT SPM.songId AS songId, P.* FROM SongPlaylistMap SPM
+        JOIN Playlist P ON P.id = SPM.playlistId
+        WHERE SPM.songId IN (
+            SELECT DISTINCT songId FROM Event WHERE timestamp >= :from AND timestamp < :toExclusive
+        )
+    """)
+    fun rewindPlaylistSongsBetween(from: Long, toExclusive: Long): Flow<List<RewindPlaylistSong>>
 
     /**
      * Return a list of songs that were listened to by user.
@@ -65,14 +100,10 @@ interface EventTable {
     ): Flow<List<Song>>
 
     @Query("""
-        SELECT S.*, SUM(E.playtime) AS playTimeMs, COUNT(*) AS playCount, MAX(E.timestamp) AS lastPlayedAt
+        SELECT S.*, SUM(MAX(E.playtime, 0)) AS playTimeMs, COUNT(*) AS playCount, MAX(E.timestamp) AS lastPlayedAt
         FROM Song S
-        JOIN (
-            SELECT songId, timestamp, playtime
-            FROM Event
-            WHERE "timestamp" BETWEEN :from AND :to
-            GROUP BY songId, timestamp, playtime
-        ) E ON E.songId = S.id
+        JOIN Event E ON E.songId = S.id
+        WHERE E."timestamp" BETWEEN :from AND :to
         GROUP BY S.id
         ORDER BY playTimeMs DESC, playCount DESC, lastPlayedAt DESC, S.id ASC
         LIMIT :limit
@@ -125,15 +156,11 @@ interface EventTable {
     ): Flow<List<Artist>>
 
     @Query("""
-        SELECT A.*, SUM(E.playtime) AS playTimeMs, COUNT(DISTINCT E.songId) AS songCount
+        SELECT A.*, SUM(MAX(E.playtime, 0)) AS playTimeMs, COUNT(DISTINCT E.songId) AS songCount
         FROM Artist A
         JOIN SongArtistMap SAM ON SAM.artistId = A.id
-        JOIN (
-            SELECT songId, timestamp, playtime
-            FROM Event
-            WHERE "timestamp" BETWEEN :from AND :to
-            GROUP BY songId, timestamp, playtime
-        ) E ON E.songId = SAM.songId
+        JOIN Event E ON E.songId = SAM.songId
+        WHERE E."timestamp" BETWEEN :from AND :to
         GROUP BY A.id
         ORDER BY playTimeMs DESC, songCount DESC, A.id ASC
         LIMIT :limit
@@ -178,15 +205,11 @@ interface EventTable {
     ): Flow<List<Album>>
 
     @Query("""
-        SELECT A.*, SUM(E.playtime) AS playTimeMs, COUNT(DISTINCT E.songId) AS songCount
+        SELECT A.*, SUM(MAX(E.playtime, 0)) AS playTimeMs, COUNT(DISTINCT E.songId) AS songCount
         FROM Album A
         JOIN SongAlbumMap SAM ON SAM.albumId = A.id
-        JOIN (
-            SELECT songId, timestamp, playtime
-            FROM Event
-            WHERE "timestamp" BETWEEN :from AND :to
-            GROUP BY songId, timestamp, playtime
-        ) E ON E.songId = SAM.songId
+        JOIN Event E ON E.songId = SAM.songId
+        WHERE E."timestamp" BETWEEN :from AND :to
         GROUP BY A.id
         ORDER BY playTimeMs DESC, songCount DESC, A.id ASC
         LIMIT :limit
@@ -216,7 +239,7 @@ interface EventTable {
      * @return [PlaylistPreview] that their songs were listened to at least once in period in descending order
      */
     @Query("""
-        SELECT DISTINCT P.*, COUNT(SPM.songId) AS songCount
+        SELECT DISTINCT P.*, COUNT(DISTINCT SPM.songId) AS songCount
         FROM Playlist P
         JOIN SongPlaylistMap SPM ON SPM.playlistId = P.id
         JOIN Event E ON E.songId = SPM.songId

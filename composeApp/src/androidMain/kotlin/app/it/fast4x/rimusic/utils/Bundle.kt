@@ -237,6 +237,16 @@ class SongBundleAccessor(val extras: Bundle = Bundle()) : BundleAccessor {
 
 inline val Bundle.songBundle get() = SongBundleAccessor(this)
 
+@Suppress("DEPRECATION")
+fun Bundle.getStringListCompat(name: String): List<String> =
+    when (val value = get(name)) {
+        is ArrayList<*> -> value.filterIsInstance<String>()
+        is List<*> -> value.filterIsInstance<String>()
+        is Array<*> -> value.filterIsInstance<String>()
+        is String -> listOf(value)
+        else -> emptyList()
+    }
+
 class ActivityIntentBundleAccessor(val extras: Bundle = Bundle()) : BundleAccessor {
     companion object {
         fun bundle(block: ActivityIntentBundleAccessor.() -> Unit) = ActivityIntentBundleAccessor().apply(block).extras

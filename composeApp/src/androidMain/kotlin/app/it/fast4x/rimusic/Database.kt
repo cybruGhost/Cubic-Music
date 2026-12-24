@@ -23,7 +23,9 @@ import app.it.fast4x.rimusic.models.SongAlbumMap
 import app.it.fast4x.rimusic.models.SongArtistMap
 import app.it.fast4x.rimusic.models.SongPlaylistMap
 import app.it.fast4x.rimusic.models.SortedSongPlaylistMap
+import app.it.fast4x.rimusic.radio.RADIO_MEDIA_ID_PREFIX
 import app.it.fast4x.rimusic.utils.asSong
+import app.it.fast4x.rimusic.utils.getStringListCompat
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -182,6 +184,8 @@ object Database {
      * this method handles the insertion automatically.
      */
     fun insertIgnore( mediaItem: MediaItem ) {
+        // Live station items belong only to the player and radio favorites, never the song library.
+        if (mediaItem.mediaId.startsWith(RADIO_MEDIA_ID_PREFIX)) return
         // Insert song
         songTable.insertIgnore( mediaItem.asSong )
 
@@ -202,8 +206,8 @@ object Database {
                  }
 
         // Insert artist
-        val artistsNames = mediaItem.mediaMetadata.extras?.getStringArrayList("artistNames").orEmpty()
-        val artistsIds = mediaItem.mediaMetadata.extras?.getStringArrayList("artistIds").orEmpty()
+        val artistsNames = mediaItem.mediaMetadata.extras?.getStringListCompat("artistNames").orEmpty()
+        val artistsIds = mediaItem.mediaMetadata.extras?.getStringListCompat("artistIds").orEmpty()
         artistsNames.fastZip( artistsIds ) { name, id -> Artist( id, name ) }
                     .also( artistTable::insertIgnore )
                     .map { SongArtistMap(mediaItem.mediaId, it.id) }

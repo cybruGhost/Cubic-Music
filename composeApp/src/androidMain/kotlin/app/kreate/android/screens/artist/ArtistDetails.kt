@@ -81,6 +81,7 @@ import app.it.fast4x.rimusic.ui.items.AlbumItem
 import app.it.fast4x.rimusic.ui.items.ArtistItem
 import app.it.fast4x.rimusic.ui.items.PlaylistItem
 import app.it.fast4x.rimusic.ui.items.VideoItem
+import app.it.fast4x.rimusic.ui.screens.artist.BlockedArtistNotice
 import app.kreate.android.me.knighthat.component.menu.video.VideoItemMenu
 import app.it.fast4x.rimusic.ui.styling.Dimensions
 
@@ -205,6 +206,12 @@ fun ArtistDetails(
             userScrollEnabled = artistPage.sections.isNotEmpty(),
             contentPadding = PaddingValues( bottom = Dimensions.bottomSpacer ),
         ) {
+            item("blocked_artist_notice") {
+                BlockedArtistNotice(
+                    artistId = localArtist?.id ?: artistPage.artist.key.orEmpty(),
+                    artistName = localArtist?.name.orEmpty().ifBlank { artistPage.artist.title.orEmpty() }
+                )
+            }
             item( "header" ) {
                 Box( Modifier.fillMaxWidth() ) {
                     if ( !isLandscape )

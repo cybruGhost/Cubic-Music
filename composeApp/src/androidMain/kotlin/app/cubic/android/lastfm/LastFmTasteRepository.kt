@@ -35,8 +35,25 @@ object LastFmTasteRepository {
     private const val artistsUsernameKey = "lastFmTasteArtistsUsername"
     private const val artistsRefreshedAtKey = "lastFmTasteArtistsRefreshedAt"
     private const val cacheTtlMs = 12L * 60L * 60L * 1_000L
+    private const val forbiddenUserKey = "lastFmTasteForbiddenUser"
+    private const val forbiddenUntilKey = "lastFmTasteForbiddenUntil"
+    private const val forbiddenCooldownMs = 30L * 60L * 1_000L
     private val refreshMutex = Mutex()
     private val artistRefreshMutex = Mutex()
+
+    private fun isForbiddenCoolingDown(context: Context, username: String): Boolean {
+        val preferences = context.preferences
+        return preferences.getString(forbiddenUserKey, "").equals(username, ignoreCase = true) &&
+            System.currentTimeMillis() < preferences.getLong(forbiddenUntilKey, 0L)
+    }
+
+    private fun recordForbidden(context: Context, username: String, failure: Throwable) {
+        if (failure !is LastFmHttpException || failure.statusCode != 403) return
+        context.preferences.edit {
+            putString(forbiddenUserKey, username)
+            putLong(forbiddenUntilKey, System.currentTimeMillis() + forbiddenCooldownMs)
+        }
+    }
 
     fun cached(context: Context, username: String): List<Song> {
         val preferences = context.preferences
@@ -82,12 +99,16 @@ object LastFmTasteRepository {
         val refreshedAt = context.preferences.getLong(refreshedAtKey, 0L)
         val isFresh = System.currentTimeMillis() - refreshedAt in 0 until cacheTtlMs
         if (!forceRefresh && isFresh && cachedSongs.isNotEmpty()) return@withLock cachedSongs
+        if (isForbiddenCoolingDown(context, normalizedUsername)) return@withLock cachedSongs
 
         CubicLastFmClient.initialize(BuildConfig.LASTFM_API_KEY, BuildConfig.LASTFM_API_SECRET)
         if (!CubicLastFmClient.isConfigured()) return@withLock cachedSongs
 
         val signals = CubicLastFmClient.getTasteRecommendations(normalizedUsername)
-            .onFailure { Timber.tag("CubicLastFm").w(it, "Taste refresh failed") }
+            .onFailure {
+                recordForbidden(context, normalizedUsername, it)
+                Timber.tag("CubicLastFm").w(it, "Taste refresh failed")
+            }
             .getOrNull()
             .orEmpty()
         if (signals.isEmpty()) return@withLock cachedSongs
@@ -175,12 +196,16 @@ object LastFmTasteRepository {
         val refreshedAt = context.preferences.getLong(artistsRefreshedAtKey, 0L)
         val isFresh = System.currentTimeMillis() - refreshedAt in 0 until cacheTtlMs
         if (!forceRefresh && isFresh && cachedArtists.isNotEmpty()) return@withLock cachedArtists
+        if (isForbiddenCoolingDown(context, normalizedUsername)) return@withLock cachedArtists
 
         CubicLastFmClient.initialize(BuildConfig.LASTFM_API_KEY, BuildConfig.LASTFM_API_SECRET)
         if (!CubicLastFmClient.isConfigured()) return@withLock cachedArtists
 
         val signals = CubicLastFmClient.getArtistRecommendations(normalizedUsername)
-            .onFailure { Timber.tag("CubicLastFm").w(it, "Artist taste refresh failed") }
+            .onFailure {
+                recordForbidden(context, normalizedUsername, it)
+                Timber.tag("CubicLastFm").w(it, "Artist taste refresh failed")
+            }
             .getOrNull()
             .orEmpty()
         if (signals.isEmpty()) return@withLock cachedArtists

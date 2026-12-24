@@ -5,11 +5,13 @@ import android.os.SystemClock
 import app.cubic.android.core.utils.cipher.CipherDeobfuscator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
 class PoTokenGenerator {
@@ -28,6 +30,21 @@ class PoTokenGenerator {
     private var prewarmInProgress = false
     @Volatile
     private var realPlaybackRequested = false
+    @Volatile
+    private var webPoTokenReady = false
+
+    val isPrewarmInProgress: Boolean
+        get() = prewarmInProgress
+
+    val hasUsableWebPoToken: Boolean
+        get() = webPoTokenReady
+
+    /** Wait only for an already-running startup warm-up; never starts WebView work itself. */
+    suspend fun awaitPrewarmResult(timeoutMs: Long): Boolean =
+        withTimeoutOrNull(timeoutMs) {
+            while (prewarmInProgress) delay(50L)
+            webPoTokenReady
+        } ?: false
 
     fun getWebClientPoToken(videoId: String, sessionId: String): PoTokenResult? {
         realPlaybackRequested = true
@@ -92,6 +109,7 @@ class PoTokenGenerator {
                 }
             }
             unavailableUntilElapsedMs = SystemClock.elapsedRealtime() + POTOKEN_FAILURE_COOLDOWN_MS
+            webPoTokenReady = false
             null
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "poToken generation exception: ${e.javaClass.simpleName}: ${e.message}")
@@ -99,10 +117,12 @@ class PoTokenGenerator {
                 is BadWebViewException -> {
                     Timber.tag(TAG).e(e, "Could not obtain poToken because WebView is broken")
                     webViewBadImpl = true
+                    webPoTokenReady = false
                     null
                 }
                 else -> {
                     unavailableUntilElapsedMs = SystemClock.elapsedRealtime() + POTOKEN_FAILURE_COOLDOWN_MS
+                    webPoTokenReady = false
                     null
                 }
             }
@@ -137,6 +157,7 @@ class PoTokenGenerator {
 
                 if (shouldRecreate) {
                     Timber.tag(TAG).d("Creating new PoTokenWebView (forceRecreate=$forceRecreate)")
+                    webPoTokenReady = false
 
                     withContext(Dispatchers.Main) {
                         webPoTokenGenerator?.close()
@@ -196,6 +217,7 @@ class PoTokenGenerator {
 
         Timber.tag(TAG).d("poToken generated successfully: session=${sessionPot.take(20)}..., video=${videoPot.take(20)}...")
         unavailableUntilElapsedMs = 0L
+        webPoTokenReady = true
 
         // The /player request accepts the visitor/session-bound token. The googlevideo URL's
         // pot= must be bound to this video ID; reversing them can play the first range and then

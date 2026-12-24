@@ -18,7 +18,7 @@ object YouTubeRequestThrottler {
                 return block()
             } catch (throwable: Throwable) {
                 if (!throwable.isRateLimited() || attempt == 2) throw throwable
-                val backoffMs = (1500L shl attempt) + Random.nextLong(250L, 900L)
+                val backoffMs = (3_000L shl attempt) + Random.nextLong(500L, 1_500L)
                 postpone(backoffMs)
             }
         }
@@ -28,10 +28,14 @@ object YouTubeRequestThrottler {
 
     private suspend fun waitForTurn() {
         val waitMs = mutex.withLock {
-            max(0L, nextAllowedAt - System.currentTimeMillis())
+            val now = System.currentTimeMillis()
+            val scheduledAt = max(now, nextAllowedAt)
+            // Reserve the next slot while holding the mutex. Parallel startup requests
+            // must not observe the same open slot and issue a burst together.
+            nextAllowedAt = scheduledAt + Random.nextLong(450L, 850L)
+            scheduledAt - now
         }
         if (waitMs > 0) delay(waitMs)
-        delay(Random.nextLong(125L, 375L))
     }
 
     private suspend fun postpone(durationMs: Long) {

@@ -1592,9 +1592,9 @@ Volume BAS : titre précédent</string>
     <string name="donate_maintainer_pass">Pass Mainteneur</string>
     <string name="donate_amounts">$4 | $5 | $15 | $30</string>
     <string name="donate_no_product">Ceci est un don. Aucun produit physique ou numérique ne sera livré.</string>
-    <string name="donate_fourthwall_title">Fourthwall</string>
-    <string name="donate_fourthwall_subtitle">PayPal, carte bancaire et autres méthodes disponibles</string>
-    <string name="donate_fourthwall_detail">cyberghost-shop.fourthwall.com</string>
+    <string name="donate_fourthwall_title">Ko-fi</string>
+    <string name="donate_fourthwall_subtitle">Soutenez Cubic Music sur Ko-fi</string>
+    <string name="donate_fourthwall_detail">ko-fi.com/noventra</string>
     <string name="donate_mpesa_title">M-Pesa</string>
     <string name="donate_mpesa_detail">Soutenez Pal Global</string>
     <string name="donate_report_issue_title">Signaler un problème</string>

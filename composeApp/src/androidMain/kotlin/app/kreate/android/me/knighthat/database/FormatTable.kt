@@ -125,9 +125,13 @@ interface FormatTable {
         SELECT DISTINCT F.*, S.*
         FROM Format F
         JOIN Song S ON S.id = F.songId
-        LEFT JOIN Event E ON E.songId = F.songId 
+        LEFT JOIN (
+            SELECT songId, MAX(timestamp) AS lastPlayedAt
+            FROM Event
+            GROUP BY songId
+        ) E ON E.songId = F.songId
         WHERE totalPlayTimeMs >= :excludeHidden
-        ORDER BY E.timestamp
+        ORDER BY E.lastPlayedAt
         LIMIT :limit
     """)
     fun sortAllWithSongsByDatePlayed( limit: Int = Int.MAX_VALUE, excludeHidden: Boolean = false ): Flow<List<FormatWithSong>>

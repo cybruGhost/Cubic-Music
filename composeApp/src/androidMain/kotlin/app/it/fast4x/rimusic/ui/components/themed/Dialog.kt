@@ -1777,6 +1777,7 @@ fun BlurParamsDialog(
 @Composable
 fun AppearancePresetDialog(
     onDismiss: () -> Unit,
+    initialPage: Int = 0,
     onClick0: () -> Unit,
     onClick1: () -> Unit,
     onClick2: () -> Unit,
@@ -1785,7 +1786,10 @@ fun AppearancePresetDialog(
     onClick5: () -> Unit
 ) {
     val images = listOf(R.drawable.preset0,R.drawable.preset1,R.drawable.preset2,R.drawable.preset3,R.drawable.preset4,R.drawable.preset5)
-    val pagerStateAppearance = rememberPagerState(pageCount = { images.size })
+    val pagerStateAppearance = rememberPagerState(
+        initialPage = initialPage.coerceIn(0, images.lastIndex),
+        pageCount = { images.size },
+    )
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -2457,6 +2461,14 @@ fun PlaybackParamsDialog(
     val defaultBassboost = 0.5f
     var playbackSpeed  by rememberPreference(playbackSpeedKey,   defaultSpeed)
     var playbackPitch  by rememberPreference(playbackPitchKey,   defaultPitch)
+    var speedDraft by remember { mutableStateOf(playbackSpeed) }
+    var pitchDraft by remember { mutableStateOf(playbackPitch) }
+    // Updating the decoder and preferences on every slider pixel can cause
+    // audible stalls. Preview changes at a bounded rate and save the final value.
+    LaunchedEffect(speedDraft, pitchDraft) {
+        delay(60L)
+        binder?.player?.playbackParameters = PlaybackParameters(speedDraft, pitchDraft)
+    }
     var playbackVolume  by rememberPreference(playbackVolumeKey, 0.5f)
     var playbackDeviceVolume  by rememberPreference(playbackDeviceVolumeKey, getDeviceVolume(context))
     var playbackDuration by rememberPreference(playbackDurationKey, defaultDuration)
@@ -2465,8 +2477,10 @@ fun PlaybackParamsDialog(
 
     DefaultDialog(
         onDismiss = {
-            speedValue(playbackSpeed)
-            pitchValue(playbackPitch)
+            playbackSpeed = speedDraft
+            playbackPitch = pitchDraft
+            speedValue(speedDraft)
+            pitchValue(pitchDraft)
             durationValue(playbackDuration)
             scaleValue(blurStrength)
             onDismiss()
@@ -2666,9 +2680,10 @@ fun PlaybackParamsDialog(
             ) {
                 IconButton(
                     onClick = {
-                        playbackSpeed = defaultSpeed
+                        speedDraft = defaultSpeed
+                        playbackSpeed = speedDraft
                         binder?.player?.playbackParameters =
-                            PlaybackParameters(playbackSpeed, playbackPitch)
+                            PlaybackParameters(speedDraft, pitchDraft)
                     },
                     icon = R.drawable.slow_motion,
                     color = colorPalette().favoritesIcon,
@@ -2677,14 +2692,12 @@ fun PlaybackParamsDialog(
                 )
 
                 SliderControl(
-                    state = playbackSpeed,
+                    state = speedDraft,
                     onSlide = {
-                        playbackSpeed = it
-                        binder?.player?.playbackParameters =
-                            PlaybackParameters(playbackSpeed, playbackPitch)
+                        speedDraft = it
                     },
-                    onSlideComplete = {},
-                    toDisplay = { "%.1fx".format(playbackSpeed) },
+                    onSlideComplete = { playbackSpeed = speedDraft },
+                    toDisplay = { "%.2fx".format(it) },
                     range = 0.1f..5f
                 )
 
@@ -2766,9 +2779,10 @@ fun PlaybackParamsDialog(
             ) {
                 IconButton(
                     onClick = {
-                        playbackPitch = defaultPitch
+                        pitchDraft = defaultPitch
+                        playbackPitch = pitchDraft
                         binder?.player?.playbackParameters =
-                            PlaybackParameters(playbackSpeed, playbackPitch)
+                            PlaybackParameters(speedDraft, pitchDraft)
                     },
                     icon = R.drawable.equalizer,
                     color = colorPalette().favoritesIcon,
@@ -2777,14 +2791,12 @@ fun PlaybackParamsDialog(
                 )
 
                 SliderControl(
-                    state = playbackPitch,
+                    state = pitchDraft,
                     onSlide = {
-                        playbackPitch = it
-                        binder?.player?.playbackParameters =
-                            PlaybackParameters(playbackSpeed, playbackPitch)
+                        pitchDraft = it
                     },
-                    onSlideComplete = {},
-                    toDisplay = { "%.1fx".format(playbackPitch) },
+                    onSlideComplete = { playbackPitch = pitchDraft },
+                    toDisplay = { "%.2fx".format(it) },
                     range = 0.1f..5f
                 )
 

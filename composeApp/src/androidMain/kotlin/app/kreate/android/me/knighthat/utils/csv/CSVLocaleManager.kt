@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import app.it.fast4x.rimusic.appContext
 import org.json.JSONObject
+import java.util.Locale
 
 object CSVLocaleManager {
 
@@ -55,11 +56,12 @@ object CSVLocaleManager {
             "artistids", "artist ids", "artists ids", "artist id list", "ids artista", "ids artistas"
         ),
         "Track URI" to setOf(
-            "track uri", "spotify track uri", "uri", "trackuri"
+            "track uri", "spotify track uri", "uri", "trackuri", "uri de la pista"
         ),
         "Track Name" to setOf(
             "track name", "song name", "track title", "title", "titel", "titolo", "titulo",
-            "título", "titre", "tracknaam", "judul", "başlık", "曲名", "العنوان"
+            "título", "titre", "tracknaam", "judul", "başlık", "曲名", "العنوان",
+            "nombre de la pista"
         ),
         "Artist Name(s)" to setOf(
             "artist name(s)", "artist names", "artist name", "artists", "artist", "künstler",
@@ -68,7 +70,10 @@ object CSVLocaleManager {
         ),
         "Explicit" to setOf(
             "explicit", "explicit track", "explicit content", "eksplizit", "esplicito", "explícito",
-            "explicite", "expliciet", "açık", "eksplisit"
+            "explicite", "expliciet", "açık", "eksplisit", "explícita"
+        ),
+        "Track Duration (ms)" to setOf(
+            "track duration (ms)", "duración de la pista (ms)"
         )
     )
 
@@ -93,7 +98,10 @@ object CSVLocaleManager {
     fun initialize(context: Context = appContext()) {
         if (initialized) return
 
-        val locales = listOf("de", "en", "es", "fr", "it", "nl", "pt", "sv", "ar", "ja", "tr")
+        val locales = listOf(
+            "ar", "de", "el", "en", "es", "fr", "it", "ja", "nl", "pt", "sv", "tr",
+            "yue-Hant-HK", "zh-Hans", "zh-Hant"
+        )
         val mappings = mutableMapOf<String, Map<String, String>>()
 
         locales.forEach { locale ->
@@ -118,27 +126,23 @@ object CSVLocaleManager {
         if (!initialized) initialize()
 
         val normalized = row.toMutableMap()
+        val lookup = row.entries.associateBy { normalizeHeader(it.key) }
 
-        if (localeMappings.isNotEmpty()) {
-            val detectedLocale = detectLocale(row.keys)
-            val assetMapping = detectedLocale?.let(localeMappings::get)
-            if (assetMapping != null) {
-                assetMapping.forEach { (englishHeader, localizedHeader) ->
-                    row.keys.find { rowHeader ->
-                        val normalizedRowHeader = normalizeHeader(rowHeader)
-                        val normalizedLocalizedHeader = normalizeHeader(localizedHeader)
-                        normalizedRowHeader == normalizedLocalizedHeader ||
-                            normalizedRowHeader.contains(normalizedLocalizedHeader)
-                    }?.let { match ->
-                        normalized[englishHeader] = row[match].orEmpty()
+        // Exportify translates the header row. Match whole column names across all
+        // bundled languages: substring matching can mistake Album Artist Name(s)
+        // for the actual track artist and make an otherwise valid song unfindable.
+        localeMappings.values.forEach { mapping ->
+            mapping.forEach { (englishHeader, localizedHeader) ->
+                if (englishHeader !in normalized) {
+                    lookup[normalizeHeader(localizedHeader)]?.let { match ->
+                        normalized[englishHeader] = match.value
                     }
                 }
             }
         }
 
-        val lookup = row.entries.associateBy { normalizeHeader(it.key) }
-
         canonicalHeaders.forEach { (canonical, aliases) ->
+            if (canonical in normalized) return@forEach
             val matchedEntry = lookup[normalizeHeader(canonical)]
                 ?: aliases.firstNotNullOfOrNull { alias -> lookup[normalizeHeader(alias)] }
                 ?: lookup.entries.firstOrNull { (normalizedHeader, _) ->
@@ -156,21 +160,16 @@ object CSVLocaleManager {
     fun detectLocale(headers: Set<String>): String? {
         if (!initialized) initialize()
 
-        if (localeMappings.isNotEmpty()) {
-            localeMappings.forEach { (locale, mapping) ->
-                val matched = mapping.values.any { localizedHeader ->
-                    val normalizedLocalizedHeader = normalizeHeader(localizedHeader)
-                    headers.any { header ->
-                        val normalizedHeader = normalizeHeader(header)
-                        normalizedHeader == normalizedLocalizedHeader ||
-                            normalizedHeader.contains(normalizedLocalizedHeader)
-                    }
-                }
-                if (matched) return locale
+        val normalizedHeaders = headers.map(::normalizeHeader).toSet()
+        val localeMatch = localeMappings.entries
+            .map { (locale, mapping) ->
+                locale to mapping
+                    .filterKeys { it != "Playlist Name" }
+                    .values.count { normalizeHeader(it) in normalizedHeaders }
             }
-        }
+            .maxByOrNull { it.second }
+        if (localeMatch != null && localeMatch.second >= 2) return localeMatch.first
 
-        val normalizedHeaders = headers.map(::normalizeHeader)
         val bestMatch = localeHints.entries.maxByOrNull { (_, hints) ->
             hints.count { hint ->
                 val normalizedHint = normalizeHeader(hint)
@@ -180,7 +179,9 @@ object CSVLocaleManager {
             }
         }
 
-        return bestMatch?.key
+        return bestMatch?.takeIf { (_, hints) ->
+            hints.any { normalizeHeader(it) in normalizedHeaders }
+        }?.key
     }
 
     fun isSpotifyFormat(headers: Set<String>): Boolean {
@@ -202,6 +203,7 @@ object CSVLocaleManager {
 
     fun getSimpleLocaleName(locale: String): String = when (locale) {
         "de" -> "German"
+        "el" -> "Greek"
         "en" -> "English"
         "es" -> "Spanish"
         "fr" -> "French"
@@ -213,11 +215,14 @@ object CSVLocaleManager {
         "ja" -> "Japanese"
         "tr" -> "Turkish"
         "id" -> "Indonesian"
+        "yue-Hant-HK" -> "Cantonese"
+        "zh-Hans" -> "Chinese (Simplified)"
+        "zh-Hant" -> "Chinese (Traditional)"
         else -> locale
     }
 
     private fun normalizeHeader(value: String): String =
-        value.lowercase()
+        value.lowercase(Locale.ROOT)
             .replace("&", "and")
             .replace(Regex("[^\\p{L}\\p{Nd}]+"), " ")
             .trim()

@@ -165,11 +165,24 @@ object YouTubeSessionStore {
             applyToInnertube(it)
         }
 
+    fun applyPlaybackNoAuth(visitorData: String? = null) {
+        val visitor = visitorData?.trim()?.takeIf { it.isNotBlank() } ?: Innertube.DEFAULT_VISITOR_DATA
+        Innertube.cookie = null
+        Innertube.visitorData = visitor
+        Innertube.dataSyncId = null
+        YoutubePreferences.preference = YoutubePreferenceItem(
+            cookie = null,
+            visitordata = visitor,
+            dataSyncId = null
+        )
+    }
+
     fun hasAuthCookies(cookie: String?): Boolean {
         val normalized = normalizeCookieString(cookie)
         if (normalized.isBlank()) return false
         return normalized.contains("SAPISID=") ||
             normalized.contains("__Secure-3PAPISID=") ||
+            normalized.contains("__Secure-1PAPISID=") ||
             normalized.contains("SID=") ||
             normalized.contains("__Secure-3PSID=")
     }

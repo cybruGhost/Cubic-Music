@@ -7,7 +7,6 @@ import android.app.WallpaperManager
 import android.app.WallpaperManager.FLAG_LOCK
 import android.app.WallpaperManager.FLAG_SYSTEM
 import android.content.BroadcastReceiver
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK
@@ -20,6 +19,7 @@ import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.AudioFocusRequest
+import android.media.AudioAttributes as PlatformAudioAttributes
 import android.media.audiofx.AudioEffect
 import android.media.audiofx.BassBoost
 import android.media.audiofx.LoudnessEnhancer
@@ -50,6 +50,8 @@ import androidx.media3.common.util.Log
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
@@ -75,20 +77,27 @@ import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
-import androidx.media3.session.MediaController
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaStyleNotificationHelper
-import androidx.media3.session.SessionToken
+import app.cubic.android.lastfm.CubicLastFmClient
+import app.cubic.android.core.network.NetworkClientFactory
+import app.cubic.android.lastfm.CubicLastFmScrobbler
+import app.cubic.android.lastfm.isLastFmRuntimeKey
+import app.cubic.android.lastfm.isLastFmSetupKey
+import app.cubic.android.lastfm.lastFmEnabledKey
+import app.cubic.android.lastfm.lastFmSessionKey
+import app.kreate.android.BuildConfig
 import app.kreate.android.R
+import app.kreate.android.service.CubicPlaybackResolver
 import app.kreate.android.service.PlaybackSourceMonitor
 import app.kreate.android.service.createDataSourceFactory
 import app.kreate.android.service.findReplacementVideoId
 import app.kreate.android.service.invalidateFormatCache
+import app.kreate.android.service.isPlaybackStreamNearExpiry
 import app.kreate.android.widget.Widget
 import com.google.common.collect.ImmutableList
-import com.google.common.util.concurrent.MoreExecutors
 import it.fast4x.innertube.Innertube
 import it.fast4x.innertube.models.NavigationEndpoint
 import it.fast4x.innertube.models.bodies.NextBody
@@ -107,6 +116,7 @@ import app.it.fast4x.rimusic.enums.NotificationType
 import app.it.fast4x.rimusic.enums.NotificationColorMode
 import app.it.fast4x.rimusic.enums.PresetsReverb
 import app.it.fast4x.rimusic.enums.QueueLoopType
+import app.it.fast4x.rimusic.enums.MaxSongs
 import app.it.fast4x.rimusic.enums.WallpaperType
 import app.it.fast4x.rimusic.extensions.audiovolume.AudioVolumeObserver
 import app.it.fast4x.rimusic.extensions.audiovolume.OnAudioVolumeChangedListener
@@ -119,16 +129,20 @@ import app.it.fast4x.rimusic.models.PersistentSong
 import app.it.fast4x.rimusic.models.QueuedMediaItem
 import app.it.fast4x.rimusic.models.Song
 import app.it.fast4x.rimusic.models.asMediaItem
+import app.it.fast4x.rimusic.radio.RADIO_MEDIA_ID_PREFIX
+import app.it.fast4x.rimusic.radio.OnlineRadioController
 import app.it.fast4x.rimusic.service.BitmapProvider
 import app.it.fast4x.rimusic.service.MyDownloadHelper
 import app.it.fast4x.rimusic.service.MyDownloadService
 import app.it.fast4x.rimusic.service.NoInternetException
 import app.it.fast4x.rimusic.service.PlayableFormatNotFoundException
 import app.it.fast4x.rimusic.utils.CoilBitmapLoader
+import app.it.fast4x.rimusic.utils.BlockedArtists
 import app.it.fast4x.rimusic.utils.TimerJob
 import app.it.fast4x.rimusic.utils.YouTubeRadio
 import app.it.fast4x.rimusic.utils.activityPendingIntent
 import app.it.fast4x.rimusic.utils.asMediaItem
+import app.it.fast4x.rimusic.utils.asSong
 import app.it.fast4x.rimusic.utils.audioQualityFormatKey
 import app.it.fast4x.rimusic.utils.audioReverbPresetKey
 import app.it.fast4x.rimusic.utils.autoLoadSongsInQueueKey
@@ -155,7 +169,9 @@ import androidx.media3.common.Player.STATE_BUFFERING
 import androidx.media3.common.Player.STATE_ENDED
 import app.it.fast4x.rimusic.utils.forcePlay
 import app.it.fast4x.rimusic.utils.getEnum
+import app.it.fast4x.rimusic.utils.getGlobalVolume
 import app.it.fast4x.rimusic.utils.intent
+import app.it.fast4x.rimusic.utils.jumpPreviousKey
 import app.it.fast4x.rimusic.utils.isPlayable
 import app.it.fast4x.rimusic.utils.isAtLeastAndroid10
 import app.it.fast4x.rimusic.utils.isAtLeastAndroid6
@@ -164,6 +180,7 @@ import app.it.fast4x.rimusic.utils.isAtLeastAndroid8
 import app.it.fast4x.rimusic.utils.isNetworkConnected
 import app.it.fast4x.rimusic.utils.isPauseOnVolumeZeroEnabledKey
 import app.it.fast4x.rimusic.utils.loudnessBaseGainKey
+import app.it.fast4x.rimusic.utils.maxSongsInQueueKey
 import app.it.fast4x.rimusic.utils.manageDownload
 import app.it.fast4x.rimusic.utils.mediaItems
 import app.it.fast4x.rimusic.utils.minimumSilenceDurationKey
@@ -203,6 +220,7 @@ import app.it.fast4x.rimusic.utils.toggleShuffleMode
 import app.it.fast4x.rimusic.utils.volumeNormalizationKey
 import app.it.fast4x.rimusic.utils.wallpaperTypeKey
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -238,13 +256,10 @@ import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 import kotlin.io.path.createTempDirectory
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import kotlin.system.exitProcess
 import app.it.fast4x.rimusic.repository.QuickPicksRepository
 import android.os.Binder as AndroidBinder
 import androidx.compose.ui.util.fastMap
@@ -254,10 +269,12 @@ import android.app.NotificationChannel
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import app.it.fast4x.rimusic.utils.safeSetMediaItems
+import app.it.fast4x.rimusic.utils.forcePlayAtIndex
 
 const val LOCAL_KEY_PREFIX = "local:"
 
 val MediaItem.isLocal get() = mediaId.startsWith(LOCAL_KEY_PREFIX) || localConfiguration?.uri?.scheme in setOf("content", "file")
+val MediaItem.isOnlineRadio get() = mediaId.startsWith(RADIO_MEDIA_ID_PREFIX)
 val Song.isLocal get() = id.startsWith(LOCAL_KEY_PREFIX) || id.startsWith("content://") || id.startsWith("file://")
 
 private fun Throwable.isNetworkUnavailablePlaybackFailure(): Boolean =
@@ -295,6 +312,8 @@ class PlayerServiceModern : MediaLibraryService(),
     AudioManager.OnAudioFocusChangeListener {
 
     private val coroutineScope = CoroutineScope(Dispatchers.IO) + Job()
+    private var persistentQueueTickerJob: Job? = null
+    private var queueSaveJob: Job? = null
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var mediaSession: MediaLibrarySession
     private var mediaLibrarySessionCallback: MediaLibrarySessionCallback =
@@ -302,6 +321,108 @@ class PlayerServiceModern : MediaLibraryService(),
     lateinit var player: ExoPlayer
     private lateinit var sessionPlayer: ExoPlayer
     private lateinit var sharedMediaSourceFactory: MediaSourceFactory
+    private var castPlayer: app.cubic.android.cast.CastQueuePlayer? = null
+    private var castStartJob: Job? = null
+    private var failedCastMediaId: String? = null
+    private var failedCastUntilMs = 0L
+    val castBusy = MutableStateFlow(false)
+    val castError = MutableStateFlow<Int?>(null)
+    val casting = MutableStateFlow(false)
+
+    fun castPlayerSession(session: com.google.android.gms.cast.framework.CastSession) {
+        if (castStartJob?.isActive == true || castPlayer != null) return
+        val requestedId = player.currentMediaItem?.mediaId
+        if (requestedId == failedCastMediaId && android.os.SystemClock.elapsedRealtime() < failedCastUntilMs) {
+            castError.value = R.string.cast_resolve_failed
+            return
+        }
+        castStartJob = coroutineScope.launch(Dispatchers.Main.immediate) {
+            castBusy.value = true
+            castError.value = null
+            var candidate: app.cubic.android.cast.CastQueuePlayer? = null
+            var committed = false
+            var resumeLocalOnFailure = false
+            var handoffLocal: ExoPlayer? = null
+            try {
+                cancelCrossfade(releasePlayer = true, phase = CrossfadePhase.DISABLED)
+                val local = player
+                handoffLocal = local
+                val originalId = local.currentMediaItem?.mediaId
+                resumeLocalOnFailure = local.playWhenReady
+                local.pause()
+                candidate = app.cubic.android.cast.CastQueuePlayer(
+                    local, session,
+                    CoroutineScope(kotlinx.coroutines.SupervisorJob(coroutineScope.coroutineContext[Job]) + Dispatchers.Main.immediate),
+                    onDisconnected = { endCastPlayerSession() },
+                )
+                check(candidate.loadInitial()) { "No playable Cast stream" }
+                check(player === local && player.currentMediaItem?.mediaId == originalId) { "Queue changed during handoff" }
+                local.removeListener(this@PlayerServiceModern)
+                local.removeListener(sleepTimer)
+                local.pause()
+                local.stop()
+                castPlayer = candidate
+                player = candidate
+                sessionPlayer = candidate
+                sleepTimer.player = candidate
+                candidate.addListener(this@PlayerServiceModern)
+                candidate.addListener(sleepTimer)
+                mediaSession.setPlayer(createSessionForwardingPlayer(candidate))
+                casting.value = true
+                candidate.activate()
+                committed = true
+                currentMediaItem.value = player.currentMediaItem
+                requestPlaybackSurfaceRefresh(player.currentMediaItem)
+                Timber.i("Cast took over the player session")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                if (!kotlinx.coroutines.currentCoroutineContext().isActive) throw e
+                castError.value = R.string.cast_stream_failed
+            } catch (e: Exception) {
+                Timber.w("Cast session handoff failed: %s", e.javaClass.simpleName)
+                castError.value = R.string.cast_stream_failed
+            } finally {
+                if (!committed) {
+                    failedCastMediaId = requestedId
+                    failedCastUntilMs = android.os.SystemClock.elapsedRealtime() + 15_000L
+                    if (castPlayer === candidate && candidate != null) {
+                        endCastPlayerSession()
+                    }
+                    candidate?.detach()
+                    // Initial media was prepared paused; do not leave an orphaned receiver load.
+                    runCatching { session.remoteMediaClient?.stop() }
+                    if (resumeLocalOnFailure && isServiceReady && player === handoffLocal &&
+                        player.currentMediaItem?.mediaId == requestedId) {
+                        player.prepare()
+                        player.play()
+                    }
+                    updateCrossfadePreferences()
+                }
+                castBusy.value = false
+            }
+        }
+    }
+
+    fun endCastPlayerSession() {
+        val remote = castPlayer ?: return
+        val position = remote.currentPosition
+        remote.detach()
+        val local = remote.local
+        castPlayer = null
+        player = local
+        sessionPlayer = local
+        sleepTimer.player = local
+        local.seekTo(position)
+        local.playWhenReady = false
+        local.prepare()
+        local.addListener(this@PlayerServiceModern)
+        local.addListener(sleepTimer)
+        mediaSession.setPlayer(createSessionForwardingPlayer(local))
+        casting.value = false
+        updateCrossfadePreferences()
+        currentMediaItem.value = local.currentMediaItem
+        requestPlaybackSurfaceRefresh(local.currentMediaItem)
+        Timber.i("Cast ended; phone queue retained and paused")
+    }
     private lateinit var sharedRenderersFactory: DefaultRenderersFactory
     private var crossfadePlayer: ExoPlayer? = null
     private var crossfadeMonitorJob: Job? = null
@@ -311,7 +432,6 @@ class PlayerServiceModern : MediaLibraryService(),
     private var crossfadeTargetItem: MediaItem? = null
     private var crossfadeHandoffInProgress = false
     private var crossfadePlaybackRequested = false
-    private var crossfadeUiCommittedToIncoming = false
     private var isCrossfadeEnabled = false
     private var crossfadeDurationMs = 21_000L
     private val _crossfadeState = MutableStateFlow(CrossfadeState(CrossfadePhase.DISABLED))
@@ -325,7 +445,11 @@ class PlayerServiceModern : MediaLibraryService(),
     private var isclosebackgroundPlayerEnabled = false
     private var audioManager: AudioManager? = null
     private var audioFocusRequest: AudioFocusRequest? = null
-    private var wasPlayingBeforeFocusLoss = false
+    private var resumeAfterTransientFocusGain = false
+    private var pendingPlayAfterFocusGain = false
+    private var audioFocusRetryScheduled = false
+    private var audioFocusAbandonGeneration = 0L
+    private var isDuckedForAudioFocus = false
     private var volumeBeforeDuck = 1f
     private lateinit var wakeLockManager: WakeLockManager
     private var audioDeviceCallback: AudioDeviceCallback? = null
@@ -341,6 +465,8 @@ class PlayerServiceModern : MediaLibraryService(),
      * Discord presence
      */
     private var discordPresenceManager: DiscordPresenceManager? = null
+    private var lastFmScrobbler: CubicLastFmScrobbler? = null
+    private lateinit var securePreferences: SharedPreferences
     private var lastReportedNotificationMediaId: String? = null
     private var lastPlaybackSurfaceRefreshMs = 0L
     private var lastPlaybackSurfaceMediaId: String? = null
@@ -386,19 +512,14 @@ class PlayerServiceModern : MediaLibraryService(),
     private var lastCacheWarmupFailureMediaId: String? = null
     private var lastCacheWarmupFailureMs = 0L
 
-    // FIX: Track whether audio focus was successfully granted so we know if we should
-    // respond to AUDIOFOCUS_GAIN after an AUDIOFOCUS_LOSS. This prevents the race
-    // condition where a stale LOSS from a previous instance fires on the new one.
+    // A grant is valid only until a focus callback or an explicit pause abandons it. Every new
+    // Play command can therefore recover after Android Auto disconnects and reconnects.
     private var audioFocusGranted = false
-
-    // FIX: Debounce audio focus loss to ignore transient loss that arrives immediately
-    // after requesting focus (caused by the previous crashed instance's ghost focus).
-    private var audioFocusLossHandled = false
-    private var audioFocusRequestTimeMs = 0L
-    private val audioFocusStabilizationWindowMs = 1500L
 
     var loudnessEnhancer: LoudnessEnhancer? = null
     private var binder = Binder()
+    private var pruningBlockedQueue = false
+    private var blockedQueuePruneScheduled = false
     private var bassBoost: BassBoost? = null
     private var reverbPreset: PresetReverb? = null
     private var showLikeButton = true
@@ -412,9 +533,23 @@ class PlayerServiceModern : MediaLibraryService(),
     private var radio: YouTubeRadio? = null
 
     val currentMediaItem = MutableStateFlow<MediaItem?>(null)
+    private val _playedQueueItems = MutableStateFlow<List<MediaItem>>(emptyList())
+    val playedQueueItems: StateFlow<List<MediaItem>> = _playedQueueItems
+    // Completed items are removed from the active queue. Keep the exact predecessor
+    // of the current automatic transition so Previous cannot jump to an older row.
+    private var lastCompletedTransition: Pair<String, MediaItem>? = null
+    private data class PlayedHistoryCursor(val index: Int, val mediaId: String)
+    private var playedHistoryCursor: PlayedHistoryCursor? = null
+
+    private fun rememberCompletedQueueItem(item: MediaItem) {
+        if (item.isOnlineRadio) return
+        playedHistoryCursor = null
+        _playedQueueItems.value = (_playedQueueItems.value + item).takeLast(100)
+    }
 
     @kotlin.OptIn(ExperimentalCoroutinesApi::class)
     private val currentSong = currentMediaItem.flatMapLatest { mediaItem ->
+        if (mediaItem?.isOnlineRadio == true) return@flatMapLatest kotlinx.coroutines.flow.flowOf<Song?>(null)
         val songId = mediaItem?.mediaId?.split("/")?.lastOrNull() ?: mediaItem?.mediaId ?: ""
         Database.songTable.findById(songId)
     }.stateIn(coroutineScope, SharingStarted.Lazily, null)
@@ -432,17 +567,15 @@ class PlayerServiceModern : MediaLibraryService(),
     private lateinit var notificationActionReceiver: NotificationActionReceiver
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        Timber.d(
-            "PlayerServiceModern.onStartCommand action=%s flags=%s startId=%s playbackState=%s playWhenReady=%s mediaId=%s",
-            intent?.action,
-            flags,
-            startId,
-            if (isServiceReady) player.playbackState else -1,
-            if (isServiceReady) player.playWhenReady else false,
-            if (isServiceReady) player.currentMediaItem?.mediaId else null
-        )
-        super.onStartCommand(intent, flags, startId)
-        return START_STICKY
+        // Let Media3 handle media-button intents, but do not restart an idle service
+        // after the process is killed. Keep active or network-recovering playback sticky.
+        val result = super.onStartCommand(intent, flags, startId)
+        return if (player.currentMediaItem != null &&
+            (shouldKeepServiceAlive() || (waitingForNetwork.value && resumeOnNetworkRestore))) {
+            result
+        } else {
+            START_NOT_STICKY
+        }
     }
 
     @kotlin.OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
@@ -495,41 +628,14 @@ class PlayerServiceModern : MediaLibraryService(),
             }
         }
 
-        val notificationType = preferences.getEnum(notificationTypeKey, NotificationType.Default)
-        val notificationColorMode = preferences.getEnum(
-            notificationColorModeKey,
-            NotificationColorMode.Automatic
-        )
-        if (
-            notificationType == NotificationType.Default &&
-            notificationColorMode == NotificationColorMode.Automatic
-        ) {
-            setMediaNotificationProvider(
-                CustomMediaNotificationProvider(this).apply {
-                    setSmallIcon(R.drawable.ic_launcher_monochrome)
-                }
-            )
-        } else {
-            setMediaNotificationProvider(object : MediaNotification.Provider {
-                override fun createNotification(
-                    mediaSession: MediaSession,
-                    customLayout: ImmutableList<CommandButton>,
-                    actionFactory: MediaNotification.ActionFactory,
-                    onNotificationChangedCallback: MediaNotification.Provider.Callback
-                ): MediaNotification = updateCustomNotification(mediaSession)
-
-                override fun handleCustomCommand(
-                    session: MediaSession,
-                    action: String,
-                    extras: Bundle
-                ): Boolean = false
-            })
-        }
+        configureMediaNotificationProvider()
 
         runCatching {
             bitmapProvider = BitmapProvider(
                 scope = coroutineScope,
-                bitmapSize = (512 * resources.displayMetrics.density).roundToInt(),
+                // Notification artwork is measured in pixels, not dp. A density-scaled
+                // bitmap can be several megabytes and gets reposted at every transition.
+                bitmapSize = 512,
                 colorProvider = { isSystemInDarkMode ->
                     if (isSystemInDarkMode) Color.BLACK else Color.WHITE
                 }
@@ -539,6 +645,8 @@ class PlayerServiceModern : MediaLibraryService(),
         }
 
         preferences.registerOnSharedPreferenceChangeListener(this)
+        securePreferences = encryptedPreferences
+        securePreferences.registerOnSharedPreferenceChangeListener(this)
 
         isPersistentQueueEnabled = preferences.getBoolean(persistentQueueKey, false)
         audioQualityFormat = preferences.getEnum(audioQualityFormatKey, AudioQualityFormat.Auto)
@@ -595,30 +703,13 @@ class PlayerServiceModern : MediaLibraryService(),
         sessionPlayer = player
         updateCrossfadePreferences()
 
-        // FIX: Request audio focus ONCE. Abandon any stale focus from previous crashed
-        // instance before requesting to prevent the OS immediately sending AUDIOFOCUS_LOSS.
+        // Build one reusable focus request, but acquire it only immediately before Play.
+        // Android Auto can disconnect for hours; a focus grant obtained here would be stale by
+        // the time the car reconnects and was the reason subsequent Play commands did nothing.
         audioManager = audioManager ?: (getSystemService(AUDIO_SERVICE) as AudioManager)
         if (isHandleAudioFocusEnabled()) {
-            // Abandon previous stale request unconditionally before making a new one
-            audioFocusRequest?.let { stale ->
-                runCatching { audioManager?.abandonAudioFocusRequest(stale) }
-            }
-            audioFocusRequest = null
             audioFocusGranted = false
-            audioFocusLossHandled = false
-
-            audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setOnAudioFocusChangeListener(this, handler)
-                .setAcceptsDelayedFocusGain(true)
-                .setWillPauseWhenDucked(false)
-                .build()
-
-            // FIX: Record the time of the focus request so we can suppress spurious
-            // AUDIOFOCUS_LOSS callbacks that arrive within the stabilization window.
-            audioFocusRequestTimeMs = SystemClock.elapsedRealtime()
-            val focusRequestResult = audioManager?.requestAudioFocus(audioFocusRequest!!)
-            audioFocusGranted = (focusRequestResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
-            Timber.d("PlayerServiceModern audio focus request result=%s granted=%s", focusRequestResult, audioFocusGranted)
+            preparePlaybackAudioFocusRequest()
         }
 
         sleepTimer = SleepTimer(coroutineScope, sessionPlayer)
@@ -654,7 +745,7 @@ class PlayerServiceModern : MediaLibraryService(),
                     CoilBitmapLoader(
                         this,
                         coroutineScope,
-                        512 * resources.displayMetrics.density.toInt()
+                        512
                     )
                 )
                 .build()
@@ -668,10 +759,6 @@ class PlayerServiceModern : MediaLibraryService(),
         )
         sessionPlayer.volume = preferences.getFloat(playbackVolumeKey, 1f)
         sessionPlayer.setGlobalVolume(sessionPlayer.volume)
-
-        val sessionToken = SessionToken(this, ComponentName(this, PlayerServiceModern::class.java))
-        val controllerFuture = MediaController.Builder(this, sessionToken).buildAsync()
-        controllerFuture.addListener({ controllerFuture.get() }, MoreExecutors.directExecutor())
 
         audioVolumeObserver = AudioVolumeObserver(this)
         audioVolumeObserver.register(AudioManager.STREAM_MUSIC, this)
@@ -725,19 +812,15 @@ class PlayerServiceModern : MediaLibraryService(),
         // Mark service as fully initialized before restoring queue
         isServiceReady = true
 
+        setupLastFmScrobbler()
+
         maybeRestorePlayerQueue()
         maybeResumePlaybackWhenDeviceConnected()
         maybeBassBoost()
         maybeReverb()
 
-        if (isPersistentQueueEnabled) {
-            maybeResumePlaybackOnStart()
-
-            val scheduler = Executors.newScheduledThreadPool(1)
-            scheduler.scheduleWithFixedDelay({
-                if (isServiceReady) maybeSavePlayerQueue()
-            }, 0, 30, TimeUnit.SECONDS)
-        }
+        if (isPersistentQueueEnabled) maybeResumePlaybackOnStart()
+        updatePersistentQueueTicker()
 
         if (preferences.getBoolean(isDiscordPresenceEnabledKey, false)) {
             val token = encryptedPreferences.getString(discordPersonalAccessTokenKey, "")
@@ -750,6 +833,36 @@ class PlayerServiceModern : MediaLibraryService(),
         }
     }
 
+    private fun setupLastFmScrobbler() {
+        CubicLastFmClient.initialize(BuildConfig.LASTFM_API_KEY, BuildConfig.LASTFM_API_SECRET)
+        val session = if (::securePreferences.isInitialized) {
+            securePreferences.getString(lastFmSessionKey, "").orEmpty()
+        } else {
+            ""
+        }
+        val enabled = preferences.getBoolean(lastFmEnabledKey, true)
+        if (!enabled || session.isBlank() || !CubicLastFmClient.isConfigured()) {
+            lastFmScrobbler?.destroy()
+            lastFmScrobbler = null
+            CubicLastFmClient.sessionKey = null
+            return
+        }
+
+        CubicLastFmClient.sessionKey = session
+        if (lastFmScrobbler == null) {
+            lastFmScrobbler = CubicLastFmScrobbler(this).also { scrobbler ->
+                if (::player.isInitialized) {
+                    scrobbler.onTrackTransition(player.currentMediaItem, player.duration)
+                    scrobbler.onPlayingStateChanged(
+                        isPlaying = player.isPlaying,
+                        mediaItem = player.currentMediaItem,
+                        duration = player.duration,
+                    )
+                }
+            }
+        }
+    }
+
     override fun onBind(intent: Intent?) = super.onBind(intent) ?: binder
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession =
@@ -758,6 +871,23 @@ class PlayerServiceModern : MediaLibraryService(),
  override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
     if (!isServiceReady) return
     try {
+        if (playWhenReady && player.currentMediaItem != null) {
+            // MainActivity only binds this service. A foreground notification alone does
+            // not make a bound-only service survive MainActivity.onStop/unbindService.
+            keepPlaybackServiceStarted()
+        }
+        if (
+            playWhenReady &&
+            !casting.value &&
+            isHandleAudioFocusEnabled() &&
+            !audioFocusGranted &&
+            !requestPlaybackAudioFocus("player-state")
+        ) {
+            // Catch direct ExoPlayer play() calls that do not come through the MediaSession or
+            // Binder. A delayed focus request is resumed from AUDIOFOCUS_GAIN.
+            player.pause()
+            return
+        }
         maybeSavePlayerQueue()
         if (!playWhenReady) {
             releasePlaybackWakeLock()
@@ -789,7 +919,7 @@ class PlayerServiceModern : MediaLibraryService(),
 
         val mediaItem =
             eventTime.timeline.getWindow(eventTime.windowIndex, Timeline.Window()).mediaItem
-        if (mediaItem.mediaId.isBlank()) return
+        if (mediaItem.mediaId.isBlank() || mediaItem.isOnlineRadio) return
         val songId = mediaItem.mediaId.substringAfterLast("/", mediaItem.mediaId).ifBlank { return }
 
         val totalPlayTimeMs = playbackStats.totalPlayTimeMs
@@ -830,9 +960,11 @@ class PlayerServiceModern : MediaLibraryService(),
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         isclosebackgroundPlayerEnabled = preferences.getBoolean(closebackgroundPlayerKey, false)
+        val foregroundPlayback = isServiceReady && isPlaybackOngoing()
         Timber.d(
-            "PlayerServiceModern.onTaskRemoved closebackgroundPlayerEnabled=%s isPlaying=%s playWhenReady=%s playbackState=%s mediaId=%s queueSize=%s",
+            "PlayerServiceModern.onTaskRemoved closebackgroundPlayerEnabled=%s foreground=%s isPlaying=%s playWhenReady=%s playbackState=%s mediaId=%s queueSize=%s",
             isclosebackgroundPlayerEnabled,
+            foregroundPlayback,
             if (isServiceReady) player.isPlaying else false,
             if (isServiceReady) player.playWhenReady else false,
             if (isServiceReady) player.playbackState else -1,
@@ -840,16 +972,9 @@ class PlayerServiceModern : MediaLibraryService(),
             if (isServiceReady) player.mediaItemCount else 0
         )
         if (isclosebackgroundPlayerEnabled) {
-            if (shouldKeepServiceAlive()) {
-                Timber.d("PlayerServiceModern.onTaskRemoved keeping service alive because playback session is still active")
-                super.onTaskRemoved(rootIntent)
-                return
-            }
-            runCatching {
-                broadCastPendingIntent<NotificationDismissReceiver>().send()
-            }.onFailure {
-                Timber.e(it, "PlayerServiceModern failed to send dismiss broadcast from onTaskRemoved")
-            }
+            // This user setting means closing the task should close playback too.
+            // A loaded queue alone must not keep the media notification/service alive.
+            if (isServiceReady) player.stop()
             runCatching {
                 stopForeground(STOP_FOREGROUND_REMOVE)
             }.onFailure {
@@ -858,12 +983,52 @@ class PlayerServiceModern : MediaLibraryService(),
             stopSelf()
             return
         }
+        if (!shouldKeepServiceAlive() && !(waitingForNetwork.value && resumeOnNetworkRestore)) {
+            // A paused/stopped queue must not leave a stale media notification
+            // after its task is dismissed. Active background playback is retained.
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            stopSelf()
+            return
+        }
+        if (isServiceReady && player.playWhenReady &&
+            player.currentMediaItem != null &&
+            (player.playbackState == Player.STATE_BUFFERING || player.playbackState == Player.STATE_READY)) {
+            // Media3 may not count a buffering player as ongoing yet. Promote the
+            // requested playback before the task goes away, then retain the service.
+            if (!foregroundPlayback) ensureForegroundForAudioFocus("task removed")
+            Timber.d("PlayerServiceModern.onTaskRemoved retaining foreground playback during recovery")
+            return
+        }
+        if (isServiceReady && player.playWhenReady && !foregroundPlayback) {
+            Timber.w("PlayerServiceModern.onTaskRemoved playback requested without a foreground session; Media3 will stop the service")
+        }
         super.onTaskRemoved(rootIntent)
     }
 
 @UnstableApi
-override fun onDestroy() {
+    override fun onDestroy() {
+    val wasPlaying = isServiceReady && ::player.isInitialized && (player.isPlaying || player.playWhenReady)
+    val shutdownDetails = "PlayerServiceModern.onDestroy active=%s playbackState=%s mediaId=%s queueSize=%s"
+    if (wasPlaying) {
+        Timber.w(
+            shutdownDetails,
+            true,
+            player.playbackState,
+            player.currentMediaItem?.mediaId,
+            player.mediaItemCount,
+        )
+    } else {
+        Timber.d(
+            shutdownDetails,
+            false,
+            if (::player.isInitialized) player.playbackState else -1,
+            if (::player.isInitialized) player.currentMediaItem?.mediaId else null,
+            if (::player.isInitialized) player.mediaItemCount else 0,
+        )
+    }
     isServiceReady = false
+    castStartJob?.cancel()
+    castPlayer?.detach()
     replacementSearchJob?.cancel()
     replacementSearchJob = null
     try {
@@ -872,24 +1037,27 @@ override fun onDestroy() {
         Timber.e(e, "Failed to release wake lock in onDestroy")
     }
     
-    Timber.d(
-        "PlayerServiceModern.onDestroy isPlaying=%s playWhenReady=%s playbackState=%s mediaId=%s queueSize=%s",
-        if (isServiceReady) player.isPlaying else false,
-        if (isServiceReady) player.playWhenReady else false,
-        if (isServiceReady) player.playbackState else -1,
-        if (isServiceReady) player.currentMediaItem?.mediaId else null,
-        if (isServiceReady) player.mediaItemCount else 0
-    )
         runCatching {
             if (preferences.getBoolean(isDiscordPresenceEnabledKey, false)) {
                 discordPresenceManager?.onStop()
             }
-            if (isPersistentQueueEnabled) maybeSavePlayerQueue()
+            queueSaveJob?.cancel()
+            persistentQueueTickerJob?.cancel()
+            if (isPersistentQueueEnabled) {
+                runCatching { persistPlayerQueueSnapshot() }
+                    .onFailure { Timber.w(it, "Could not save playback queue during service shutdown") }
+            }
             preferences.unregisterOnSharedPreferenceChangeListener(this)
+            if (::securePreferences.isInitialized) {
+                securePreferences.unregisterOnSharedPreferenceChangeListener(this)
+            }
+            lastFmScrobbler?.destroy()
+            lastFmScrobbler = null
             if (::player.isInitialized) {
                 player.removeListener(this)
             }
             cacheCompletionJob?.cancel()
+            wallpaperJob?.cancel()
             runCatching { cancelCrossfade(releasePlayer = true, phase = CrossfadePhase.DISABLED) }
                 .onFailure { Timber.e(it, "Failed to release crossfade deck in onDestroy") }
             if (::player.isInitialized) {
@@ -913,11 +1081,7 @@ override fun onDestroy() {
                 MyDownloadHelper.getDownloadManager(this).removeListener(downloadListener)
             }
             loudnessEnhancer?.release()
-            audioFocusRequest?.let { request ->
-                audioManager?.abandonAudioFocusRequest(request)
-            }
-            audioFocusRequest = null
-            audioFocusGranted = false
+            abandonPlaybackAudioFocus("service destroyed", clearRequest = true)
             // FIX: unregister using the nullable reference — safe even if never initialized
             connectivityObserverOrNull?.runCatching { unregister() }
             connectivityObserverOrNull = null
@@ -934,62 +1098,208 @@ override fun onDestroy() {
         super.onDestroy()
     }
 
+    private fun preparePlaybackAudioFocusRequest() {
+        if (!isAtLeastAndroid8 || audioFocusRequest != null) return
+        audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(
+                PlatformAudioAttributes.Builder()
+                    .setUsage(PlatformAudioAttributes.USAGE_MEDIA)
+                    .setContentType(PlatformAudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            .setOnAudioFocusChangeListener(this, handler)
+            .setAcceptsDelayedFocusGain(true)
+            .setWillPauseWhenDucked(false)
+            .build()
+    }
+
+    private fun ensureForegroundForAudioFocus(reason: String) {
+        if (!::mediaSession.isInitialized || !::player.isInitialized) return
+        if (player.currentMediaItem == null && displayedMediaItem() == null) return
+
+        keepPlaybackServiceStarted()
+        runCatching {
+            val notification = updateCustomNotification(mediaSession)
+            startForeground(notification.notificationId, notification.notification)
+        }.onFailure {
+            // The subsequent focus request is still worth trying. On Android 15+ a failed
+            // foreground promotion is visible here instead of becoming a permanent dead player.
+            Timber.w(it, "Could not promote playback service before audio-focus request (%s)", reason)
+        }
+    }
+
+    private fun keepPlaybackServiceStarted() {
+        runCatching {
+            startService(Intent(this, PlayerServiceModern::class.java))
+        }.onFailure {
+            Timber.w(it, "Could not keep playback service started")
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun requestPlaybackAudioFocus(reason: String, scheduleRetry: Boolean = true): Boolean {
+        if (!isHandleAudioFocusEnabled() || casting.value) return true
+        if (!isServiceReady || !::player.isInitialized) return false
+        audioFocusAbandonGeneration++
+        if (audioFocusGranted) return true
+
+        val manager = audioManager ?: (getSystemService(AUDIO_SERVICE) as AudioManager).also {
+            audioManager = it
+        }
+        ensureForegroundForAudioFocus(reason)
+        preparePlaybackAudioFocusRequest()
+
+        val result = if (isAtLeastAndroid8) {
+            val request = audioFocusRequest ?: return false
+            manager.requestAudioFocus(request)
+        } else {
+            manager.requestAudioFocus(
+                this,
+                AudioManager.STREAM_MUSIC,
+                AudioManager.AUDIOFOCUS_GAIN,
+            )
+        }
+
+        when (result) {
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> {
+                audioFocusGranted = true
+                pendingPlayAfterFocusGain = false
+                audioFocusRetryScheduled = false
+                Timber.d("Audio focus granted for %s", reason)
+                return true
+            }
+
+            AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> {
+                pendingPlayAfterFocusGain = true
+                Timber.d("Audio focus delayed for %s", reason)
+            }
+
+            else -> {
+                pendingPlayAfterFocusGain = true
+                Timber.w("Audio focus request failed for %s", reason)
+                if (scheduleRetry) schedulePlaybackAudioFocusRetry(reason)
+            }
+        }
+        return false
+    }
+
+    private fun schedulePlaybackAudioFocusRetry(reason: String) {
+        if (audioFocusRetryScheduled) return
+        audioFocusRetryScheduled = true
+        handler.postDelayed({
+            audioFocusRetryScheduled = false
+            if (!isServiceReady || !pendingPlayAfterFocusGain || casting.value) return@postDelayed
+            if (requestPlaybackAudioFocus("$reason retry", scheduleRetry = false)) {
+                resumePlaybackAfterAudioFocus("$reason retry")
+            }
+        }, 400L)
+    }
+
+    private fun clearPendingAudioFocusResume(reason: String) {
+        if (pendingPlayAfterFocusGain || resumeAfterTransientFocusGain) {
+            Timber.d("Clearing pending audio-focus resume: %s", reason)
+        }
+        pendingPlayAfterFocusGain = false
+        resumeAfterTransientFocusGain = false
+        audioFocusRetryScheduled = false
+    }
+
+    private fun restoreVolumeAfterAudioFocus() {
+        val restoredVolume = if (isDuckedForAudioFocus) {
+            volumeBeforeDuck
+        } else {
+            player.getGlobalVolume()
+        }.coerceIn(0f, 1f)
+        player.volume = restoredVolume
+        isDuckedForAudioFocus = false
+    }
+
+    private fun pauseImmediatelyForAudioFocus(reason: String) {
+        cancelCrossfade(phase = if (isCrossfadeEnabled) CrossfadePhase.IDLE else CrossfadePhase.DISABLED)
+        restoreVolumeAfterAudioFocus()
+        if (player.isPlaying || player.playWhenReady || player.playbackState == Player.STATE_BUFFERING) {
+            runCatching { player.pause() }
+                .onFailure { Timber.e(it, "Could not pause after audio-focus %s", reason) }
+        }
+    }
+
+    private fun resumePlaybackAfterAudioFocus(reason: String) {
+        if (!isServiceReady || casting.value || player.currentMediaItem == null) return
+        restoreVolumeAfterAudioFocus()
+        runCatching {
+            if (player.playbackState == Player.STATE_IDLE) player.prepare()
+            player.play()
+            startCrossfadeMonitor()
+        }.onFailure {
+            Timber.e(it, "Could not resume after audio-focus %s", reason)
+        }
+    }
+
+    private fun schedulePlaybackAudioFocusAbandon(reason: String, delayMs: Long = 0L) {
+        if (!isHandleAudioFocusEnabled() || casting.value) return
+        val generation = ++audioFocusAbandonGeneration
+        handler.postDelayed({
+            if (generation != audioFocusAbandonGeneration || !isServiceReady) return@postDelayed
+            if (!player.isPlaying && !player.playWhenReady) {
+                abandonPlaybackAudioFocus(reason)
+            }
+        }, delayMs.coerceAtLeast(0L))
+    }
+
+    @Suppress("DEPRECATION")
+    private fun abandonPlaybackAudioFocus(reason: String, clearRequest: Boolean = false) {
+        val manager = audioManager
+        if (isAtLeastAndroid8) {
+            audioFocusRequest?.let { request ->
+                runCatching { manager?.abandonAudioFocusRequest(request) }
+            }
+        } else {
+            runCatching { manager?.abandonAudioFocus(this) }
+        }
+        if (clearRequest) audioFocusRequest = null
+        audioFocusGranted = false
+        clearPendingAudioFocusResume(reason)
+        Timber.d("Audio focus abandoned: %s", reason)
+    }
+
     override fun onAudioFocusChange(focusChange: Int) {
-        if (!isServiceReady) return
+        if (!isServiceReady || casting.value) return
         Timber.d("PlayerServiceModern.onAudioFocusChange=%s", focusChange)
 
         when (focusChange) {
             AudioManager.AUDIOFOCUS_LOSS -> {
-                // FIX: Suppress AUDIOFOCUS_LOSS callbacks that arrive suspiciously soon after
-                // this instance requested focus. These are ghost callbacks from the OS clearing
-                // the previous crashed instance's focus — they are NOT directed at us.
-                val timeSinceRequest = SystemClock.elapsedRealtime() - audioFocusRequestTimeMs
-                if (timeSinceRequest < audioFocusStabilizationWindowMs) {
-                    Timber.w(
-                        "PlayerServiceModern.onAudioFocusChange LOSS arrived %dms after focus request — suppressing (likely stale ghost from previous instance)",
-                        timeSinceRequest
-                    )
-                    return
-                }
-                Timber.w("Audio focus LOST - another app took over playback")
-                wasPlayingBeforeFocusLoss = player.isPlaying || player.playWhenReady
-                if (wasPlayingBeforeFocusLoss) {
-                    binder.gracefulPause()
-                }
+                Timber.w("Audio focus lost permanently")
+                audioFocusGranted = false
+                clearPendingAudioFocusResume("permanent focus loss")
+                pauseImmediatelyForAudioFocus("loss")
             }
+
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                Timber.d("Audio focus lost transient - notification or alarm")
-                wasPlayingBeforeFocusLoss = player.isPlaying || player.playWhenReady
-                if (wasPlayingBeforeFocusLoss) {
-                    binder.gracefulPause()
-                }
+                Timber.d("Audio focus lost transiently")
+                audioFocusGranted = false
+                resumeAfterTransientFocusGain = player.isPlaying || player.playWhenReady
+                pauseImmediatelyForAudioFocus("transient loss")
             }
+
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                Timber.d("Audio focus lost transient - ducking volume")
+                Timber.d("Audio focus duck requested")
                 cancelCrossfade(phase = if (isCrossfadeEnabled) CrossfadePhase.IDLE else CrossfadePhase.DISABLED)
-                if (player.volume > 0.15f) {
-                    volumeBeforeDuck = player.volume
+                if (!isDuckedForAudioFocus) {
+                    volumeBeforeDuck = player.volume.coerceIn(0f, 1f)
+                    player.volume = (volumeBeforeDuck * 0.3f).coerceAtLeast(0.05f)
+                    isDuckedForAudioFocus = true
                 }
-                player.volume = (player.volume * 0.3f).coerceAtLeast(0.05f)
             }
+
             AudioManager.AUDIOFOCUS_GAIN -> {
-                Timber.d("Audio focus regained")
-                val restoredVolume = preferences
-                    .getFloat(playbackVolumeKey, volumeBeforeDuck.coerceAtLeast(0.5f))
-                    .coerceIn(0.15f, 1f)
-                player.volume = restoredVolume
-                player.setGlobalVolume(restoredVolume)
-                if (wasPlayingBeforeFocusLoss) {
-                    binder.gracefulPlay()
-                }
-                handler.postDelayed({
-                    if (isServiceReady && (player.isPlaying || player.playWhenReady) && player.volume < 0.15f) {
-                        player.volume = restoredVolume
-                        player.setGlobalVolume(restoredVolume)
-                    }
-                }, 350L)
-                wasPlayingBeforeFocusLoss = false
+                val shouldResume = resumeAfterTransientFocusGain || pendingPlayAfterFocusGain
+                Timber.d("Audio focus regained; resume=%s", shouldResume)
                 audioFocusGranted = true
+                pendingPlayAfterFocusGain = false
+                resumeAfterTransientFocusGain = false
+                audioFocusRetryScheduled = false
+                restoreVolumeAfterAudioFocus()
+                if (shouldResume) resumePlaybackAfterAudioFocus("gain")
             }
         }
     }
@@ -1023,7 +1333,7 @@ private fun syncPlaybackWakeLockState() {
 
     private fun updateCrossfadePreferences() {
         applyCrossfadePreferences(
-            enabled = preferences.getBoolean(crossfadeEnabledKey, false),
+            enabled = preferences.getBoolean(crossfadeEnabledKey, true),
             durationSeconds = preferences.getInt(crossfadeDurationSecondsKey, 21)
         )
     }
@@ -1073,6 +1383,32 @@ private fun syncPlaybackWakeLockState() {
 
     private fun createSessionForwardingPlayer(delegate: ExoPlayer): ForwardingPlayer =
         object : ForwardingPlayer(delegate) {
+            override fun seekToPrevious() {
+                binder.playPreviousOrReplay()
+            }
+
+            override fun seekToPreviousMediaItem() {
+                binder.playPreviousOrReplay()
+            }
+
+            override fun play() {
+                if (casting.value || requestPlaybackAudioFocus("media-session")) {
+                    super.play()
+                }
+            }
+
+            override fun pause() {
+                clearPendingAudioFocusResume("media-session pause")
+                super.pause()
+                schedulePlaybackAudioFocusAbandon("media-session pause")
+            }
+
+            override fun stop() {
+                clearPendingAudioFocusResume("media-session stop")
+                super.stop()
+                schedulePlaybackAudioFocusAbandon("media-session stop")
+            }
+
             override fun getAvailableCommands(): Player.Commands {
                 return super.getAvailableCommands()
                     .buildUpon()
@@ -1093,14 +1429,27 @@ private fun syncPlaybackWakeLockState() {
                     runCatching { tickCrossfade() }
                         .onFailure { Timber.w(it, "Crossfade tick failed") }
                 }
-                delay(250L)
+                // Crossfade only needs close polling near the transition. Most of a track can
+                // sleep for two seconds, and a paused/screen-off player can sleep longer.
+                val monitorDelayMs = if (!player.isPlaying || !player.playWhenReady) {
+                    5_000L
+                } else {
+                    val durationMs = player.duration
+                    val remainingMs = durationMs - player.currentPosition.coerceAtLeast(0L)
+                    val closeToTransition =
+                        durationMs > 0L &&
+                            durationMs != C.TIME_UNSET &&
+                            remainingMs <= crossfadeDurationMs + 5_000L
+                    if (closeToTransition) 250L else 2_000L
+                }
+                delay(monitorDelayMs)
             }
         }
     }
 
     @MainThread
     private fun tickCrossfade() {
-        if (!isCrossfadeEnabled || !isServiceReady || crossfadeJob?.isActive == true) return
+        if (casting.value || castBusy.value || !isCrossfadeEnabled || !isServiceReady || crossfadeJob?.isActive == true) return
         if (!player.isPlaying || !player.playWhenReady) return
         if (player.repeatMode == Player.REPEAT_MODE_ONE) {
             cancelPreparedCrossfade()
@@ -1136,17 +1485,28 @@ private fun syncPlaybackWakeLockState() {
         }
 
         val remainingMs = (duration - position).coerceAtLeast(0L)
-        val completion = (position.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-        if (completion >= 0.84f) {
+        // A percentage threshold prepares a second decoder far too early for long tracks.
+        // Keep a bounded lead time to warm the next song without holding two decks for minutes.
+        if (remainingMs <= crossfadeDurationMs + 20_000L) {
             prepareCrossfadeTarget(nextIndex)
         }
 
         if (remainingMs <= crossfadeDurationMs + 300L && crossfadeTargetIndex == nextIndex) {
-            startCrossfade(nextIndex)
+            val incomingPlayer = crossfadePlayer
+            val requiredBufferMs = (crossfadeDurationMs + 2_000L).coerceIn(4_000L, 12_000L)
+            val incomingReady =
+                incomingPlayer != null &&
+                    incomingPlayer.currentMediaItem?.mediaId == nextItem.mediaId &&
+                    incomingPlayer.playbackState == Player.STATE_READY &&
+                    incomingPlayer.totalBufferedDuration.coerceAtLeast(0L) >= requiredBufferMs
+            if (incomingReady) {
+                startCrossfade(nextIndex)
+            }
         }
     }
 
     private fun isCrossfadeEligibleItem(mediaItem: MediaItem): Boolean {
+        if (mediaItem.isOnlineRadio) return false
         if (mediaItem.mediaMetadata.extras?.getBoolean("isVideo") == true) return false
         if (!mediaItem.isPlayable()) return false
         return mediaItem.mediaId.isNotBlank()
@@ -1261,33 +1621,29 @@ private fun syncPlaybackWakeLockState() {
 
         crossfadeJob = coroutineScope.launch(Dispatchers.Main.immediate) {
             val masterVolume = preferences
-                .getFloat(playbackVolumeKey, player.volume.coerceIn(0f, 1f))
+                .getFloat(playbackVolumeKey, player.getGlobalVolume().coerceIn(0f, 1f))
                 .coerceIn(0f, 1f)
             val expectedOutgoingId = outgoingItem.mediaId
             val expectedIncomingId = incomingItem.mediaId
             val incomingFloorGain = 0.02f
+            val requiredBufferMs = (crossfadeDurationMs + 2_000L).coerceIn(4_000L, 12_000L)
+
+            // Never hold the end of the outgoing song while a resolver is still working.
+            // If the standby deck missed its preparation window, normal gapless playback owns
+            // the transition. The resolver remains shared and can be reused by that main deck.
+            if (
+                !isServiceReady ||
+                incomingPlayer.currentMediaItem?.mediaId != expectedIncomingId ||
+                incomingPlayer.playbackState != Player.STATE_READY ||
+                incomingPlayer.totalBufferedDuration.coerceAtLeast(0L) < requiredBufferMs
+            ) {
+                Timber.d("Crossfade bypassed because incoming deck is not fully buffered: %s", expectedIncomingId)
+                return@launch
+            }
 
             runCatching {
-                val requiredBufferMs = (crossfadeDurationMs + 2_000L).coerceIn(4_000L, 12_000L)
-                val readyDeadline = SystemClock.elapsedRealtime() + 8_000L
-                while (
-                    isServiceReady &&
-                    SystemClock.elapsedRealtime() < readyDeadline &&
-                    (
-                        incomingPlayer.playbackState != Player.STATE_READY ||
-                            incomingPlayer.totalBufferedDuration.coerceAtLeast(0L) < requiredBufferMs
-                    )
-                ) {
-                    if (incomingPlayer.playbackState == Player.STATE_IDLE) {
-                        incomingPlayer.prepare()
-                    }
-                    delay(25L)
-                }
                 if (!isServiceReady || incomingPlayer.currentMediaItem?.mediaId != expectedIncomingId) {
                     error("Crossfade incoming deck lost target")
-                }
-                if (incomingPlayer.playbackState != Player.STATE_READY) {
-                    error("Crossfade incoming deck not ready")
                 }
 
                 val remainingAtStartMs = (player.duration - player.currentPosition.coerceAtLeast(0L))
@@ -1298,7 +1654,6 @@ private fun syncPlaybackWakeLockState() {
                     .coerceAtLeast(1_000L)
 
                 crossfadePlaybackRequested = player.playWhenReady || player.isPlaying
-                crossfadeUiCommittedToIncoming = false
                 incomingPlayer.volume = masterVolume * incomingFloorGain
                 incomingPlayer.playWhenReady = crossfadePlaybackRequested
                 incomingPlayer.playbackParameters = player.playbackParameters
@@ -1343,14 +1698,19 @@ private fun syncPlaybackWakeLockState() {
                     val outgoingGain = cos(angle).toFloat()
                     val rawIncomingGain = sin(angle).toFloat()
                     val incomingGain = rawIncomingGain.coerceAtLeast(incomingFloorGain)
-                    val displayOwner =
-                        if (crossfadeUiCommittedToIncoming || incomingGain >= outgoingGain) {
-                            CrossfadeDisplayOwner.INCOMING
-                        } else {
-                            CrossfadeDisplayOwner.OUTGOING
-                        }
-                    val shouldPublishIncoming =
-                        !crossfadeUiCommittedToIncoming && displayOwner == CrossfadeDisplayOwner.INCOMING
+                    val previousCrossfadeState = _crossfadeState.value
+                    val sampledIncomingPositionMs = incomingPlayer.currentPosition.coerceAtLeast(0L)
+                    val stableIncomingPositionMs = sampledIncomingPositionMs.takeIf { it > 0L }
+                        ?: previousCrossfadeState.incomingPositionMs.takeIf { it > 0L }
+                        ?: 0L
+                    val stableIncomingDurationMs = incomingPlayer.duration
+                        .takeIf { it > 0L && it != C.TIME_UNSET }
+                        ?: previousCrossfadeState.incomingDurationMs.takeIf { it > 0L }
+                        ?: 0L
+                    // The MediaSession still owns the outgoing deck during the overlap.
+                    // Keep its metadata as the one visible song until the prepared deck
+                    // actually becomes the session player at handoff.
+                    val displayOwner = CrossfadeDisplayOwner.OUTGOING
 
                     player.volume = masterVolume * outgoingGain
                     incomingPlayer.volume = masterVolume * incomingGain
@@ -1360,18 +1720,13 @@ private fun syncPlaybackWakeLockState() {
                         incomingItem = incomingItem,
                         outgoingPositionMs = player.currentPosition.coerceAtLeast(0L),
                         outgoingDurationMs = player.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L,
-                        incomingPositionMs = incomingPlayer.currentPosition.coerceAtLeast(0L),
-                        incomingDurationMs = incomingPlayer.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L,
+                        incomingPositionMs = stableIncomingPositionMs,
+                        incomingDurationMs = stableIncomingDurationMs,
                         progress = progress,
                         outgoingGain = outgoingGain,
                         incomingGain = incomingGain,
                         displayOwner = displayOwner
                     )
-                    if (shouldPublishIncoming) {
-                        crossfadeUiCommittedToIncoming = true
-                        publishCrossfadeDisplayItem(incomingItem)
-                    }
-
                     if (progress >= 1f) break
                     delay(25L)
                 }
@@ -1412,26 +1767,22 @@ private fun syncPlaybackWakeLockState() {
         }
 
         crossfadeHandoffInProgress = true
-        val outgoingDisplayItem = _crossfadeState.value.outgoingItem
-        _crossfadeState.value = CrossfadeState(
-            phase = CrossfadePhase.HANDOFF,
-            outgoingItem = outgoingDisplayItem,
-            incomingItem = incomingItem,
-            incomingPositionMs = incomingPlayer.currentPosition.coerceAtLeast(0L),
-            incomingDurationMs = incomingPlayer.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L,
-            progress = 1f,
-            outgoingGain = 0f,
-            incomingGain = 1f,
-            displayOwner = CrossfadeDisplayOwner.INCOMING
-        )
-        crossfadeUiCommittedToIncoming = true
-        publishCrossfadeDisplayItem(incomingItem)
-
+        val lastCrossfadeState = _crossfadeState.value
+        val outgoingDisplayItem = lastCrossfadeState.outgoingItem
+        val handoffPositionMs = incomingPlayer.currentPosition.coerceAtLeast(0L)
+            .takeIf { it > 0L }
+            ?: lastCrossfadeState.incomingPositionMs.takeIf { it > 0L }
+            ?: 0L
+        val handoffDurationMs = incomingPlayer.duration
+            .takeIf { it > 0L && it != C.TIME_UNSET }
+            ?: lastCrossfadeState.incomingDurationMs.takeIf { it > 0L }
+            ?: 0L
         val shouldContinuePlayback =
             crossfadePlaybackRequested ||
                 incomingPlayer.playWhenReady ||
                 incomingPlayer.isPlaying ||
                 outgoingPlayer.playWhenReady
+        val displayStateBeforePromotion = _crossfadeState.value
         var promoted = false
 
         runCatching {
@@ -1451,6 +1802,19 @@ private fun syncPlaybackWakeLockState() {
 
             // Promote the already-playing deck. Seeking the old deck into this item would
             // decode Song B a second time and causes the audible repeat at the handoff.
+            // Media3 can synchronously rebuild its notification during setPlayer(). Its
+            // provider must see the incoming item at that instant, not the old deck.
+            _crossfadeState.value = CrossfadeState(
+                phase = CrossfadePhase.HANDOFF,
+                outgoingItem = outgoingDisplayItem,
+                incomingItem = incomingItem,
+                incomingPositionMs = handoffPositionMs,
+                incomingDurationMs = handoffDurationMs,
+                progress = 1f,
+                outgoingGain = 0f,
+                incomingGain = 1f,
+                displayOwner = CrossfadeDisplayOwner.INCOMING,
+            )
             mediaSession.setPlayer(createSessionForwardingPlayer(incomingPlayer))
             sessionPlayer = incomingPlayer
             player = incomingPlayer
@@ -1476,6 +1840,7 @@ private fun syncPlaybackWakeLockState() {
         }
 
         if (!promoted) {
+            _crossfadeState.value = displayStateBeforePromotion
             incomingPlayer.volume = 0f
             incomingPlayer.playWhenReady = false
             runCatching { incomingPlayer.pause() }
@@ -1492,6 +1857,39 @@ private fun syncPlaybackWakeLockState() {
             return
         }
 
+        lastCompletedTransition = outgoingDisplayItem
+            ?.takeUnless { it.isOnlineRadio }
+            ?.let { incomingItem.mediaId to it }
+        outgoingDisplayItem?.let(::rememberCompletedQueueItem)
+
+        _crossfadeState.value = CrossfadeState(
+            phase = CrossfadePhase.HANDOFF,
+            outgoingItem = outgoingDisplayItem,
+            incomingItem = incomingItem,
+            incomingPositionMs = handoffPositionMs,
+            incomingDurationMs = handoffDurationMs,
+            progress = 1f,
+            outgoingGain = 0f,
+            incomingGain = 1f,
+            displayOwner = CrossfadeDisplayOwner.INCOMING
+        )
+
+        runCatching {
+            publishCrossfadeDisplayItem(
+                incomingPlayer.currentMediaItem ?: incomingItem,
+                forceRefresh = true,
+            )
+            // setPlayer() may request a notification while the crossfade still owns the
+            // outgoing metadata. A custom-layout update alone does not invalidate the
+            // Android notification title, so publish the promoted item explicitly.
+            notificationManager?.notify(
+                NotificationId,
+                updateCustomNotification(mediaSession).notification,
+            )
+        }.onFailure {
+            Timber.w(it, "Crossfade post-promotion metadata refresh failed")
+        }
+
         outgoingPlayer.runCatching {
             pause()
             stop()
@@ -1504,16 +1902,17 @@ private fun syncPlaybackWakeLockState() {
         }
 
         val committedPositionMs = incomingPlayer.currentPosition.coerceAtLeast(0L)
+            .takeIf { it > 0L }
+            ?: handoffPositionMs
         val committedDurationMs = incomingPlayer.duration
             .takeIf { it > 0L && it != C.TIME_UNSET }
-            ?: 0L
+            ?: handoffDurationMs
         crossfadeHandoffInProgress = false
         crossfadeJob = null
         crossfadeTargetIndex = C.INDEX_UNSET
         crossfadeTargetMediaId = null
         crossfadeTargetItem = null
         crossfadePlaybackRequested = false
-        crossfadeUiCommittedToIncoming = false
         _crossfadeState.value = CrossfadeState(
             phase = CrossfadePhase.HANDOFF,
             outgoingItem = outgoingDisplayItem,
@@ -1526,10 +1925,37 @@ private fun syncPlaybackWakeLockState() {
             displayOwner = CrossfadeDisplayOwner.INCOMING
         )
 
+        // Crossfade gain is temporary per deck. Once the prepared deck becomes the
+        // session player it must always return to the user configured playback volume.
+        incomingPlayer.volume = masterVolume
+        incomingPlayer.setGlobalVolume(masterVolume)
+
         // Keep seek bars on the promoted deck until collectors observe its live clock.
         val committedMediaId = incomingItem.mediaId
         coroutineScope.launch(Dispatchers.Main.immediate) {
             delay(250L)
+            if (
+                player !== incomingPlayer ||
+                player.currentMediaItem?.mediaId != committedMediaId
+            ) return@launch
+
+            val completedMediaId = outgoingDisplayItem?.mediaId
+            val completedIndex = incomingPlayer.previousMediaItemIndex.takeIf { index ->
+                completedMediaId != null &&
+                    index in 0 until incomingPlayer.mediaItemCount &&
+                    index != incomingPlayer.currentMediaItemIndex &&
+                    incomingPlayer.getMediaItemAt(index).mediaId == completedMediaId
+            }
+            if (completedIndex != null) {
+                incomingPlayer.removeMediaItem(completedIndex)
+                Timber.d("Removed crossfaded completed queue item mediaId=%s", completedMediaId)
+            }
+
+            // Timeline/listener work during promotion must not leave the active deck at
+            // the last reduced fade gain or make that gain the next fade baseline.
+            incomingPlayer.volume = masterVolume
+            incomingPlayer.setGlobalVolume(masterVolume)
+
             val state = _crossfadeState.value
             if (
                 state.phase == CrossfadePhase.HANDOFF &&
@@ -1556,7 +1982,6 @@ private fun syncPlaybackWakeLockState() {
         crossfadeTargetMediaId = null
         crossfadeTargetItem = null
         crossfadePlaybackRequested = false
-        crossfadeUiCommittedToIncoming = false
         _crossfadeState.value = CrossfadeState(if (isCrossfadeEnabled) CrossfadePhase.IDLE else CrossfadePhase.DISABLED)
     }
 
@@ -1572,7 +1997,7 @@ private fun syncPlaybackWakeLockState() {
 
         if (::player.isInitialized && isServiceReady) {
             val masterVolume = preferences
-                .getFloat(playbackVolumeKey, player.volume.coerceIn(0f, 1f))
+                .getFloat(playbackVolumeKey, player.getGlobalVolume().coerceIn(0f, 1f))
                 .coerceIn(0f, 1f)
             player.volume = masterVolume
             player.setGlobalVolume(masterVolume)
@@ -1593,8 +2018,39 @@ private fun syncPlaybackWakeLockState() {
         crossfadeTargetItem = null
         crossfadeHandoffInProgress = false
         crossfadePlaybackRequested = false
-        crossfadeUiCommittedToIncoming = false
         _crossfadeState.value = CrossfadeState(phase)
+    }
+
+    private fun configureMediaNotificationProvider() {
+        val notificationType = preferences.getEnum(notificationTypeKey, NotificationType.Default)
+        val notificationColorMode = preferences.getEnum(
+            notificationColorModeKey,
+            NotificationColorMode.Automatic,
+        )
+        if (notificationType == NotificationType.Default &&
+            notificationColorMode == NotificationColorMode.Automatic
+        ) {
+            setMediaNotificationProvider(
+                CustomMediaNotificationProvider(this).apply {
+                    setSmallIcon(R.drawable.ic_launcher_monochrome)
+                }
+            )
+        } else {
+            setMediaNotificationProvider(object : MediaNotification.Provider {
+                override fun createNotification(
+                    mediaSession: MediaSession,
+                    customLayout: ImmutableList<CommandButton>,
+                    actionFactory: MediaNotification.ActionFactory,
+                    onNotificationChangedCallback: MediaNotification.Provider.Callback,
+                ): MediaNotification = updateCustomNotification(mediaSession)
+
+                override fun handleCustomCommand(
+                    session: MediaSession,
+                    action: String,
+                    extras: Bundle,
+                ): Boolean = false
+            })
+        }
     }
 
     override fun onSharedPreferenceChanged(
@@ -1603,12 +2059,17 @@ private fun syncPlaybackWakeLockState() {
     ) {
         if (!isServiceReady) return
 
+        if (isLastFmSetupKey(key)) setupLastFmScrobbler()
+        if (isLastFmRuntimeKey(key)) lastFmScrobbler?.onConfigurationChanged()
+
         when (key) {
             persistentQueueKey -> {
                 sharedPreferences?.let {
                     isPersistentQueueEnabled =
                         it.getBoolean(key, isPersistentQueueEnabled)
                 }
+                updatePersistentQueueTicker()
+                if (isPersistentQueueEnabled) maybeSavePlayerQueue()
             }
 
             volumeNormalizationKey, loudnessBaseGainKey -> maybeNormalizeVolume()
@@ -1625,6 +2086,24 @@ private fun syncPlaybackWakeLockState() {
             }
 
             crossfadeEnabledKey, crossfadeDurationSecondsKey -> updateCrossfadePreferences()
+
+            notificationTypeKey, notificationColorModeKey, notificationCustomColorKey -> {
+                configureMediaNotificationProvider()
+                updateDefaultNotification()
+            }
+
+            notificationPlayerFirstIconKey, notificationPlayerSecondIconKey ->
+                updateDefaultNotification()
+
+            enableWallpaperKey, wallpaperTypeKey -> {
+                lastWallpaperArtworkKey = null
+                if (::bitmapProvider.isInitialized) {
+                    val artworkUri = displayedMediaItem()?.mediaMetadata?.artworkUri
+                    if (artworkUri == null || bitmapProvider.lastBitmap != null) {
+                        updateWallpaper(artworkUri, bitmapProvider.bitmap)
+                    }
+                }
+            }
 
             queueLoopTypeKey -> {
                 player.repeatMode =
@@ -1671,6 +2150,11 @@ private fun syncPlaybackWakeLockState() {
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
         if (!isServiceReady) return
+        // Media3's previousMediaItemIndex can be unset after a playlist mutation. The
+        // mirrored item is still the outgoing song here, before this callback publishes
+        // the newly selected item below, so keep it as the fallback completion source.
+        val outgoingItemBeforeTransition = currentMediaItem.value
+            ?.takeIf { it.mediaId != mediaItem?.mediaId && !it.isOnlineRadio }
         if (!crossfadeHandoffInProgress) {
             cancelPreparedCrossfade()
         }
@@ -1681,6 +2165,14 @@ private fun syncPlaybackWakeLockState() {
         streamValidationJob = null
         if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
             consecutiveErrorSkipCount = 0
+            // Removing a completed queue row can emit a playlist-changed callback
+            // without changing the song. Preserve Previous until the song changes.
+            if (lastCompletedTransition?.first != mediaItem?.mediaId) {
+                lastCompletedTransition = null
+            }
+            if (playedHistoryCursor?.mediaId != mediaItem?.mediaId) {
+                playedHistoryCursor = null
+            }
         }
         val transitionMediaId = mediaItem?.mediaId
         val keepNetworkRecovery = waitingForNetwork.value &&
@@ -1695,6 +2187,12 @@ private fun syncPlaybackWakeLockState() {
         lastStreamRefreshMediaId = null
         lastStreamRefreshMs = 0L
         capturePlaybackSnapshot()
+        lastFmScrobbler?.onTrackTransition(mediaItem, player.duration)
+        lastFmScrobbler?.onPlayingStateChanged(
+            isPlaying = player.isPlaying,
+            mediaItem = mediaItem,
+            duration = player.duration,
+        )
 
         val expectedCrossfadeHandoff =
             (crossfadeHandoffInProgress || crossfadeJob?.isActive == true) &&
@@ -1702,6 +2200,7 @@ private fun syncPlaybackWakeLockState() {
                 !transitionMediaId.isNullOrBlank() &&
                 transitionMediaId == crossfadeTargetMediaId &&
                 transitionMediaId == _crossfadeState.value.incomingItem?.mediaId
+
         if (expectedCrossfadeHandoff) {
             // The incoming item and artwork were already published at the audio crossover.
             // Do not run ordinary transition work here: it can normalize effects, start radio,
@@ -1709,6 +2208,37 @@ private fun syncPlaybackWakeLockState() {
             currentMediaItem.update { mediaItem ?: _crossfadeState.value.incomingItem }
             Timber.d("Crossfade accepted expected MediaSession handoff mediaId=%s", transitionMediaId)
             return
+        }
+
+        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && mediaItem?.isOnlineRadio != true && !transitionMediaId.isNullOrBlank()) {
+            val previousIndex = player.previousMediaItemIndex
+            val completedItem = previousIndex
+                .takeIf { it in 0 until player.mediaItemCount && it != player.currentMediaItemIndex }
+                ?.let(player::getMediaItemAt)
+                ?: outgoingItemBeforeTransition
+            if (completedItem != null) {
+                lastCompletedTransition = transitionMediaId to completedItem
+                rememberCompletedQueueItem(completedItem)
+                handler.post {
+                    if (!isServiceReady || player.currentMediaItem?.mediaId != transitionMediaId) return@post
+                    val livePreviousIndex = previousIndex.takeIf { index ->
+                        index in 0 until player.mediaItemCount &&
+                            player.getMediaItemAt(index).mediaId == completedItem.mediaId &&
+                            index != player.currentMediaItemIndex
+                    } ?: (0 until player.mediaItemCount).firstOrNull { index ->
+                        index != player.currentMediaItemIndex &&
+                            player.getMediaItemAt(index).mediaId == completedItem.mediaId
+                    }
+                    if (livePreviousIndex != null) {
+                        player.removeMediaItem(livePreviousIndex)
+                        Timber.d("Removed completed queue item mediaId=%s", completedItem.mediaId)
+                    }
+                }
+            } else {
+                lastCompletedTransition = null
+            }
+        } else if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+            lastCompletedTransition = null
         }
 
         val displayMediaItem = displayedMediaItem() ?: mediaItem
@@ -1736,12 +2266,25 @@ private fun syncPlaybackWakeLockState() {
 
     override fun onTimelineChanged(timeline: Timeline, reason: Int) {
         if (!isServiceReady) return
+        if (pruningBlockedQueue) return
         if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
+            // Also cover queues supplied by MediaSession/Android Auto and any direct
+            // player insertion that bypasses the regular queue helpers.
+            if ((BlockedArtists.entries.value.isNotEmpty() || BlockedArtists.songs.value.isNotEmpty()) &&
+                (0 until player.mediaItemCount).any { index ->
+                    BlockedArtists.blocksSong(player.getMediaItemAt(index).asSong)
+                }) {
+                binder.pruneBlockedQueue()
+                return
+            }
             val targetStillValid =
                 crossfadeTargetIndex in 0 until player.mediaItemCount &&
                     player.getMediaItemAt(crossfadeTargetIndex).mediaId == crossfadeTargetMediaId
             if (!targetStillValid) cancelPreparedCrossfade()
             maybeSavePlayerQueue()
+            if (player.playWhenReady) {
+                loadFromRadio(Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
+            }
         }
     }
 
@@ -1777,6 +2320,12 @@ override fun onIsPlayingChanged(isPlaying: Boolean) {
     val item = presenceSnapshot.mediaItem
     val now = System.currentTimeMillis()
 
+    lastFmScrobbler?.onPlayingStateChanged(
+        isPlaying = isPlaying,
+        mediaItem = item ?: player.currentMediaItem,
+        duration = presenceSnapshot.duration.takeIf { it > 0L } ?: player.duration,
+    )
+
     if (preferences.getBoolean(isDiscordPresenceEnabledKey, false)) {
         val token = encryptedPreferences.getString(discordPersonalAccessTokenKey, "")
         if (token?.isNotEmpty() == true) {
@@ -1793,27 +2342,63 @@ override fun onIsPlayingChanged(isPlaying: Boolean) {
     requestPlaybackSurfaceRefresh(item)
 }
     override fun onPlayerError(error: PlaybackException) {
-        if (!isServiceReady) return
+        if (!isServiceReady) {
+            Timber.e(error, "PlayerServiceModern onPlayerError before service ready")
+            return
+        }
+        if (casting.value) {
+            Timber.e(
+                error,
+                "PlayerServiceModern onPlayerError while casting mediaId=%s errorCode=%s",
+                player.currentMediaItem?.mediaId,
+                error.errorCodeName,
+            )
+            castError.value = R.string.cast_playback_failed
+            requestPlaybackSurfaceRefresh(player.currentMediaItem)
+            return
+        }
         cancelCrossfade(phase = if (isCrossfadeEnabled) CrossfadePhase.IDLE else CrossfadePhase.DISABLED)
         super.onPlayerError(error)
 
         val currentMediaId = player.currentMediaItem?.mediaId.orEmpty()
+        if (player.currentMediaItem?.isOnlineRadio == true) {
+            currentSongRetryCount = 0
+            Timber.w(error, "Online radio stream failed for mediaId=%s; skipping YouTube recovery", currentMediaId)
+            requestPlaybackSurfaceRefresh(player.currentMediaItem)
+            return
+        }
         val errorCauses = generateSequence(error as Throwable?) { it.cause }.toList()
         val deepestCause = errorCauses.lastOrNull()
         val invalidResponses = errorCauses
             .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
         val invalidResponseCodes = invalidResponses.map { it.responseCode }
+        val rejectedUri = invalidResponses.firstOrNull()?.dataSpec?.uri
+        val rejectedUrlExpired = invalidResponseCodes.any { it == 410 } ||
+            rejectedUri?.isPlaybackStreamNearExpiry() == true
         val isInvalidResponse =
             invalidResponseCodes.isNotEmpty() ||
                 errorCauses.any { it.javaClass.simpleName == "InvalidResponseCodeException" }
         val isUnexpectedStreamEnd = error.isUnexpectedStreamEnd()
+        val isMalformedContainer = errorCauses.any { cause ->
+            cause is ArrayIndexOutOfBoundsException &&
+                cause.stackTrace.any { frame -> frame.className.startsWith("androidx.media3.extractor.") }
+        } || error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
+            error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
         val isRefreshableStreamFailure =
             isInvalidResponse ||
                 isUnexpectedStreamEnd ||
+                isMalformedContainer ||
                 shouldRecoverCurrentSong(error, deepestCause) ||
                 error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED ||
                 error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
+        val shouldRefreshPlaybackResolver =
+            invalidResponseCodes.any { it == 403 || it == 410 } || isMalformedContainer
+        // An expired signature is a URL failure, not proof that its client is broken.
+        val shouldRejectStreamClient = shouldRefreshPlaybackResolver && !rejectedUrlExpired
         val isPlayableFormatMissing = errorCauses.any { it is PlayableFormatNotFoundException }
+        val isUnavailableFallback = errorCauses.any { cause ->
+            cause.message?.contains("Piped session unavailable", ignoreCase = true) == true
+        }
         val isNetworkUnavailable = error.isNetworkUnavailablePlaybackFailure()
 
         Timber.e(
@@ -1850,22 +2435,37 @@ override fun onIsPlayingChanged(isPlaying: Boolean) {
             return
         }
 
+        // All primary clients have already failed when the final fallback reports no
+        // Piped session. Refreshing the same URL cannot create a Piped session; try
+        // a metadata-matched replacement instead of spending two more retries on it.
+        if (isUnavailableFallback && currentMediaId.isNotBlank()) {
+            attemptReplacementOrSkip(
+                failedMediaId = currentMediaId,
+                fallbackReason = "No playable source for this song."
+            )
+            return
+        }
+
         if (currentMediaId.isNotBlank() && isRefreshableStreamFailure) {
             val failedSource = PlaybackSourceMonitor.status.value
                 .takeIf { it.videoId == currentMediaId }
                 ?.source
+            // The next resolver may choose a different audio format. Invalidate the URL now;
+            // discard a partial playback cache before retrying so two formats are not spliced.
             invalidateFormatCache(
                 videoId = currentMediaId,
-                markClientFailed = 403 in invalidResponseCodes,
-                rejectedUri = invalidResponses.firstOrNull()?.dataSpec?.uri,
+                markClientFailed = shouldRejectStreamClient,
+                rejectedUri = rejectedUri,
             )
             pendingStreamRefreshValidationMediaId = currentMediaId
             Timber.w(
-                "Refreshable stream failure for %s from source=%s unexpectedEnd=%s http=%s - retrying Innertube resolver",
+                "Refreshable stream failure for %s from source=%s unexpectedEnd=%s http=%s expiredUrl=%s rejectClient=%s - retrying Cubic playback resolver",
                 currentMediaId,
                 failedSource?.label,
                 isUnexpectedStreamEnd,
-                invalidResponseCodes.joinToString(",").ifBlank { "none" }
+                invalidResponseCodes.joinToString(",").ifBlank { "none" },
+                rejectedUrlExpired,
+                shouldRejectStreamClient,
             )
         }
 
@@ -1875,51 +2475,70 @@ override fun onIsPlayingChanged(isPlaying: Boolean) {
                 Timber.w("Stream refresh allowance exhausted for %s", currentMediaId)
                 currentSongRetryCount = maxCurrentSongRetries
             } else {
-            currentSongRetryCount++
-            val resumePositionMs = maxOf(
-                lastPlaybackPositionMs,
-                runCatching { player.currentPosition }.getOrDefault(0L)
-            ).coerceAtLeast(0L)
-            val now = SystemClock.elapsedRealtime()
-            val cooldownMs =
-                if (lastStreamRefreshMediaId == currentMediaId) {
-                    (2_500L - (now - lastStreamRefreshMs)).coerceAtLeast(0L)
-                } else {
-                    0L
+                currentSongRetryCount++
+                val resumePositionMs = maxOf(
+                    lastPlaybackPositionMs,
+                    runCatching { player.currentPosition }.getOrDefault(0L)
+                ).coerceAtLeast(0L)
+                val now = SystemClock.elapsedRealtime()
+                val cooldownMs =
+                    if (lastStreamRefreshMediaId == currentMediaId) {
+                        (2_500L - (now - lastStreamRefreshMs)).coerceAtLeast(0L)
+                    } else {
+                        0L
+                    }
+                lastStreamRefreshMediaId = currentMediaId
+                lastStreamRefreshMs = now + cooldownMs
+                val delayMs = 650L + cooldownMs
+                val recoveryGeneration = ++playbackRecoveryGeneration
+                Timber.i(
+                    "Refreshing blocked stream URL for %s (attempt %d/%d, delay=%dms)",
+                    currentMediaId,
+                    currentSongRetryCount,
+                    maxCurrentSongRetries,
+                    delayMs
+                )
+                showSmartMessage("Refreshing stream link...")
+                pendingStreamRefreshValidationMediaId = currentMediaId
+                runCatching { player.pause() }
+                coroutineScope.launch {
+                    if ((isMalformedContainer || invalidResponseCodes.any { it == 403 || it == 410 || it == 416 }) &&
+                        !MyDownloadHelper.isSongDownloaded(currentMediaId)) {
+                        runCatching { cache.removeResource(currentMediaId) }
+                            .onFailure { Timber.w(it, "Could not clear rejected stream cache for %s", currentMediaId) }
+                    }
+                    if (shouldRejectStreamClient) {
+                        try {
+                            if (withTimeoutOrNull(4_000L) {
+                                    CubicPlaybackResolver.refreshAfterStreamRejection()
+                                } == null) {
+                                Timber.w("Cubic playback cipher refresh timed out for %s; retrying anyway", currentMediaId)
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (refreshError: Exception) {
+                            Timber.w(refreshError, "Cubic playback cipher refresh failed for %s", currentMediaId)
+                        }
+                    }
+                    delay(delayMs)
+                    withContext(Dispatchers.Main.immediate) {
+                        if (!isServiceReady) return@withContext
+                        if (recoveryGeneration != playbackRecoveryGeneration) return@withContext
+                        if (player.currentMediaItem?.mediaId != currentMediaId) return@withContext
+                        player.safeSeekTo(resumePositionMs)
+                        player.playWhenReady = shouldAutoResume
+                        if (!player.safePrepare()) {
+                            skipOrPause("Source unrecoverable for $currentMediaId.")
+                            return@withContext
+                        }
+                        if (shouldAutoResume) {
+                            player.playWhenReady = true
+                            runCatching { binder.gracefulPlay() }
+                                .onFailure { Timber.e(it, "Failed to resume after blocked stream refresh for %s", currentMediaId) }
+                        }
+                    }
                 }
-            lastStreamRefreshMediaId = currentMediaId
-            lastStreamRefreshMs = now + cooldownMs
-            val delayMs = 650L + cooldownMs
-            val recoveryGeneration = ++playbackRecoveryGeneration
-            Timber.i(
-                "Refreshing blocked stream URL for %s (attempt %d/%d, delay=%dms)",
-                currentMediaId,
-                currentSongRetryCount,
-                maxCurrentSongRetries,
-                delayMs
-            )
-            showSmartMessage("Refreshing stream link...")
-            pendingStreamRefreshValidationMediaId = currentMediaId
-            player.playWhenReady = shouldAutoResume
-            val prepared = player.safePrepare()
-            player.playWhenReady = shouldAutoResume
-            if (!prepared) {
-                skipOrPause("Source unrecoverable for $currentMediaId.")
                 return
-            }
-            handler.postDelayed({
-                if (!isServiceReady) return@postDelayed
-                if (recoveryGeneration != playbackRecoveryGeneration) return@postDelayed
-                if (player.currentMediaItem?.mediaId != currentMediaId) return@postDelayed
-                player.safeSeekTo(resumePositionMs)
-                val stillWantsResume = player.playWhenReady || player.isPlaying
-                if (shouldAutoResume && stillWantsResume) {
-                    player.playWhenReady = true
-                    runCatching { binder.gracefulPlay() }
-                        .onFailure { Timber.e(it, "Failed to resume after blocked stream refresh for %s", currentMediaId) }
-                }
-            }, delayMs)
-            return
             }
         }
 
@@ -1950,25 +2569,25 @@ override fun onIsPlayingChanged(isPlaying: Boolean) {
             showSmartMessage("Retrying... ($currentSongRetryCount/$maxCurrentSongRetries)")
 
             runCatching { player.pause() }
-            player.playWhenReady = shouldAutoResume
-            val prepared = player.safePrepare()
-            player.playWhenReady = shouldAutoResume
-            if (!prepared) {
-                skipOrPause("Source unrecoverable for $currentMediaId.")
-                return
-            }
-            handler.postDelayed({
-                if (!isServiceReady) return@postDelayed
-                if (recoveryGeneration != playbackRecoveryGeneration) return@postDelayed
-                if (player.currentMediaItem?.mediaId != currentMediaId) return@postDelayed
-                player.safeSeekTo(lastPlaybackPositionMs.coerceAtLeast(0L))
-                val stillWantsResume = player.playWhenReady || player.isPlaying
-                if (shouldAutoResume && stillWantsResume) {
-                    player.playWhenReady = true
-                    runCatching { binder.gracefulPlay() }
-                        .onFailure { Timber.e(it, "Failed to resume after retry for %s", currentMediaId) }
+            coroutineScope.launch {
+                delay(delayMs)
+                withContext(Dispatchers.Main.immediate) {
+                    if (!isServiceReady) return@withContext
+                    if (recoveryGeneration != playbackRecoveryGeneration) return@withContext
+                    if (player.currentMediaItem?.mediaId != currentMediaId) return@withContext
+                    player.safeSeekTo(lastPlaybackPositionMs.coerceAtLeast(0L))
+                    player.playWhenReady = shouldAutoResume
+                    if (!player.safePrepare()) {
+                        skipOrPause("Source unrecoverable for $currentMediaId.")
+                        return@withContext
+                    }
+                    if (shouldAutoResume) {
+                        player.playWhenReady = true
+                        runCatching { binder.gracefulPlay() }
+                            .onFailure { Timber.e(it, "Failed to resume after retry for %s", currentMediaId) }
+                    }
                 }
-            }, delayMs)
+            }
             return
         }
 
@@ -2340,6 +2959,11 @@ override fun onPlaybackStateChanged(playbackState: Int) {
             Player.STATE_READY -> {
                 waitingForNetwork.value = false
                 consecutiveErrorSkipCount = 0
+                lastFmScrobbler?.onPlayingStateChanged(
+                    isPlaying = player.isPlaying,
+                    mediaItem = player.currentMediaItem,
+                    duration = player.duration,
+                )
                 if (
                     player.playWhenReady &&
                     activeMediaId != null &&
@@ -2380,15 +3004,25 @@ override fun onPlaybackStateChanged(playbackState: Int) {
             }
             Player.STATE_ENDED -> {
                 syncPlaybackWakeLockState()
+                // A one-item queue (or the final item in a queue) has no next-item
+                // transition to trigger the normal completion history path.
+                player.currentMediaItem
+                    ?.takeUnless { it.isOnlineRadio }
+                    ?.let(::rememberCompletedQueueItem)
                 if (crossfadeJob?.isActive != true) {
                     cancelCrossfade(phase = if (isCrossfadeEnabled) CrossfadePhase.IDLE else CrossfadePhase.DISABLED)
                 }
                 if (!player.hasNextMediaItem()) {
-                    runCatching {
-                        player.playWhenReady = false
-                        player.pause()
-                    }.onFailure {
-                        Timber.e(it, "Failed to keep ended player paused without clearing the queue")
+                    // A radio refill may still be resolving when the final album track ends.
+                    // Keep the play request alive until that refill either appends a song or fails.
+                    if (!binder.isLoadingRadio) loadFromRadio(Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
+                    if (!binder.isLoadingRadio) {
+                        runCatching {
+                            player.playWhenReady = false
+                            player.pause()
+                        }.onFailure {
+                            Timber.e(it, "Failed to keep ended player paused without clearing the queue")
+                        }
                     }
                 }
             }
@@ -2410,7 +3044,7 @@ override fun onPlaybackStateChanged(playbackState: Int) {
             capturePlaybackSnapshot()
             syncPlaybackWakeLockState()
             val isBufferingOrReady = player.playbackState == Player.STATE_BUFFERING || player.playbackState == Player.STATE_READY
-            if (isBufferingOrReady && player.playWhenReady) {
+            if (!casting.value && isBufferingOrReady && player.playWhenReady) {
                 sendOpenEqualizerIntent()
             } else {
                 sendCloseEqualizerIntent()
@@ -2430,28 +3064,32 @@ override fun onPlaybackStateChanged(playbackState: Int) {
     }
 
     private fun loadFromRadio(reason: Int) {
-        if (!isServiceReady) return
-        val isEnabled = preferences.getBoolean(autoLoadSongsInQueueKey, true)
-        val isRepeatTransition = reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
-        val remainingQueueItems = (player.mediaItemCount - player.currentMediaItemIndex - 1).coerceAtLeast(0)
-        val isDownloadedQueue = player.mediaItemCount > 0 &&
-            (0 until player.mediaItemCount).all { index ->
-                MyDownloadHelper.isSongDownloaded(player.getMediaItemAt(index).mediaId)
-            }
-        val canRefillDownloadedQueue = !isDownloadedQueue ||
-            preferences.getBoolean(offlineQueueNetworkRefillKey, false)
+        if (!isServiceReady || pruningBlockedQueue) return
+        // Online Radio owns its station queue; do not append YouTube recommendations to it.
+        if (player.currentMediaItem?.isOnlineRadio == true) return
+        if (!preferences.getBoolean(autoLoadSongsInQueueKey, true) ||
+            reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT ||
+            binder.isLoadingRadio ||
+            player.mediaItemCount == 0
+        ) return
 
-        if (
-            isEnabled &&
-            !isRepeatTransition &&
-            canRefillDownloadedQueue &&
-            !binder.isLoadingRadio &&
-            preferences.getBoolean(autoLoadSongsInQueueKey, true) &&
-            remainingQueueItems <= 5
-        )
-            player.currentMediaItem?.let {
-                binder.startRadio(it, true)
-            }
+        val remainingQueueItems = (player.mediaItemCount - player.currentMediaItemIndex - 1).coerceAtLeast(0)
+        if (remainingQueueItems > 5) return
+        val maxQueueSize = preferences.getEnum(maxSongsInQueueKey, MaxSongs.`500`).toInt()
+        if (player.mediaItemCount >= maxQueueSize) return
+
+        // Download integrity checks read cache spans and can query SQLite. Calling one for
+        // every item on the main thread stalls playback when a large queue changes. The
+        // download index has already been published in memory for queue-refill decisions.
+        val indexedDownloads = MyDownloadHelper.downloads.value
+        val isDownloadedQueue = (0 until player.mediaItemCount).all { index ->
+            val item = player.getMediaItemAt(index)
+            item.isLocal || indexedDownloads[item.mediaId]?.state == Download.STATE_COMPLETED
+        }
+        if (isDownloadedQueue && !preferences.getBoolean(offlineQueueNetworkRefillKey, false)) return
+        if (!hasValidatedNetwork()) return
+
+        player.currentMediaItem?.let { binder.startRadio(it, true) }
     }
 
     private fun maybeBassBoost() {
@@ -2504,7 +3142,12 @@ override fun onPlaybackStateChanged(playbackState: Int) {
 
     @UnstableApi
     private fun maybeNormalizeVolume() {
-        if (!isServiceReady) return
+        if (!isServiceReady || casting.value) return
+        if (player.currentMediaItem?.isOnlineRadio == true) {
+            volumeNormalizationJob?.cancel()
+            loudnessEnhancer?.let { it.enabled = false }
+            return
+        }
         if (!preferences.getBoolean(volumeNormalizationKey, false)) {
             loudnessEnhancer?.enabled = false
             loudnessEnhancer?.release()
@@ -2570,7 +3213,7 @@ override fun onPlaybackStateChanged(playbackState: Int) {
 
                 override fun onAudioDevicesAdded(addedDevices: Array<AudioDeviceInfo>) {
                     if (isServiceReady && player.playWhenReady && !player.isPlaying && addedDevices.any(::canPlayMusic)) {
-                        runCatching { player.play() }
+                        runCatching { binder.gracefulPlay() }
                             .onFailure { Timber.e(it, "Failed to resume playback after device connection") }
                     }
                 }
@@ -2630,15 +3273,25 @@ override fun onPlaybackStateChanged(playbackState: Int) {
         setEnableDecoderFallback(true)
     }
 
-    private fun createMediaSourceFactory() = DefaultMediaSourceFactory(
-        createDataSourceFactory(),
-        DefaultExtractorsFactory()
-    ).setLoadErrorHandlingPolicy(
-        object : DefaultLoadErrorHandlingPolicy() {
+    private fun createMediaSourceFactory(): MediaSourceFactory {
+        val loadErrorPolicy = object : DefaultLoadErrorHandlingPolicy() {
             override fun isEligibleForFallback(exception: IOException) = true
             override fun getMinimumLoadableRetryCount(dataType: Int): Int = 2
         }
-    )
+        val music = DefaultMediaSourceFactory(createDataSourceFactory(), DefaultExtractorsFactory())
+        val radioHttpClient = NetworkClientFactory.getClientWithTimeout(15, 30)
+            .newBuilder()
+            .cache(null)
+            .build()
+        val radioDataSource = DefaultDataSource.Factory(
+            applicationContext,
+            OkHttpDataSource.Factory(radioHttpClient)
+                .setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"),
+        )
+        val radio = DefaultMediaSourceFactory(radioDataSource, DefaultExtractorsFactory())
+        return RadioAwareMediaSourceFactory(music, radio)
+            .setLoadErrorHandlingPolicy(loadErrorPolicy)
+    }
 
     private fun warmCurrentSongCache(mediaItem: MediaItem?) {
         if (!isServiceReady) return
@@ -2749,8 +3402,6 @@ override fun onPlaybackStateChanged(playbackState: Int) {
         }
         val mediaMetadata = displayMediaItem.mediaMetadata
 
-        bitmapProvider.load(mediaMetadata.artworkUri) {}
-
         val customNotify = if (isAtLeastAndroid8) {
             NotificationCompat.Builder(this, NotificationChannelId)
         } else {
@@ -2832,24 +3483,34 @@ override fun onPlaybackStateChanged(playbackState: Int) {
             )
         }
 
-        updateWallpaper()
         return MediaNotification(NotificationId, customNotify.build())
     }
 
-    private fun updateWallpaper() {
+    private var lastWallpaperArtworkKey: String? = null
+    private var wallpaperJob: Job? = null
+
+    private fun updateWallpaper(artworkUri: android.net.Uri?, artwork: Bitmap) {
         val wallpaperEnabled = preferences.getBoolean(enableWallpaperKey, false)
         val wallpaperType = preferences.getEnum(wallpaperTypeKey, WallpaperType.Lockscreen)
-        if (isAtLeastAndroid7 && wallpaperEnabled) {
-            coroutineScope.launch(Dispatchers.IO) {
+        if (!isAtLeastAndroid7 || !wallpaperEnabled) return
+        val artworkKey = "${artworkUri}|$wallpaperType"
+        if (lastWallpaperArtworkKey == artworkKey) return
+        lastWallpaperArtworkKey = artworkKey
+        wallpaperJob?.cancel()
+        wallpaperJob = coroutineScope.launch(Dispatchers.IO) {
+            runCatching {
                 val wpManager = WallpaperManager.getInstance(this@PlayerServiceModern)
                 wpManager.setBitmap(
-                    bitmapProvider.bitmap, null, true,
+                    artwork, null, true,
                     when (wallpaperType) {
                         WallpaperType.Both -> (FLAG_LOCK or FLAG_SYSTEM)
                         WallpaperType.Lockscreen -> FLAG_LOCK
                         WallpaperType.Home -> FLAG_SYSTEM
                     }
                 )
+            }.onFailure {
+                handler.post { lastWallpaperArtworkKey = null }
+                Timber.w(it, "Could not update playback wallpaper")
             }
         }
     }
@@ -2904,8 +3565,23 @@ override fun onPlaybackStateChanged(playbackState: Int) {
         val artworkKey = "${mediaItem?.mediaId.orEmpty()}|${mediaItem?.mediaMetadata?.artworkUri}"
         if (::bitmapProvider.isInitialized && artworkKey != lastArtworkRefreshKey) {
             lastArtworkRefreshKey = artworkKey
-            bitmapProvider.load(mediaItem?.mediaMetadata?.artworkUri) {
+            bitmapProvider.load(mediaItem?.mediaMetadata?.artworkUri) { artwork ->
+                // Artwork is asynchronous. The immediate crossfade notification has
+                // the new title but may still carry the default/previous cover.
+                // Rebuild it only for the item that still owns the display.
+                if (mediaItem?.mediaId != displayedMediaItem()?.mediaId ||
+                    mediaItem?.mediaMetadata?.artworkUri != bitmapProvider.lastUri
+                ) return@load
+                updateWallpaper(mediaItem?.mediaMetadata?.artworkUri, artwork)
                 updateDefaultNotification()
+                if (::mediaSession.isInitialized) {
+                    runCatching {
+                        notificationManager?.notify(
+                            NotificationId,
+                            updateCustomNotification(mediaSession).notification,
+                        )
+                    }.onFailure { Timber.w(it, "Artwork notification refresh failed") }
+                }
                 if (includeWidgets) {
                     updateWidgets()
                 }
@@ -2920,10 +3596,14 @@ override fun onPlaybackStateChanged(playbackState: Int) {
     }
 
     @MainThread
-    private fun publishCrossfadeDisplayItem(item: MediaItem) {
+    private fun publishCrossfadeDisplayItem(item: MediaItem, forceRefresh: Boolean = false) {
         if (!isServiceReady) return
 
-        if (currentMediaItem.value?.mediaId == item.mediaId && lastPlaybackSurfaceMediaId == item.mediaId) {
+        if (
+            !forceRefresh &&
+            currentMediaItem.value?.mediaId == item.mediaId &&
+            lastPlaybackSurfaceMediaId == item.mediaId
+        ) {
             return
         }
 
@@ -3022,7 +3702,7 @@ override fun onPlaybackStateChanged(playbackState: Int) {
 
         val actions = Triple(
             if (status.third) binder::gracefulPause else binder::gracefulPlay,
-            binder.player::seekToPrevious,
+            binder::playPreviousOrReplay,
             binder.player::seekToNext
         )
 
@@ -3249,32 +3929,48 @@ override fun onPlaybackStateChanged(playbackState: Int) {
     }
 
     private fun maybeSavePlayerQueue() {
+        // SharedPreferences callbacks and the periodic ticker can run on an IO worker.
+        // ExoPlayer queue reads must stay on its application (main) thread.
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            handler.post { maybeSavePlayerQueue() }
+            return
+        }
         if (!isPersistentQueueEnabled || !isServiceReady) return
-        Timber.d("PlayerServiceModern maybeSavePlayerQueue is enabled")
+        if (player.currentMediaItem?.isOnlineRadio == true) return
+        queueSaveJob?.cancel()
+        queueSaveJob = coroutineScope.launch(Dispatchers.Main.immediate) {
+            // A single transition can trigger several timeline/play-state callbacks.
+            delay(500L)
+            if (isPersistentQueueEnabled && isServiceReady) persistPlayerQueueSnapshot()
+        }
+    }
 
-        CoroutineScope(Dispatchers.Main).launch {
-            if (!isServiceReady || !::player.isInitialized) return@launch
-            val mediaItems = player.currentTimeline.mediaItems
-            val mediaItemIndex = player.currentMediaItemIndex
-            val mediaItemPosition = player.currentPosition
-
-            if (mediaItems.isEmpty()) return@launch
-
-            mediaItems.mapIndexed { index, mediaItem ->
-                QueuedMediaItem(
-                    mediaItem = mediaItem,
-                    position = if (index == mediaItemIndex) mediaItemPosition else null
-                )
-            }.let { queuedMediaItems ->
-                if (queuedMediaItems.isEmpty()) return@let
-
-                Database.asyncTransaction {
-                    queueTable.deleteAll()
-                    queueTable.insert(queuedMediaItems)
-                }
-
-                Timber.d("PlayerServiceModern QueuePersistentEnabled Saved queue")
+    private fun updatePersistentQueueTicker() {
+        persistentQueueTickerJob?.cancel()
+        persistentQueueTickerJob = null
+        if (!isPersistentQueueEnabled || !isServiceReady) return
+        persistentQueueTickerJob = coroutineScope.launch(Dispatchers.Main.immediate) {
+            while (isActive && isServiceReady && isPersistentQueueEnabled) {
+                delay(30_000L)
+                if (isActive && isServiceReady && isPersistentQueueEnabled) maybeSavePlayerQueue()
             }
+        }
+    }
+
+    private fun persistPlayerQueueSnapshot() {
+        if (!::player.isInitialized || player.mediaItemCount == 0 || player.currentMediaItem?.isOnlineRadio == true) return
+        val mediaItemIndex = player.currentMediaItemIndex
+        val mediaItemPosition = player.currentPosition
+        val queuedMediaItems = ArrayList<QueuedMediaItem>(player.mediaItemCount)
+        for (index in 0 until player.mediaItemCount) {
+            queuedMediaItems += QueuedMediaItem(
+                mediaItem = player.getMediaItemAt(index),
+                position = if (index == mediaItemIndex) mediaItemPosition else null
+            )
+        }
+        Database.asyncTransaction {
+            queueTable.deleteAll()
+            queueTable.insert(queuedMediaItems)
         }
     }
 
@@ -3379,6 +4075,13 @@ override fun onPlaybackStateChanged(playbackState: Int) {
     }
 
     fun updateDownloadedState() {
+        // This is also called from a download/Flow observer on Dispatchers.IO. Media3's
+        // player must only be read on its application (main) thread; use the mirrored
+        // media-item state instead of querying the player here.
+        if (currentMediaItem.value?.isOnlineRadio == true) {
+            currentSongStateDownload.value = Download.STATE_STOPPED
+            return
+        }
         if (currentSong.value == null) return
         val mediaId = currentSong.value!!.id
         val downloads = MyDownloadHelper.downloads.value
@@ -3392,13 +4095,8 @@ override fun onPlaybackStateChanged(playbackState: Int) {
 
     private fun shouldKeepServiceAlive(): Boolean {
         if (!isServiceReady) return false
-        val hasMediaItem = player.currentMediaItem != null || displayedMediaItem() != null
-        return player.isPlaying ||
-            player.playWhenReady ||
-            player.playbackState == Player.STATE_BUFFERING ||
-            player.playbackState == Player.STATE_READY ||
-            hasMediaItem ||
-            player.mediaItemCount > 0
+        return player.currentMediaItem != null &&
+            (player.isPlaying || player.playWhenReady || player.playbackState == Player.STATE_BUFFERING)
     }
 
     @UnstableApi
@@ -3438,7 +4136,7 @@ override fun onPlaybackStateChanged(playbackState: Int) {
                 Action.pause.value -> binder.gracefulPause()
                 Action.play.value -> binder.gracefulPlay()
                 Action.next.value -> this@PlayerServiceModern.player.playNext()
-                Action.previous.value -> this@PlayerServiceModern.player.playPrevious()
+                Action.previous.value -> binder.playPreviousOrReplay()
                 Action.like.value -> binder.toggleLike()
                 Action.download.value -> binder.toggleDownload()
                 Action.playradio.value -> startRadio()
@@ -3450,6 +4148,36 @@ override fun onPlaybackStateChanged(playbackState: Int) {
     }
 
     open inner class Binder : AndroidBinder() {
+        @MainThread
+        fun pruneBlockedQueue() {
+            if (!isServiceReady || pruningBlockedQueue || blockedQueuePruneScheduled) return
+            // Let the block menu close before touching the Media3 timeline. Multiple
+            // simultaneous block/queue callbacks are coalesced into one prune.
+            blockedQueuePruneScheduled = true
+            handler.postDelayed({
+                blockedQueuePruneScheduled = false
+                if (!isServiceReady || pruningBlockedQueue) return@postDelayed
+                if ((0 until player.mediaItemCount).none { index ->
+                        BlockedArtists.blocksSong(player.getMediaItemAt(index).asSong)
+                    }) return@postDelayed
+                val startedAt = SystemClock.elapsedRealtime()
+                pruningBlockedQueue = true
+                try {
+                    cancelCrossfade()
+                    BlockedArtists.removeBlockedFromQueue(player)
+                } catch (error: Exception) {
+                    Timber.e(error, "Could not prune blocked songs from player queue")
+                } finally {
+                    pruningBlockedQueue = false
+                    maybeSavePlayerQueue()
+                    val elapsedMs = SystemClock.elapsedRealtime() - startedAt
+                    if (elapsedMs > 250L) {
+                        Timber.w("Blocked queue prune took %dms for %d remaining items", elapsedMs, player.mediaItemCount)
+                    }
+                }
+            }, 16L)
+        }
+
         var isManuallyShuffled = false
             internal set
 
@@ -3462,6 +4190,13 @@ override fun onPlaybackStateChanged(playbackState: Int) {
         val player: ExoPlayer
             get() = this@PlayerServiceModern.player
 
+        /** Apply a newly connected account or Last.fm switch without restarting Cubic Music. */
+        @MainThread
+        fun refreshLastFmIntegration() {
+            this@PlayerServiceModern.setupLastFmScrobbler()
+            this@PlayerServiceModern.lastFmScrobbler?.onConfigurationChanged()
+        }
+
         val sessionPlayer: ExoPlayer
             get() = this@PlayerServiceModern.sessionPlayer
 
@@ -3472,6 +4207,92 @@ override fun onPlaybackStateChanged(playbackState: Int) {
             get() = MyDownloadHelper.getDownloadCache(applicationContext).also {
                 this@PlayerServiceModern.downloadCache = it
             }
+
+        @MainThread
+        fun playFromDownloads(mediaItems: List<MediaItem>, selectedMediaId: String) {
+            val selectedIndex = mediaItems.indexOfFirst { it.mediaId == selectedMediaId }
+            if (selectedIndex < 0) {
+                Timber.w("Download tap lost its selected song mediaId=%s", selectedMediaId)
+                return
+            }
+            stopRadio()
+            // A prepared second deck can otherwise finish handing off after this tap
+            // and overwrite the newly selected Downloads queue.
+            cancelCrossfade(phase = if (isCrossfadeEnabled) CrossfadePhase.IDLE else CrossfadePhase.DISABLED)
+            player.forcePlayAtIndex(mediaItems, selectedIndex)
+        }
+
+        @MainThread
+        fun replayPlayedSong(item: MediaItem, historyIndex: Int? = null) {
+            if (BlockedArtists.blocksSong(item.asSong)) {
+                Toaster.w(BlockedArtists.blockedPlaybackMessage(item.asSong))
+                return
+            }
+            runCatching {
+                cancelCrossfade(phase = if (isCrossfadeEnabled) CrossfadePhase.IDLE else CrossfadePhase.DISABLED)
+                // Insert before the current item so it remains next, rather than becoming
+                // a stale "previous" row that the completed-song cleanup may remove.
+                val insertIndex = player.currentMediaItemIndex.coerceIn(0, player.mediaItemCount)
+                player.addMediaItem(insertIndex, item)
+                val history = _playedQueueItems.value
+                val selectedHistoryIndex = historyIndex
+                    ?.takeIf { it in history.indices && history[it] == item }
+                    ?: history.indexOfLast { it == item }.takeIf { it >= 0 }
+                playedHistoryCursor = selectedHistoryIndex?.let { PlayedHistoryCursor(it, item.mediaId) }
+                player.seekToDefaultPosition(insertIndex)
+                player.prepare()
+                player.playWhenReady = true
+            }.onFailure {
+                playedHistoryCursor = null
+                Timber.e(it, "Could not replay completed song %s", item.mediaId)
+            }
+        }
+
+        @MainThread
+        fun playPreviousOrReplay() {
+            if (!isServiceReady || player.currentMediaItem == null) return
+            val restartAfterMs = (preferences.getString(jumpPreviousKey, "3")
+                ?.toLongOrNull()?.coerceIn(0L, 3_600L) ?: 3L) * 1_000L
+            if (restartAfterMs > 0L && player.currentPosition > restartAfterMs) {
+                cancelCrossfade(phase = if (isCrossfadeEnabled) CrossfadePhase.IDLE else CrossfadePhase.DISABLED)
+                player.seekTo(0L)
+                return
+            }
+            val history = _playedQueueItems.value
+            val historyCursor = playedHistoryCursor?.takeIf { cursor ->
+                cursor.mediaId == player.currentMediaItem?.mediaId &&
+                    cursor.index in history.indices &&
+                    history[cursor.index].mediaId == cursor.mediaId
+            }
+            if (historyCursor != null) {
+                if (historyCursor.index > 0) {
+                    val previousIndex = historyCursor.index - 1
+                    replayPlayedSong(history[previousIndex], previousIndex)
+                } else {
+                    cancelCrossfade(phase = if (isCrossfadeEnabled) CrossfadePhase.IDLE else CrossfadePhase.DISABLED)
+                    player.seekTo(0L)
+                }
+                return
+            }
+            playedHistoryCursor = null
+            // Completed-song history is the Previous source of truth. The active queue may
+            // still briefly contain a just-completed row while its asynchronous cleanup runs;
+            // calling player.playPrevious() here races that cleanup and can jump to the wrong
+            // queue entry instead of the song shown in the glowing Played section.
+            val latestPlayedItem = history.lastOrNull()
+            if (latestPlayedItem != null) {
+                replayPlayedSong(latestPlayedItem, history.lastIndex)
+                return
+            }
+            lastCompletedTransition = null
+            if (player.hasPreviousMediaItem()) {
+                cancelCrossfade(phase = if (isCrossfadeEnabled) CrossfadePhase.IDLE else CrossfadePhase.DISABLED)
+                player.playPrevious()
+                return
+            }
+            cancelCrossfade(phase = if (isCrossfadeEnabled) CrossfadePhase.IDLE else CrossfadePhase.DISABLED)
+            player.seekTo(0L)
+        }
 
         val sleepTimerMillisLeft: StateFlow<Long?>?
             get() = timerJob?.millisLeft
@@ -3515,12 +4336,13 @@ override fun onPlaybackStateChanged(playbackState: Int) {
                     .build()
 
                 notificationManager?.notify(SleepTimerNotificationId, notification)
-
-                coroutineScope.launch {
-                    delay(1000)
-                    stopSelf()
-                    exitProcess(0)
-                }
+                // A sleep timer ends playback; it must not terminate the whole
+                // process (which also closes an open UI and loses live diagnostics).
+                cancelCrossfade(phase = if (isCrossfadeEnabled) CrossfadePhase.IDLE else CrossfadePhase.DISABLED)
+                stopRadio()
+                player.pause()
+                player.playWhenReady = false
+                timerJob = null
             }
         }
 
@@ -3530,6 +4352,7 @@ override fun onPlaybackStateChanged(playbackState: Int) {
         }
 
         private var radioJob: Job? = null
+        private var radioRequestGeneration = 0
 
         var isLoadingRadio by mutableStateOf(false)
             private set
@@ -3541,6 +4364,11 @@ override fun onPlaybackStateChanged(playbackState: Int) {
         ) {
             if (Looper.myLooper() != Looper.getMainLooper()) {
                 handler.post { startRadio(mediaItem, append, endpoint) }
+                return
+            }
+
+            if (BlockedArtists.blocksSong(mediaItem.asSong)) {
+                Toaster.w(BlockedArtists.blockedPlaybackMessage(mediaItem.asSong))
                 return
             }
 
@@ -3564,52 +4392,149 @@ override fun onPlaybackStateChanged(playbackState: Int) {
             if (player.currentMediaItem?.mediaId != sanitizedMediaItem.mediaId)
                 player.forcePlay(sanitizedMediaItem)
 
+            val requestGeneration = ++radioRequestGeneration
+            isLoadingRadio = true
+            Timber.i(
+                "Starting song radio seed=%s append=%s endpointPlaylist=%s",
+                sanitizedMediaItem.mediaId,
+                append,
+                endpoint?.playlistId
+            )
             radioJob = coroutineScope.launch {
-                isLoadingRadio = true
-
-                var playlistId = endpoint?.playlistId
-
-                if (playlistId == null)
-                    Innertube.nextPage(NextBody(videoId = sourceVideoId))
-                        ?.getOrNull()
-                        ?.itemsPage
-                        ?.items
-                        ?.firstOrNull()
-                        ?.let { it.info?.endpoint?.playlistId }
-                        ?.also { playlistId = it }
-
-                if (!playlistId.isNullOrBlank())
-                    Innertube.nextPage(NextBody(videoId = sourceVideoId, playlistId = playlistId))
-                        ?.getOrNull()
-                        ?.itemsPage
-                        ?.items
-                        ?.map(Innertube.SongItem::asMediaItem)
-                        ?.distinctBy { it.mediaId }
-                        ?.let { relatedSongs ->
-                            Database.asyncTransaction {
-                                relatedSongs.forEach(::insertIgnore)
-                            }
-
-                            val currentQueue = withContext(Dispatchers.Main) {
-                                player.mediaItems.fastMap(MediaItem::mediaId)
-                            }
-
-                            relatedSongs.filter { it.mediaId != sanitizedMediaItem.mediaId && it.mediaId !in currentQueue }
+                try {
+                    var playlistId = endpoint?.playlistId
+                    val directResult = if (playlistId.isNullOrBlank()) {
+                        Innertube.nextPage(NextBody(videoId = sourceVideoId))
+                    } else null
+                    directResult?.onFailure { failure ->
+                        Timber.w(failure, "Song radio related request failed for seed=%s", sourceVideoId)
+                    }
+                    if (playlistId.isNullOrBlank() && directResult == null) {
+                        Timber.w("Song radio related request returned no response for seed=%s", sourceVideoId)
+                    }
+                    val directItems = if (playlistId.isNullOrBlank()) {
+                        directResult?.getOrNull()?.itemsPage?.items.orEmpty()
+                    } else emptyList()
+                    if (playlistId.isNullOrBlank()) {
+                        playlistId = directItems.firstOrNull()?.info?.endpoint?.playlistId
+                    }
+                    val playlistItems = playlistId?.takeIf { it.isNotBlank() }?.let { id ->
+                        val playlistResult = Innertube.nextPage(NextBody(videoId = sourceVideoId, playlistId = id))
+                        playlistResult?.onFailure { failure ->
+                            Timber.w(failure, "Song radio playlist request failed for seed=%s playlist=%s", sourceVideoId, id)
                         }
-                        ?.also {
-                            withContext(Dispatchers.Main) {
-                                if (!isServiceReady) return@withContext
-                                val curIndex = player.currentMediaItemIndex
-                                val endIndex = player.mediaItemCount
-                                if (!append && player.mediaItemCount > 1) {
-                                    player.moveMediaItem(curIndex, 0)
-                                    player.removeMediaItems(curIndex + 1, endIndex)
+                        playlistResult?.getOrNull()?.itemsPage?.items.orEmpty()
+                    }.orEmpty()
+                    val fallbackDirectItems = if (
+                        playlistItems.isEmpty() && directItems.isEmpty()
+                    ) {
+                        val fallbackResult = Innertube.nextPage(NextBody(videoId = sourceVideoId))
+                        fallbackResult?.onFailure { failure ->
+                            Timber.w(failure, "Song radio fallback request failed for seed=%s", sourceVideoId)
+                        }
+                        fallbackResult?.getOrNull()?.itemsPage?.items.orEmpty()
+                    } else emptyList()
+                    (playlistItems.ifEmpty { directItems }.ifEmpty { fallbackDirectItems })
+                            .map(Innertube.SongItem::asMediaItem)
+                            .filterNot { BlockedArtists.blocksSong(it.asSong) }
+                            .distinctBy { it.mediaId }
+                            .let { relatedSongs ->
+                                Database.asyncTransaction {
+                                    relatedSongs.forEach(::insertIgnore)
                                 }
-                                player.addMediaItems(it)
+
+                                val currentQueue = withContext(Dispatchers.Main) {
+                                    player.mediaItems.fastMap(MediaItem::mediaId)
+                                }
+
+                                relatedSongs.filter {
+                                    it.mediaId != sanitizedMediaItem.mediaId && (!append || it.mediaId !in currentQueue)
+                                }
+                            }
+                            .takeIf { it.isNotEmpty() }
+                            ?.also {
+                                withContext(Dispatchers.Main) {
+                                    if (!isServiceReady) return@withContext
+                                    if (requestGeneration != radioRequestGeneration) {
+                                        Timber.d("Discarded stale song radio result for seed=%s", sanitizedMediaItem.mediaId)
+                                        return@withContext
+                                    }
+                                    val currentIndex = player.currentMediaItemIndex
+                                    if (!append && currentIndex in 0 until player.mediaItemCount) {
+                                        if (currentIndex != 0) player.moveMediaItem(currentIndex, 0)
+                                        // Moving the seed to the front changes its index.
+                                        // Remove every old queue row after the moved seed,
+                                        // not after the stale pre-move index.
+                                        if (player.mediaItemCount > 1) {
+                                            player.removeMediaItems(1, player.mediaItemCount)
+                                        }
+                                    }
+
+                                    // The selected queue limit applies to every source of radio
+                                    // additions, including automatic refills and Discover.
+                                    val queueLimit = preferences
+                                        .getEnum(maxSongsInQueueKey, MaxSongs.`500`)
+                                        .toInt()
+                                    val availableSlots = (queueLimit - player.mediaItemCount).coerceAtLeast(0)
+                                    if (availableSlots > 0) {
+                                        val queuedIds = player.mediaItems.mapTo(mutableSetOf()) { item -> item.mediaId }
+                                        val additions = it
+                                            .filterNot { item -> item.mediaId in queuedIds }
+                                            .take(availableSlots)
+                                        if (additions.isNotEmpty()) player.addMediaItems(additions)
+                                        Timber.i(
+                                            "Song radio added %d/%d recommendations for seed=%s append=%s queueSize=%d",
+                                            additions.size,
+                                            it.size,
+                                            sanitizedMediaItem.mediaId,
+                                            append,
+                                            player.mediaItemCount
+                                        )
+                                    } else {
+                                        Timber.w(
+                                            "Song radio could not add recommendations: queue limit reached seed=%s limit=%d",
+                                            sanitizedMediaItem.mediaId,
+                                            queueLimit
+                                        )
+                                    }
+                                }
+                            }
+                            ?: run {
+                                Timber.w("Song radio returned no recommendations for seed=%s", sanitizedMediaItem.mediaId)
+                                withContext(Dispatchers.Main.immediate) {
+                                    if (requestGeneration == radioRequestGeneration) {
+                                        Toaster.w("No related songs were returned. Try another song.")
+                                    }
+                                }
+                            }
+
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    Timber.w(failure, "Song radio queue request failed for seed=%s", sanitizedMediaItem.mediaId)
+                    withContext(Dispatchers.Main.immediate) {
+                        if (requestGeneration == radioRequestGeneration) {
+                            Toaster.w("Could not load song radio. Check your connection and try again.")
+                        }
+                    }
+                } finally {
+                    withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main) {
+                        if (requestGeneration == radioRequestGeneration) {
+                            isLoadingRadio = false
+                            if (isServiceReady && player.currentMediaItem?.mediaId == sanitizedMediaItem.mediaId &&
+                                player.playbackState == Player.STATE_ENDED && player.playWhenReady
+                            ) {
+                                if (player.hasNextMediaItem()) {
+                                    player.seekToNextMediaItem()
+                                    player.prepare()
+                                    player.play()
+                                } else {
+                                    player.pause()
+                                }
                             }
                         }
-
-                isLoadingRadio = false
+                    }
+                }
             }
         }
 
@@ -3620,6 +4545,7 @@ override fun onPlaybackStateChanged(playbackState: Int) {
         ) = startRadio(song.asMediaItem, append, endpoint)
 
         fun stopRadio() {
+            radioRequestGeneration++
             isLoadingRadio = false
             radioJob?.cancel()
             radio = null
@@ -3627,13 +4553,18 @@ override fun onPlaybackStateChanged(playbackState: Int) {
 
         @MainThread
         fun gracefulPause() {
+            if (casting.value) { player.pause(); return }
+            clearPendingAudioFocusResume("binder pause")
             cancelCrossfade(phase = if (isCrossfadeEnabled) CrossfadePhase.IDLE else CrossfadePhase.DISABLED)
             val duration = preferences.getEnum(playbackFadeAudioDurationKey, DurationInMilliseconds.Disabled)
             player.fadeOutEffect(duration.asMillis)
+            schedulePlaybackAudioFocusAbandon("binder pause", duration.asMillis + 50L)
         }
 
         @MainThread
         fun gracefulPlay() {
+            if (casting.value) { player.play(); return }
+            if (!requestPlaybackAudioFocus("binder")) return
             val duration = preferences.getEnum(playbackFadeAudioDurationKey, DurationInMilliseconds.Disabled)
             player.fadeInEffect(duration.asMillis)
             startCrossfadeMonitor()
@@ -3668,6 +4599,11 @@ override fun onPlaybackStateChanged(playbackState: Int) {
 
         @kotlin.OptIn(FlowPreview::class)
         fun toggleLike() {
+            if (currentMediaItem.value?.isOnlineRadio == true) {
+                OnlineRadioController.state.value.currentStation?.let(OnlineRadioController::toggleFavorite)
+                updateDefaultNotification()
+                return
+            }
             coroutineScope.launch(Dispatchers.IO) {
                 currentMediaItem.value?.let { mediaItem ->
                     app.kreate.android.me.knighthat.sync.YouTubeSync.toggleSongLike(
@@ -3680,6 +4616,7 @@ override fun onPlaybackStateChanged(playbackState: Int) {
         }
 
         fun toggleDownload() {
+            if (currentMediaItem.value?.isOnlineRadio == true) return
             manageDownload(
                 context = this@PlayerServiceModern,
                 mediaItem = currentMediaItem.value ?: return,

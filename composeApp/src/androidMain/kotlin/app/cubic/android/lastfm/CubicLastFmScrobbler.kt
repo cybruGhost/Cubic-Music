@@ -5,6 +5,7 @@ import androidx.core.content.edit
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import app.it.fast4x.rimusic.Database
+import app.it.fast4x.rimusic.radio.RADIO_MEDIA_ID_PREFIX
 import app.it.fast4x.rimusic.utils.encryptedPreferences
 import app.it.fast4x.rimusic.utils.preferences
 import kotlinx.coroutines.CoroutineScope
@@ -48,10 +49,11 @@ class CubicLastFmScrobbler(private val context: Context) {
 
     fun onTrackTransition(mediaItem: MediaItem?, duration: Long) = synchronized(this) {
         if (destroyed) return@synchronized
+        val track = mediaItem?.takeUnless { it.mediaId.startsWith(RADIO_MEDIA_ID_PREFIX) }
         cancelTimer()
         phase = Phase.Idle
-        trackedMediaId = mediaItem?.mediaId
-        trackedItem = mediaItem
+        trackedMediaId = track?.mediaId
+        trackedItem = track
         durationMs = duration
         remainingMs = 0L
         timerStartedAtMs = 0L
@@ -64,7 +66,7 @@ class CubicLastFmScrobbler(private val context: Context) {
     fun onPlayingStateChanged(isPlaying: Boolean, mediaItem: MediaItem?, duration: Long) =
         synchronized(this) {
             if (destroyed) return@synchronized
-            if (mediaItem == null) {
+            if (mediaItem == null || mediaItem.mediaId.startsWith(RADIO_MEDIA_ID_PREFIX)) {
                 cancelTimer()
                 trackedMediaId = null
                 trackedItem = null

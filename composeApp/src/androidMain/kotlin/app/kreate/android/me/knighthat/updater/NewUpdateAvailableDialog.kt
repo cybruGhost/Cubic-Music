@@ -1,13 +1,16 @@
-@file:Suppress("DELICATE_COROUTINES_API")
+@file:Suppress("DEPRECATION")
 
 package app.kreate.android.me.knighthat.updater
 
+import android.text.format.Formatter
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.ExperimentalAnimationApi
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.scaleIn
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,12 +18,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
@@ -31,57 +40,39 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import app.kreate.android.BuildConfig
-import app.kreate.android.R
+import androidx.compose.ui.window.DialogProperties
+import app.it.fast4x.rimusic.appContext
 import app.it.fast4x.rimusic.colorPalette
 import app.it.fast4x.rimusic.typography
-import app.it.fast4x.rimusic.ui.styling.shimmer
 import app.it.fast4x.rimusic.utils.bold
-import app.it.fast4x.rimusic.utils.color
-import app.it.fast4x.rimusic.utils.medium
 import app.it.fast4x.rimusic.utils.semiBold
-import app.it.fast4x.rimusic.utils.lastUpdateCheckKey
 import app.it.fast4x.rimusic.utils.updateCancelledKey
-import app.it.fast4x.rimusic.appContext
+import app.kreate.android.BuildConfig
+import app.kreate.android.R
+import app.kreate.android.me.knighthat.updater.worker.ApkInstallWorker
 import app.kreate.android.me.knighthat.utils.Repository
 import dev.jeziellago.compose.markdowntext.MarkdownText
-import androidx.compose.ui.graphics.Color
-import app.it.fast4x.rimusic.enums.ColorPaletteMode
-import app.it.fast4x.rimusic.ui.styling.ModernBlackColorPalette
-import app.it.fast4x.rimusic.ui.styling.PureBlackColorPalette
-import app.it.fast4x.rimusic.utils.colorPaletteModeKey
-import app.it.fast4x.rimusic.utils.rememberPreference
-import android.content.Intent
-import android.net.Uri
-import androidx.core.content.FileProvider
-import java.io.File
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import app.kreate.android.me.knighthat.updater.worker.ApkInstallWorker
-import androidx.compose.foundation.background
-import app.kreate.android.me.knighthat.utils.Toaster
-import androidx.compose.runtime.*
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.GlobalScope
-import android.widget.Toast
 import kotlinx.coroutines.launch
-// Add this import
-import android.os.Environment
-
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 @Composable
 fun DialogText(
@@ -89,10 +80,7 @@ fun DialogText(
     style: TextStyle,
     spacerHeight: Dp = 10.dp
 ) {
-    BasicText(
-        text = text,
-        style = style,
-    )
+    BasicText(text = text, style = style)
     Spacer(Modifier.height(spacerHeight))
 }
 
@@ -100,6 +88,12 @@ private data class RemoteChangelogSection(
     val title: String,
     val body: String
 )
+
+private enum class UpdaterPage {
+    Overview,
+    Changelog,
+    DeleteConfirm
+}
 
 private fun splitRemoteChangelog(markdown: String): List<RemoteChangelogSection> {
     val lines = markdown.ifBlank { return emptyList() }.lines()
@@ -151,17 +145,17 @@ private fun CollapsibleRemoteChangelogSection(
             .fillMaxWidth()
             .padding(vertical = 5.dp),
         colors = CardDefaults.cardColors(containerColor = colorPalette().background2),
-        shape = RoundedCornerShape(10.dp)
+        shape = RoundedCornerShape(18.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { expanded = !expanded }
-                .padding(12.dp)
+                .animateContentSize()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 BasicText(
@@ -171,19 +165,31 @@ private fun CollapsibleRemoteChangelogSection(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                BasicText(
-                    text = if (expanded) "-" else "+",
-                    style = typography().s.bold.copy(color = colorPalette().accent),
-                    modifier = Modifier.padding(start = 12.dp)
-                )
+                Spacer(Modifier.width(12.dp))
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(colorPalette().accent.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    BasicText(
+                        text = if (expanded) "−" else "+",
+                        style = typography().s.bold.copy(color = colorPalette().accent)
+                    )
+                }
             }
 
-            AnimatedVisibility(visible = expanded) {
+            AnimatedVisibility(
+                visible = expanded,
+                enter = fadeIn(tween(180)),
+                exit = fadeOut(tween(120))
+            ) {
                 MarkdownText(
-                    modifier = Modifier.padding(top = 10.dp),
+                    modifier = Modifier.padding(top = 12.dp),
                     markdown = section.body,
-                    maxLines = 80,
-                    style = typography().xs.copy(color = colorPalette().text)
+                    maxLines = 120,
+                    style = typography().xs.copy(color = colorPalette().textSecondary)
                 )
             }
         }
@@ -192,1301 +198,1262 @@ private fun CollapsibleRemoteChangelogSection(
 
 object NewUpdateAvailableDialog {
 
-    /**
-     * `false` by default.
-     *
-     * When this field is set to `true`, it'll
-     * keep the dialog from showing up even when
-     * [isActive] is `true`.
-     *
-     * This is used to prevent user from getting
-     * annoyed by constant pop-up saying that
-     * there's a new update available.
-     *
-     * This value will be reset once the app is
-     * restart, either by user or by setting it
-     * programmatically.
-     */
-    var isCancelled: Boolean by mutableStateOf( !BuildConfig.IS_AUTOUPDATE )
+    var isCancelled: Boolean by mutableStateOf(!BuildConfig.IS_AUTOUPDATE)
+    var isActive: Boolean by mutableStateOf(false)
 
-    private var showChangelog by mutableStateOf(false)
+    private var page by mutableStateOf(UpdaterPage.Overview)
     private var changelogText by mutableStateOf("")
     private var isDownloading by mutableStateOf(false)
     private var downloadProgress by mutableStateOf(0f)
+    private var downloadedBytes by mutableStateOf(0L)
+    private var totalBytes by mutableStateOf(0L)
+    private var bytesPerSecond by mutableStateOf(0L)
     private var isDownloaded by mutableStateOf(false)
     private var isInstalling by mutableStateOf(false)
     private var installationStep by mutableStateOf("")
-    private var showDeleteConfirm by mutableStateOf(false)
     private var parserFailed by mutableStateOf(false)
     private var downloadFolderHasFiles by mutableStateOf(false)
     private var downloadFolderHasStaleUpdate by mutableStateOf(false)
+    private var lastDownloadError by mutableStateOf<String?>(null)
 
-    var isActive: Boolean by mutableStateOf( false )
+    private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private fun currentBuildOrNull(): GithubRelease.Build? =
+        runCatching { Updater.build }.getOrNull()
 
     private fun refreshDownloadFolderState() {
+        val build = currentBuildOrNull()
         downloadFolderHasFiles = ApkInstallWorker.hasDownloadedArtifacts()
-        downloadFolderHasStaleUpdate = ApkInstallWorker.hasStaleDownloadedApk(
-            Updater.build.name,
-            Updater.latestVersionName
-        )
+        downloadFolderHasStaleUpdate = if (build != null) {
+            ApkInstallWorker.hasStaleDownloadedApk(build.name, Updater.latestVersionName)
+        } else {
+            false
+        }
     }
 
-    // Check if APK is already downloaded when dialog opens.
     private fun checkIfAlreadyDownloaded() {
+        val build = currentBuildOrNull()
         refreshDownloadFolderState()
-        isDownloaded = ApkInstallWorker.isApkDownloaded(
-            Updater.build.name,
+        isDownloaded = build != null && ApkInstallWorker.isApkDownloaded(
+            build.name,
             Updater.latestVersionName
         )
+
+        if (isDownloaded && build != null) {
+            val size = ApkInstallWorker.getDownloadedApkSizeBytes(
+                build.name,
+                Updater.latestVersionName
+            )
+            downloadedBytes = size
+            totalBytes = size.coerceAtLeast(build.size.toLong())
+            downloadProgress = 1f
+        }
     }
+
     fun onDismiss() {
         isCancelled = true
         isActive = false
-        showChangelog = false
+        page = UpdaterPage.Overview
         isDownloading = false
         isDownloaded = false
         isInstalling = false
+        installationStep = ""
         downloadProgress = 0f
-        showDeleteConfirm = false
+        downloadedBytes = 0L
+        totalBytes = 0L
+        bytesPerSecond = 0L
         parserFailed = false
         downloadFolderHasStaleUpdate = false
-        
-        // Mark update as cancelled when user cancels (but don't update the check time)
-        val sharedPrefs = appContext().getSharedPreferences("settings", 0)
-        sharedPrefs.edit()
+        lastDownloadError = null
+
+        appContext().getSharedPreferences("settings", 0)
+            .edit()
             .putBoolean(updateCancelledKey, true)
             .apply()
     }
 
-    private fun startAutoInstall() {
-        checkIfAlreadyDownloaded()
+    private fun updateProgress(details: ApkInstallWorker.Companion.DownloadProgress) {
+        downloadProgress = details.fraction.coerceIn(0f, 1f)
+        downloadedBytes = details.bytesDownloaded.coerceAtLeast(0L)
+        totalBytes = details.bytesTotal.coerceAtLeast(0L)
+        bytesPerSecond = details.bytesPerSecond.coerceAtLeast(0L)
+    }
 
+    private fun startAutoInstall() {
+        val build = currentBuildOrNull()
+        if (build == null || build.downloadUrl.isBlank()) {
+            parserFailed = true
+            lastDownloadError = "The updater could not resolve a download package."
+            return
+        }
+
+        checkIfAlreadyDownloaded()
         if (isDownloaded) {
             startInstallation()
             return
         }
 
         isDownloading = true
+        isInstalling = false
+        lastDownloadError = null
         downloadProgress = 0f
+        downloadedBytes = 0L
+        totalBytes = build.size.toLong()
+        bytesPerSecond = 0L
 
         ApkInstallWorker.startDownloadAndInstall(
             context = appContext(),
-            downloadUrl = Updater.build.downloadUrl,
-            fileName = Updater.build.name,
+            downloadUrl = build.downloadUrl,
+            fileName = build.name,
             expectedVersionName = Updater.latestVersionName,
-            onProgress = { progress ->
-                downloadProgress = progress
-            },
+            onProgress = { progress -> downloadProgress = progress.coerceIn(0f, 1f) },
             onComplete = {
                 isDownloading = false
+                bytesPerSecond = 0L
                 checkIfAlreadyDownloaded()
-
-                Toast.makeText(
-                    appContext(),
-                    if (isDownloaded) "Download complete! Ready to install." else "Downloaded APK is stale. Delete it and download again.",
-                    Toast.LENGTH_SHORT
-                ).show()
+                if (!isDownloaded) {
+                    lastDownloadError = "The downloaded APK does not match the expected update."
+                }
             },
             onError = { error ->
                 isDownloading = false
                 isDownloaded = false
+                bytesPerSecond = 0L
+                lastDownloadError = error
                 refreshDownloadFolderState()
-
-                Toast.makeText(
-                    appContext(),
-                    "Download failed: $error",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
+            },
+            onProgressDetails = ::updateProgress,
+            openFallbackOnError = false
         )
     }
 
-    private fun startInstallation() {
-        isInstalling = true
-        installationStep = "Starting installation..."
-
-        GlobalScope.launch {
-            delay(500)
-            withContext(Dispatchers.Main) {
-                installationStep = "Verifying update package..."
-            }
-
-            delay(500)
-            withContext(Dispatchers.Main) {
-                installationStep = "Starting installation..."
-            }
-
-            val success = ApkInstallWorker.installDownloadedApk(
-                appContext(),
-                Updater.build.name,
-                Updater.latestVersionName
-            )
-
-            withContext(Dispatchers.Main) {
-                if (success) {
-                    installationStep = "Installation started! Follow prompts..."
-
-                    Toast.makeText(
-                        appContext(),
-                        "Installation started! Follow the on-screen instructions.",
-                        Toast.LENGTH_LONG
-                    ).show()
-
-                    delay(1000)
-                    onDismiss()
-                } else {
-                    installationStep = "Installation failed. Opening direct download..."
-                    isInstalling = false
-
-                    Toast.makeText(
-                        appContext(),
-                        "Installation could not start. Download the APK directly from Cubic Music.",
-                        Toast.LENGTH_LONG
-                    ).show()
-                    runCatching {
-                        appContext().startActivity(
-                            Intent(
-                                Intent.ACTION_VIEW,
-                                Uri.parse("https://thecub.netlify.app/cubicmusic")
-                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        )
-                    }
-                }
-            }
+    private fun reDownloadApk() {
+        val build = currentBuildOrNull()
+        if (build == null || build.downloadUrl.isBlank()) {
+            parserFailed = true
+            return
         }
+
+        isDownloaded = false
+        isDownloading = true
+        isInstalling = false
+        lastDownloadError = null
+        downloadProgress = 0f
+        downloadedBytes = 0L
+        totalBytes = build.size.toLong()
+        bytesPerSecond = 0L
+
+        ApkInstallWorker.reDownloadApk(
+            context = appContext(),
+            downloadUrl = build.downloadUrl,
+            fileName = build.name,
+            expectedVersionName = Updater.latestVersionName,
+            onProgress = { progress -> downloadProgress = progress.coerceIn(0f, 1f) },
+            onComplete = {
+                isDownloading = false
+                bytesPerSecond = 0L
+                checkIfAlreadyDownloaded()
+                if (!isDownloaded) {
+                    lastDownloadError = "The downloaded APK is not valid for this release."
+                }
+            },
+            onError = { error ->
+                isDownloading = false
+                isDownloaded = false
+                bytesPerSecond = 0L
+                lastDownloadError = error
+                refreshDownloadFolderState()
+            },
+            onProgressDetails = ::updateProgress,
+            openFallbackOnError = false
+        )
     }
 
     private fun cancelDownload() {
-        // Cancel the download
         ApkInstallWorker.cancelDownload()
-        
-        // Reset download state
         isDownloading = false
         downloadProgress = 0f
+        downloadedBytes = 0L
+        totalBytes = currentBuildOrNull()?.size?.toLong() ?: 0L
+        bytesPerSecond = 0L
         refreshDownloadFolderState()
-        
-        // Show cancelled message
-        Toast.makeText(
-            appContext(),
-            "Download cancelled",
-            Toast.LENGTH_SHORT
-        ).show()
+        Toast.makeText(appContext(), "Download cancelled", Toast.LENGTH_SHORT).show()
     }
-    
-    private fun deleteDownloadedApk() {
-        val deleted = ApkInstallWorker.deleteDownloadedApk(Updater.build.name)
 
+    private fun deleteDownloadedApk() {
+        val build = currentBuildOrNull() ?: return
+        val deleted = ApkInstallWorker.deleteDownloadedApk(build.name)
         if (deleted) {
             isDownloaded = false
             isDownloading = false
             downloadProgress = 0f
+            downloadedBytes = 0L
+            totalBytes = build.size.toLong()
+            bytesPerSecond = 0L
+            lastDownloadError = null
             refreshDownloadFolderState()
-
-            Toast.makeText(
-                appContext(),
-                "Downloaded update deleted",
-                Toast.LENGTH_SHORT
-            ).show()
-        } else {
-            Toast.makeText(
-                appContext(),
-                "No downloaded update found",
-                Toast.LENGTH_SHORT
-            ).show()
         }
     }
-    
-    private fun reDownloadApk() {
-        isDownloaded = false
-        downloadProgress = 0f
-        isDownloading = true
-        refreshDownloadFolderState()
 
-        Toast.makeText(
-            appContext(),
-            "Starting re-download...",
-            Toast.LENGTH_SHORT
-        ).show()
+    private fun startInstallation() {
+        val build = currentBuildOrNull() ?: return
+        if (isInstalling) return
 
-        ApkInstallWorker.startDownloadAndInstall(
-            context = appContext(),
-            downloadUrl = Updater.build.downloadUrl,
-            fileName = Updater.build.name,
-            expectedVersionName = Updater.latestVersionName,
-            onProgress = { progress ->
-                downloadProgress = progress
-            },
-            onComplete = {
-                isDownloading = false
-                checkIfAlreadyDownloaded()
+        isInstalling = true
+        installationStep = "Verifying update package…"
+        lastDownloadError = null
 
-                Toast.makeText(
-                    appContext(),
-                    if (isDownloaded) "Re-download complete! Ready to install." else "Downloaded APK is stale. Delete it and download again.",
-                    Toast.LENGTH_SHORT
-                ).show()
-            },
-            onError = { error ->
-                isDownloading = false
-                isDownloaded = false
-                refreshDownloadFolderState()
-
-                Toast.makeText(
-                    appContext(),
-                    "Re-download failed: $error",
-                    Toast.LENGTH_LONG
-                ).show()
+        uiScope.launch {
+            delay(220)
+            val valid = withContext(Dispatchers.IO) {
+                ApkInstallWorker.isApkDownloaded(build.name, Updater.latestVersionName)
             }
-        )
+
+            if (!valid) {
+                isInstalling = false
+                isDownloaded = false
+                installationStep = ""
+                lastDownloadError = "The update file is missing or no longer valid."
+                refreshDownloadFolderState()
+                return@launch
+            }
+
+            installationStep = "Opening Android installer…"
+            delay(160)
+
+            val success = ApkInstallWorker.installDownloadedApk(
+                appContext(),
+                build.name,
+                Updater.latestVersionName,
+                openFallbackOnError = false
+            )
+
+            if (success) {
+                installationStep = "Installer opened"
+                delay(450)
+                isActive = false
+                page = UpdaterPage.Overview
+            } else {
+                installationStep = ""
+                isInstalling = false
+                lastDownloadError = "Android could not open the installer."
+            }
+        }
     }
 
-    @OptIn(ExperimentalAnimationApi::class)
     @Composable
     fun Render() {
-        if( isCancelled || !isActive ) return
+        if (isCancelled || !isActive) return
 
         val uriHandler = LocalUriHandler.current
-        val context = LocalContext.current
-        var colorPaletteMode by rememberPreference(colorPaletteModeKey, ColorPaletteMode.System)
+        val build = currentBuildOrNull()
+        val latestVersion = Updater.latestVersionName.ifBlank {
+            Updater.githubRelease?.tagName.orEmpty()
+        }.ifBlank { "Unknown" }
 
-        // Check if APK is already downloaded when dialog opens
-        LaunchedEffect(Unit) {
-            checkIfAlreadyDownloaded()
-            
-            // Check if parser failed to get update info
-            if (Updater.build.downloadUrl.isEmpty() || Updater.githubRelease == null) {
-                parserFailed = true
-            }
+        LaunchedEffect(isActive, latestVersion) {
+            if (!isActive) return@LaunchedEffect
+            page = UpdaterPage.Overview
+            parserFailed = build == null || build.downloadUrl.isBlank() || Updater.githubRelease == null
+            if (!parserFailed) checkIfAlreadyDownloaded()
+            changelogText = Updater.githubRelease?.body.orEmpty()
+            lastDownloadError = null
         }
 
-        if (showChangelog) {
-            Dialog(onDismissRequest = { showChangelog = false }) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(8.dp)
-                ) {
-                    // Header with title and version
-                    AnimatedVisibility(
-                        visible = true,
-                        enter = fadeIn(animationSpec = tween(300)) + scaleIn(
-                            animationSpec = tween(300),
-                            initialScale = 0.9f
-                        )
-                    ) {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (colorPalette() === PureBlackColorPalette || colorPalette() === ModernBlackColorPalette || colorPaletteMode == ColorPaletteMode.PitchBlack) {
-                                    Color(0xFF1A1A1A)
-                                } else {
-                                    colorPalette().background1
-                                }
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.changelog_list),
-                                        contentDescription = null,
-                                        tint = colorPalette().accent,
-                                        modifier = Modifier.size(32.dp)
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    BasicText(
-                                        text = stringResource(
-                                            R.string.update_changelogs,
-                                            Updater.githubRelease?.tagName ?: BuildConfig.VERSION_NAME
-                                        ),
-                                        style = typography().l.bold.copy(color = colorPalette().text)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Changelog content
-                    AnimatedVisibility(
-                        visible = true,
-                        enter = fadeIn(animationSpec = tween(400)) + scaleIn(
-                            animationSpec = tween(400),
-                            initialScale = 0.9f
-                        )
-                    ) {
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(500.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (colorPalette() === PureBlackColorPalette || colorPalette() === ModernBlackColorPalette || colorPaletteMode == ColorPaletteMode.PitchBlack) {
-                                    Color(0xFF1A1A1A)
-                                } else {
-                                    colorPalette().background1
-                                }
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-                        ) {
-                            val changelogSections = remember(changelogText) {
-                                splitRemoteChangelog(changelogText)
-                            }
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp)
-                                    .verticalScroll(rememberScrollState())
-                            ) {
-                                if (changelogSections.isEmpty()) {
-                                    BasicText(
-                                        text = stringResource(R.string.no_changelog_available),
-                                        style = typography().xs.semiBold.copy(color = colorPalette().text),
-                                        modifier = Modifier.padding(8.dp)
-                                    )
-                                } else {
-                                    changelogSections.forEachIndexed { index, section ->
-                                        CollapsibleRemoteChangelogSection(
-                                            section = section,
-                                            expandedByDefault = index == 0
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Back button
-                    AnimatedVisibility(
-                        visible = true,
-                        enter = fadeIn(animationSpec = tween(500)) + scaleIn(
-                            animationSpec = tween(500),
-                            initialScale = 0.9f
-                        )
-                    ) {
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { showChangelog = false },
-                            colors = CardDefaults.cardColors(
-                                containerColor = colorPalette().accent
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 16.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.arrow_left),
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    BasicText(
-                                        text = stringResource(R.string.back),
-                                        style = typography().s.semiBold.copy(color = Color.White)
-                                    )
-                                }
-                            }
-                        }
-                    }
+        Dialog(
+            onDismissRequest = {
+                when {
+                    page != UpdaterPage.Overview -> page = UpdaterPage.Overview
+                    isDownloading || isInstalling -> Unit
+                    else -> onDismiss()
                 }
-            }
-        } else if (showDeleteConfirm) {
-            // Delete confirmation dialog
-            Dialog(onDismissRequest = { showDeleteConfirm = false }) {
+            },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.46f))
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                contentAlignment = Alignment.BottomCenter
+            ) {
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (colorPalette() === PureBlackColorPalette || colorPalette() === ModernBlackColorPalette || colorPaletteMode == ColorPaletteMode.PitchBlack) {
-                            Color(0xFF1A1A1A)
-                        } else {
-                            colorPalette().background1
-                        }
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.trash),
-                            contentDescription = null,
-                            tint = Color(0xFFF44336),
-                            modifier = Modifier.size(48.dp)
-                        )
-                        
-                        Spacer(modifier = Modifier.height(16.dp))
-                        
-                        BasicText(
-                            text = "Delete Downloaded Update?",
-                            style = typography().m.bold.copy(color = colorPalette().text)
-                        )
-                        
-                        Spacer(modifier = Modifier.height(8.dp))
-                        
-                        BasicText(
-                            text = "This will delete the downloaded APK file. You'll need to download it again to install the update.",
-                            style = typography().xs.copy(color = colorPalette().textSecondary),
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        
-                        Spacer(modifier = Modifier.height(24.dp))
-                        
-                        Row(
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            // Cancel button
-                            Card(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable { showDeleteConfirm = false },
-                                colors = CardDefaults.cardColors(
-                                    containerColor = colorPalette().background2
-                                ),
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 12.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    BasicText(
-                                        text = "Cancel",
-                                        style = typography().s.semiBold.copy(color = colorPalette().text)
-                                    )
-                                }
-                            }
-                            
-                            Spacer(modifier = Modifier.width(16.dp))
-                            
-                            // Delete button
-                            Card(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable {
-                                        deleteDownloadedApk()
-                                        showDeleteConfirm = false
-                                    },
-                                colors = CardDefaults.cardColors(
-                                    containerColor = Color(0xFFF44336)
-                                ),
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 12.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    BasicText(
-                                        text = "Delete",
-                                        style = typography().s.semiBold.copy(color = Color.White)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-           Dialog(onDismissRequest = { 
-            // Only cancel download if explicitly downloading
-            if (isDownloading) {
-                // Don't cancel on background tap - only show cancel button
-                // Let the cancel button handle it
-                // Do nothing on background tap
-            } else {
-                onDismiss()
-            }
-        }) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(8.dp)
+                        .widthIn(max = 560.dp)
+                        .fillMaxHeight(0.94f),
+                    colors = CardDefaults.cardColors(containerColor = colorPalette().background2),
+                    shape = RoundedCornerShape(30.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 12.dp)
                 ) {
-                    // Header with title
-                    AnimatedVisibility(
-                        visible = true,
-                        enter = fadeIn(animationSpec = tween(300)) + scaleIn(
-                            animationSpec = tween(300),
-                            initialScale = 0.9f
+                    when (page) {
+                        UpdaterPage.Overview -> OverviewPage(
+                            currentVersion = BuildConfig.VERSION_NAME,
+                            latestVersion = latestVersion,
+                            build = build,
+                            onOpenChangelog = {
+                                changelogText = Updater.githubRelease?.body.orEmpty()
+                                page = UpdaterPage.Changelog
+                            },
+                            onDelete = { page = UpdaterPage.DeleteConfirm },
+                            onOpenFallback = {
+                                val fallback = "${Repository.GITHUB}/${Repository.LATEST_TAG_URL}"
+                                runCatching { uriHandler.openUri(fallback) }
+                            }
                         )
-                    ) {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (colorPalette() === PureBlackColorPalette || colorPalette() === ModernBlackColorPalette || colorPaletteMode == ColorPaletteMode.PitchBlack) {
-                                    Color(0xFF1A1A1A)
-                                } else {
-                                    colorPalette().background1
-                                }
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Icon(
-                                        painter = painterResource(
-                                            if (parserFailed) R.drawable.alert
-                                            else if (isDownloaded) R.drawable.install 
-                                            else if (isDownloading) R.drawable.download 
-                                            else R.drawable.update
-                                        ),
-                                        contentDescription = null,
-                                        tint = colorPalette().accent,
-                                        modifier = Modifier.size(32.dp)
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    
-                                    // Different title based on state
-                                    BasicText(
-                                        text = when {
-                                            parserFailed -> stringResource(R.string.update_failed_title)
-                                            isInstalling -> stringResource(R.string.installing_update)
-                                            isDownloaded -> stringResource(R.string.update_downloaded)
-                                            isDownloading -> stringResource(R.string.downloading_update)
-                                            else -> buildString {
-                                                val releaseSuffix = Updater.githubRelease?.tagName?.removePrefix("v")?.split("-")?.getOrNull(1) ?: ""
-                                                val currentSuffix = BuildConfig.VERSION_NAME.removePrefix("v").split("-").getOrNull(1) ?: ""
-                                                
-                                                if (releaseSuffix == "b" || currentSuffix == "b") {
-                                                    append(stringResource(R.string.beta_title))
-                                                    append(" ")
-                                                } else {
-                                                    append(stringResource(R.string.stable_title))
-                                                    append(" ")
-                                                }
-                                                append(stringResource(R.string.update_available))
-                                            }
-                                        },
-                                        style = typography().l.bold.copy(color = colorPalette().text)
-                                    )
-                                    
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    
-                                    // Different subtitle based on state
-                                    BasicText(
-                                        text = when {
-                                            parserFailed -> stringResource(R.string.update_failed_message)
-                                            isInstalling -> installationStep
-                                            isDownloaded -> stringResource(R.string.ready_to_install)
-                                            isDownloading -> "${(downloadProgress * 100).toInt()}%"
-                                            else -> stringResource(R.string.app_update_dialog_version, Updater.githubRelease?.tagName ?: BuildConfig.VERSION_NAME)
-                                        },
-                                        style = typography().xs.copy(color = colorPalette().textSecondary)
-                                    )
-                                    
-                                    if (!parserFailed && !isDownloaded && !isDownloading && !isInstalling) {
-                                        BasicText(
-                                            text = stringResource(R.string.app_update_dialog_size, Updater.build.readableSize.ifEmpty { "?" }),
-                                            style = typography().xs.copy(color = colorPalette().textSecondary)
-                                        )
-                                    }
-                                }
+
+                        UpdaterPage.Changelog -> ChangelogPage(
+                            version = latestVersion,
+                            changelog = changelogText,
+                            onBack = { page = UpdaterPage.Overview }
+                        )
+
+                        UpdaterPage.DeleteConfirm -> DeleteConfirmPage(
+                            onBack = { page = UpdaterPage.Overview },
+                            onDelete = {
+                                deleteDownloadedApk()
+                                page = UpdaterPage.Overview
                             }
-                        }
+                        )
                     }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Parser failed message (ask user to download manually)
-                    AnimatedVisibility(
-                        visible = parserFailed,
-                        enter = fadeIn(animationSpec = tween(300))
-                    ) {
-                        Column {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = Color(0xFFFF9800)
-                                ),
-                                shape = RoundedCornerShape(12.dp),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(16.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.alert),
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(32.dp)
-                                    )
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    BasicText(
-                                        text = "Could not fetch update info",
-                                        style = typography().s.semiBold.copy(color = Color.White),
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    BasicText(
-                                        text = "Please download the update manually from GitHub",
-                                        style = typography().xs.copy(color = Color.White.copy(alpha = 0.9f))
-                                    )
-                                }
-                            }
-                            
-                            Spacer(modifier = Modifier.height(8.dp))
-                            
-                            // Manual download button when parser fails
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        onDismiss()
-                                        val tagUrl = "${Repository.GITHUB}/${Repository.LATEST_TAG_URL}"
-                                        uriHandler.openUri(tagUrl)
-                                    },
-                                colors = CardDefaults.cardColors(
-                                    containerColor = Color(0xFF2196F3)
-                                ),
-                                shape = RoundedCornerShape(12.dp),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 16.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.download),
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        BasicText(
-                                            text = "Go to GitHub to Download",
-                                            style = typography().s.semiBold.copy(color = Color.White)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Installation in progress
-                    AnimatedVisibility(
-                        visible = isInstalling,
-                        enter = fadeIn(animationSpec = tween(300))
-                    ) {
-                        Column {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = Color(0xFF2196F3)
-                                ),
-                                shape = RoundedCornerShape(12.dp),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(16.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.install),
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(32.dp)
-                                    )
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    BasicText(
-                                        text = installationStep,
-                                        style = typography().s.semiBold.copy(color = Color.White),
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    BasicText(
-                                        text = "Please follow the installation prompts...",
-                                        style = typography().xs.copy(color = Color.White.copy(alpha = 0.9f))
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Download progress indicator WITH CANCEL BUTTON
-                    AnimatedVisibility(
-                        visible = isDownloading && !isInstalling && !parserFailed,
-                        enter = fadeIn(animationSpec = tween(300))
-                    ) {
-                        Column {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = if (colorPalette() === PureBlackColorPalette || colorPalette() === ModernBlackColorPalette || colorPaletteMode == ColorPaletteMode.PitchBlack) {
-                                        Color(0xFF1A1A1A)
-                                    } else {
-                                        colorPalette().background1
-                                    }
-                                ),
-                                shape = RoundedCornerShape(12.dp),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(16.dp)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        BasicText(
-                                            text = stringResource(R.string.downloading_update),
-                                            style = typography().xs.semiBold.copy(color = colorPalette().text)
-                                        )
-                                        BasicText(
-                                            text = "${(downloadProgress * 100).toInt()}%",
-                                            style = typography().xs.semiBold.copy(color = colorPalette().accent)
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    // Progress bar
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(4.dp)
-                                            .clip(RoundedCornerShape(2.dp))
-                                            .background(colorPalette().background2, RoundedCornerShape(2.dp))
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth(downloadProgress)
-                                                .height(4.dp)
-                                                .clip(RoundedCornerShape(2.dp))
-                                                .background(colorPalette().accent, RoundedCornerShape(2.dp))
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    BasicText(
-                                        text = stringResource(R.string.download_progress_hint),
-                                        style = typography().xxs.copy(color = colorPalette().textSecondary)
-                                    )
-                                }
-                            }
-                            
-                            Spacer(modifier = Modifier.height(8.dp))
-                            
-                            // Cancel download button
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { cancelDownload() },
-                                colors = CardDefaults.cardColors(
-                                    containerColor = Color(0xFFF44336)
-                                ),
-                                shape = RoundedCornerShape(12.dp),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 16.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.Center
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.close),
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                            BasicText(
-                                text = stringResource(R.string.apk_cancel_download),
-                                style = typography().s.semiBold.copy(color = Color.White)
-                            )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Install Now button (when already downloaded)
-// Install Now button (when already downloaded AND file actually exists)
-AnimatedVisibility(
-    visible = isDownloaded && !isDownloading && !isInstalling && !parserFailed,
-    enter = fadeIn(animationSpec = tween(350)) + scaleIn(
-        animationSpec = tween(350),
-        initialScale = 0.9f
-    )
-) {
-    // Double-check file existence before showing install options
-    LaunchedEffect(Unit) {
-        val fileExists = ApkInstallWorker.isApkDownloaded(Updater.build.name, Updater.latestVersionName)
-        if (!fileExists) {
-            // If file doesn't actually exist, reset the state
-            isDownloaded = false
-            refreshDownloadFolderState()
-        }
-    }
-    
-    Column {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { startInstallation() },
-            colors = CardDefaults.cardColors(
-                containerColor = Color(0xFF4CAF50)
-            ),
-            shape = RoundedCornerShape(12.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp)
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(0.8f)
-                ) {
-                    BasicText(
-                        text = stringResource(R.string.apk_install_now),
-                        style = typography().s.semiBold.copy(color = Color.White),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    BasicText(
-                        text = stringResource(R.string.apk_install_now_hint),
-                        style = typography().xxs.copy(color = Color.White.copy(alpha = 0.9f)),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Icon(
-                    painter = painterResource(R.drawable.install),
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(28.dp)
-                )
-            }
-        }
-        
-        Spacer(modifier = Modifier.height(8.dp))
-        
-        // Two column layout for re-download and delete buttons
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            // Redownload button
-            Card(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable { 
-                        reDownloadApk()
-                    },
-                colors = CardDefaults.cardColors(
-                    containerColor = Color(0xFFFF9800)
-                ),
-                shape = RoundedCornerShape(12.dp),
-                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.refresh),
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    BasicText(
-                        text = stringResource(R.string.apk_redownload),
-                        style = typography().xs.semiBold.copy(color = Color.White)
-                    )
-                }
-            }
-            
-            // Delete button
-            Card(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable { 
-                        showDeleteConfirm = true
-                    },
-                colors = CardDefaults.cardColors(
-                    containerColor = Color(0xFFF44336)
-                ),
-                shape = RoundedCornerShape(12.dp),
-                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.trash),
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    BasicText(
-                        text = stringResource(R.string.apk_delete_download),
-                        style = typography().xs.semiBold.copy(color = Color.White)
-                    )
                 }
             }
         }
     }
-}
-                    // Auto-install option (when nothing is downloaded yet)
-              // Auto-install option (when nothing is downloaded yet)
-AnimatedVisibility(
-    visible = !parserFailed && !isDownloaded && !isDownloading && !isInstalling,
-    enter = fadeIn(animationSpec = tween(350)) + scaleIn(
-        animationSpec = tween(350),
-        initialScale = 0.9f
-    )
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { startAutoInstall() },
-        colors = CardDefaults.cardColors(
-            containerColor = Color(0xFF4CAF50)
-        ),
-        shape = RoundedCornerShape(12.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
+
+    @Composable
+    private fun OverviewPage(
+        currentVersion: String,
+        latestVersion: String,
+        build: GithubRelease.Build?,
+        onOpenChangelog: () -> Unit,
+        onDelete: () -> Unit,
+        onOpenFallback: () -> Unit
     ) {
-        Row(
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-        ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            UpdaterTopBar(
+                title = "Cubic Music updater",
+                subtitle = when {
+                    parserFailed -> "Update service needs your attention"
+                    isInstalling -> "Handing off to Android"
+                    isDownloaded -> "Ready to install"
+                    isDownloading -> "Downloading the latest version"
+                    else -> "A fresher build is ready"
+                },
+                iconRes = when {
+                    parserFailed -> R.drawable.alert
+                    isInstalling || isDownloaded -> R.drawable.install
+                    isDownloading -> R.drawable.download
+                    else -> R.drawable.update
+                },
+                showBack = false,
+                closeEnabled = !isDownloading && !isInstalling,
+                onBack = {},
+                onClose = { onDismiss() }
+            )
+
             Column(
-                modifier = Modifier.fillMaxWidth(0.8f)
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp)
             ) {
-                BasicText(
-                    text = stringResource(R.string.download_and_install),
-                    style = typography().s.semiBold.copy(color = Color.White),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                Spacer(Modifier.height(6.dp))
+
+                VersionHero(
+                    currentVersion = currentVersion,
+                    latestVersion = latestVersion,
+                    build = build
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-                BasicText(
-                    text = stringResource(R.string.apk_auto_download_install_hint),
-                    style = typography().xxs.copy(color = Color.White.copy(alpha = 0.9f)),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+
+                Spacer(Modifier.height(14.dp))
+
+                StatusSteps()
+
+                Spacer(Modifier.height(14.dp))
+
+                when {
+                    parserFailed -> ParserFailedCard(onOpenFallback)
+                    isInstalling -> InstallingCard()
+                    isDownloading -> DownloadingCard()
+                    isDownloaded -> ReadyCard(build)
+                    else -> UpdateReadyCard(build)
+                }
+
+                if (downloadFolderHasStaleUpdate && !isDownloading && !isDownloaded) {
+                    Spacer(Modifier.height(12.dp))
+                    StaleUpdateCard(onDelete)
+                }
+
+                lastDownloadError?.takeIf { it.isNotBlank() }?.let { error ->
+                    Spacer(Modifier.height(12.dp))
+                    MessageCard(
+                        iconRes = R.drawable.alert,
+                        title = "Download problem",
+                        body = error,
+                        tint = Color(0xFFFF6B6B)
+                    )
+                }
+
+                if (!parserFailed && changelogText.isNotBlank() && !isDownloading && !isInstalling) {
+                    Spacer(Modifier.height(12.dp))
+                    ChangelogPreview(changelogText, onOpenChangelog)
+                }
+
+                Spacer(Modifier.height(18.dp))
             }
-            Icon(
-                painter = painterResource(R.drawable.download),
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(28.dp)
+
+            BottomActions(
+                build = build,
+                onOpenChangelog = onOpenChangelog,
+                onDelete = onDelete,
+                onOpenFallback = onOpenFallback
             )
         }
     }
-}
 
-AnimatedVisibility(
-    visible = !parserFailed,
-    enter = fadeIn(animationSpec = tween(300)) + scaleIn(
-        animationSpec = tween(300),
-        initialScale = 0.95f
-    )
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (colorPalette() === PureBlackColorPalette || colorPalette() === ModernBlackColorPalette || colorPaletteMode == ColorPaletteMode.PitchBlack) {
-                Color(0xFF1A1A1A)
+    @Composable
+    private fun UpdaterTopBar(
+        title: String,
+        subtitle: String,
+        iconRes: Int,
+        showBack: Boolean,
+        closeEnabled: Boolean,
+        onBack: () -> Unit,
+        onClose: () -> Unit
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 18.dp, end = 12.dp, top = 16.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (showBack) {
+                RoundIconButton(
+                    iconRes = R.drawable.arrow_left,
+                    contentDescription = "Back",
+                    onClick = onBack
+                )
+                Spacer(Modifier.width(12.dp))
             } else {
-                colorPalette().background1
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(colorPalette().accent.copy(alpha = 0.13f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(iconRes),
+                        contentDescription = null,
+                        tint = colorPalette().accent,
+                        modifier = Modifier.size(23.dp)
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
             }
-        ),
-        shape = RoundedCornerShape(12.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+
+            Column(Modifier.weight(1f)) {
+                BasicText(
+                    text = title,
+                    style = typography().s.bold.copy(color = colorPalette().text),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                BasicText(
+                    text = subtitle,
+                    style = typography().xxs.copy(color = colorPalette().textSecondary),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (!showBack) {
+                Spacer(Modifier.width(8.dp))
+                RoundIconButton(
+                    iconRes = R.drawable.close,
+                    contentDescription = "Close",
+                    enabled = closeEnabled,
+                    onClick = onClose
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun RoundIconButton(
+        iconRes: Int,
+        contentDescription: String,
+        enabled: Boolean = true,
+        onClick: () -> Unit
+    ) {
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(CircleShape)
+                .background(colorPalette().background2)
+                .clickable(enabled = enabled, onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = contentDescription,
+                tint = if (enabled) colorPalette().text else colorPalette().textSecondary.copy(alpha = 0.35f),
+                modifier = Modifier.size(19.dp)
+            )
+        }
+    }
+
+    @Composable
+    private fun VersionHero(
+        currentVersion: String,
+        latestVersion: String,
+        build: GithubRelease.Build?
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = colorPalette().background2),
+            shape = RoundedCornerShape(24.dp)
+        ) {
+            Column(Modifier.padding(18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(58.dp)
+                            .clip(RoundedCornerShape(19.dp))
+                            .background(colorPalette().accent.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.update),
+                            contentDescription = null,
+                            tint = colorPalette().accent,
+                            modifier = Modifier.size(29.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        BasicText(
+                            text = "Keep the music fresh",
+                            style = typography().m.bold.copy(color = colorPalette().text)
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        BasicText(
+                            text = "Update Cubic Music without leaving the app.",
+                            style = typography().xs.copy(color = colorPalette().textSecondary)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(18.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    VersionPill("Installed", currentVersion, Modifier.weight(1f))
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 9.dp)
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(colorPalette().background2),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        BasicText(
+                            text = "→",
+                            style = typography().xs.bold.copy(color = colorPalette().accent)
+                        )
+                    }
+                    VersionPill("Latest", latestVersion, Modifier.weight(1f))
+                }
+
+                val releaseSize = when {
+                    totalBytes > 0L -> totalBytes
+                    build != null && build.size > 0u -> build.size.toLong()
+                    else -> 0L
+                }
+                if (releaseSize > 0L) {
+                    Spacer(Modifier.height(12.dp))
+                    BasicText(
+                        text = "Package size  •  ${formatBytes(releaseSize)}",
+                        style = typography().xxs.copy(color = colorPalette().textSecondary)
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun VersionPill(label: String, version: String, modifier: Modifier = Modifier) {
+        Column(
+            modifier = modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(colorPalette().background2)
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+        ) {
+            BasicText(
+                text = label,
+                style = typography().xxs.copy(color = colorPalette().textSecondary)
+            )
+            Spacer(Modifier.height(3.dp))
+            BasicText(
+                text = version.removePrefix("v"),
+                style = typography().xs.semiBold.copy(color = colorPalette().text),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+
+    @Composable
+    private fun StatusSteps() {
+        val activeIndex = when {
+            isInstalling -> 3
+            isDownloaded -> 2
+            isDownloading -> 1
+            else -> 0
+        }
+        val labels = listOf("Found", "Download", "Ready", "Install")
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            labels.forEachIndexed { index, label ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        modifier = Modifier
+                            .size(if (index == activeIndex) 28.dp else 24.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (index <= activeIndex) colorPalette().accent
+                                else colorPalette().background2
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        BasicText(
+                            text = if (index < activeIndex) "✓" else (index + 1).toString(),
+                            style = typography().xxs.bold.copy(
+                                color = if (index <= activeIndex) Color.White else colorPalette().textSecondary
+                            )
+                        )
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    BasicText(
+                        text = label,
+                        style = typography().xxs.copy(
+                            color = if (index <= activeIndex) colorPalette().text else colorPalette().textSecondary
+                        )
+                    )
+                }
+                if (index != labels.lastIndex) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 7.dp)
+                            .height(2.dp)
+                            .background(
+                                if (index < activeIndex) colorPalette().accent.copy(alpha = 0.8f)
+                                else colorPalette().background2
+                            )
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun UpdateReadyCard(build: GithubRelease.Build?) {
+        MessageCard(
+            iconRes = R.drawable.download,
+            title = "Update available",
+            body = build?.let {
+                if (it.size > 0u) "Ready to download ${formatBytes(it.size.toLong())}."
+                else "The latest Cubic Music package is ready to download."
+            } ?: "The latest Cubic Music package is ready to download.",
+            tint = colorPalette().accent
+        )
+    }
+
+    @Composable
+    private fun DownloadingCard() {
+        val animatedProgress by animateFloatAsState(
+            targetValue = downloadProgress.coerceIn(0f, 1f),
+            animationSpec = tween(220)
+        )
+        val percent = (animatedProgress * 100f).roundToInt().coerceIn(0, 100)
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = colorPalette().background2),
+            shape = RoundedCornerShape(22.dp)
+        ) {
+            Column(Modifier.padding(17.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(colorPalette().accent.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.download),
+                            contentDescription = null,
+                            tint = colorPalette().accent,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        BasicText(
+                            text = "Downloading update",
+                            style = typography().s.semiBold.copy(color = colorPalette().text)
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        BasicText(
+                            text = when {
+                                downloadedBytes > 0L && totalBytes > 0L ->
+                                    "${formatBytes(downloadedBytes)} of ${formatBytes(totalBytes)}"
+                                totalBytes > 0L -> "Preparing ${formatBytes(totalBytes)}"
+                                else -> "Preparing download…"
+                            },
+                            style = typography().xxs.copy(color = colorPalette().textSecondary)
+                        )
+                    }
+                    BasicText(
+                        text = "$percent%",
+                        style = typography().m.bold.copy(color = colorPalette().accent)
+                    )
+                }
+
+                Spacer(Modifier.height(15.dp))
+                SmoothProgressBar(animatedProgress)
+                Spacer(Modifier.height(9.dp))
+
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    BasicText(
+                        text = if (bytesPerSecond > 0L) "${formatBytes(bytesPerSecond)}/s" else "Starting…",
+                        style = typography().xxs.semiBold.copy(color = colorPalette().text)
+                    )
+                    Spacer(Modifier.weight(1f))
+                    BasicText(
+                        text = "You can cancel before installation",
+                        style = typography().xxs.copy(color = colorPalette().textSecondary)
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ReadyCard(build: GithubRelease.Build?) {
+        val size = when {
+            downloadedBytes > 0L -> downloadedBytes
+            build != null && build.size > 0u -> build.size.toLong()
+            else -> 0L
+        }
+        MessageCard(
+            iconRes = R.drawable.install,
+            title = "Ready to install",
+            body = if (size > 0L) {
+                "${formatBytes(size)} downloaded and verified. Android will confirm before replacing the current app."
+            } else {
+                "The update was downloaded and verified. Android will confirm before replacing the current app."
+            },
+            tint = Color(0xFF52C77B)
+        )
+    }
+
+    @Composable
+    private fun InstallingCard() {
+        MessageCard(
+            iconRes = R.drawable.install,
+            title = "Opening installer",
+            body = installationStep.ifBlank { "Preparing Android's package installer…" },
+            tint = Color(0xFF6EA8FE)
+        )
+    }
+
+    @Composable
+    private fun ParserFailedCard(onOpenFallback: () -> Unit) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = colorPalette().background2),
+            shape = RoundedCornerShape(22.dp)
+        ) {
+            Column(Modifier.padding(17.dp)) {
+                MessageHeader(
+                    iconRes = R.drawable.alert,
+                    title = "Couldn’t prepare in-app update",
+                    tint = Color(0xFFFFB454)
+                )
+                Spacer(Modifier.height(9.dp))
+                BasicText(
+                    text = "The version check did not return a usable APK. You can still open the official release page.",
+                    style = typography().xs.copy(color = colorPalette().textSecondary)
+                )
+                Spacer(Modifier.height(14.dp))
+                InlineAction(text = "Open official release", onClick = onOpenFallback)
+            }
+        }
+    }
+
+    @Composable
+    private fun StaleUpdateCard(onDelete: () -> Unit) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, Color(0xFFFFB454).copy(alpha = 0.28f), RoundedCornerShape(20.dp)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFB454).copy(alpha = 0.07f)),
+            shape = RoundedCornerShape(20.dp)
+        ) {
+            Row(
+                modifier = Modifier.padding(15.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.alert),
+                    contentDescription = null,
+                    tint = Color(0xFFFFB454),
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(Modifier.width(11.dp))
+                Column(Modifier.weight(1f)) {
+                    BasicText(
+                        text = "Old updater file found",
+                        style = typography().xs.semiBold.copy(color = colorPalette().text)
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    BasicText(
+                        text = "Remove it before downloading this version.",
+                        style = typography().xxs.copy(color = colorPalette().textSecondary)
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                InlineAction("Remove", onDelete)
+            }
+        }
+    }
+
+    @Composable
+    private fun MessageCard(iconRes: Int, title: String, body: String, tint: Color) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = colorPalette().background2),
+            shape = RoundedCornerShape(22.dp)
+        ) {
+            Column(Modifier.padding(17.dp)) {
+                MessageHeader(iconRes, title, tint)
+                Spacer(Modifier.height(9.dp))
+                BasicText(
+                    text = body,
+                    style = typography().xs.copy(color = colorPalette().textSecondary)
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun MessageHeader(iconRes: Int, title: String, tint: Color) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(tint.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            Spacer(Modifier.width(11.dp))
+            BasicText(
+                text = title,
+                style = typography().s.semiBold.copy(color = colorPalette().text)
+            )
+        }
+    }
+
+    @Composable
+    private fun SmoothProgressBar(progress: Float) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(7.dp)
+                .clip(CircleShape)
+                .background(colorPalette().background2)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(progress.coerceIn(0f, 1f))
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(colorPalette().accent)
+            )
+        }
+    }
+
+    @Composable
+    private fun ChangelogPreview(markdown: String, onOpenChangelog: () -> Unit) {
+        val preview = remember(markdown) {
+            markdown
+                .lines()
+                .map { it.trim().removePrefix("-").removePrefix("*").trim() }
+                .firstOrNull { it.isNotBlank() && !it.startsWith("#") }
+                .orEmpty()
+        }
+
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onOpenChangelog),
+            colors = CardDefaults.cardColors(containerColor = colorPalette().background2),
+            shape = RoundedCornerShape(22.dp)
+        ) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colorPalette().background2),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.changelog_list),
+                        contentDescription = null,
+                        tint = colorPalette().accent,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    BasicText(
+                        text = "What’s new",
+                        style = typography().xs.semiBold.copy(color = colorPalette().text)
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    BasicText(
+                        text = preview.ifBlank { "See the release notes for this version." },
+                        style = typography().xxs.copy(color = colorPalette().textSecondary),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                BasicText(
+                    text = "View",
+                    style = typography().xxs.semiBold.copy(color = colorPalette().accent)
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun BottomActions(
+        build: GithubRelease.Build?,
+        onOpenChangelog: () -> Unit,
+        onDelete: () -> Unit,
+        onOpenFallback: () -> Unit
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp)
+                .background(colorPalette().background1)
+                .padding(horizontal = 18.dp, vertical = 14.dp)
         ) {
-            BasicText(
-                text = stringResource(R.string.apk_folder_location, ApkInstallWorker.getDownloadFolderPath()),
-                style = typography().xs.medium.copy(color = colorPalette().text)
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            BasicText(
-                text = stringResource(
-                    when {
-                        downloadFolderHasStaleUpdate -> R.string.apk_folder_stale_update
-                        downloadFolderHasFiles -> R.string.apk_folder_has_files
-                        else -> R.string.apk_folder_empty
-                    }
-                ),
-                style = typography().xxs.copy(color = colorPalette().textSecondary)
-            )
-        }
-    }
-}
+            when {
+                parserFailed -> {
+                    UpdaterButton(
+                        text = "Open official release",
+                        iconRes = R.drawable.globe,
+                        primary = true,
+                        onClick = onOpenFallback
+                    )
+                }
 
-Spacer(modifier = Modifier.height(8.dp))
+                isInstalling -> {
+                    UpdaterButton(
+                        text = "Opening Android installer…",
+                        iconRes = R.drawable.install,
+                        primary = true,
+                        enabled = false,
+                        onClick = {}
+                    )
+                }
 
-Spacer(modifier = Modifier.height(if (isDownloading || isDownloaded || isInstalling || parserFailed) 8.dp else 5.dp))
+                isDownloading -> {
+                    UpdaterButton(
+                        text = "Cancel download",
+                        iconRes = R.drawable.close,
+                        primary = false,
+                        danger = true,
+                        onClick = { cancelDownload() }
+                    )
+                }
 
-                    // Option 1: Go to github page to download (only when not downloading/installing)
-                    AnimatedVisibility(
-                        visible = !parserFailed && !isDownloading && !isDownloaded && !isInstalling,
-                        enter = fadeIn(animationSpec = tween(400)) + scaleIn(
-                            animationSpec = tween(400),
-                            initialScale = 0.9f
+                isDownloaded -> {
+                    UpdaterButton(
+                        text = "Install update",
+                        iconRes = R.drawable.install,
+                        primary = true,
+                        onClick = { startInstallation() }
+                    )
+                    Spacer(Modifier.height(9.dp))
+                    Row(Modifier.fillMaxWidth()) {
+                        UpdaterButton(
+                            text = "Re-download",
+                            iconRes = R.drawable.download,
+                            primary = false,
+                            modifier = Modifier.weight(1f),
+                            onClick = { reDownloadApk() }
                         )
-                    ) {
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onDismiss()
-                                    val tagUrl = "${Repository.GITHUB}/${Repository.LATEST_TAG_URL}"
-                                    uriHandler.openUri(tagUrl)
-                                },
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (colorPalette() === PureBlackColorPalette || colorPalette() === ModernBlackColorPalette || colorPaletteMode == ColorPaletteMode.PitchBlack) {
-                                    Color(0xFF1A1A1A)
-                                } else {
-                                    colorPalette().background1
-                                }
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-                        ) {
-                            Row(
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp)
-                            ) {
-                                BasicText(
-                                    text = stringResource(R.string.open_the_github_releases_web_page_and_download_latest_version),
-                                    style = typography().xs.semiBold.copy(color = colorPalette().text),
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.fillMaxWidth(0.8f)
-                                )
-                                Icon(
-                                    painter = painterResource(R.drawable.globe),
-                                    contentDescription = null,
-                                    tint = colorPalette().accent,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(5.dp))
-
-                    // Option 2: Go straight to download page (MANUAL DOWNLOAD - ONLY when parser failed)
-                    AnimatedVisibility(
-                        visible = parserFailed,
-                        enter = fadeIn(animationSpec = tween(500)) + scaleIn(
-                            animationSpec = tween(500),
-                            initialScale = 0.9f
+                        Spacer(Modifier.width(9.dp))
+                        UpdaterButton(
+                            text = "Delete",
+                            iconRes = R.drawable.trash,
+                            primary = false,
+                            danger = true,
+                            modifier = Modifier.weight(1f),
+                            onClick = onDelete
                         )
-                    ) {
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onDismiss()
-                                    val defaultDownloadUrl = "${Repository.GITHUB}/${Repository.LATEST_TAG_URL}"
-                                    uriHandler.openUri(defaultDownloadUrl)
-                                },
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (colorPalette() === PureBlackColorPalette || colorPalette() === ModernBlackColorPalette || colorPaletteMode == ColorPaletteMode.PitchBlack) {
-                                    Color(0xFF1A1A1A)
-                                } else {
-                                    colorPalette().background1
-                                }
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-                        ) {
-                            Row(
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp)
-                            ) {
-                                BasicText(
-                                    text = stringResource(R.string.download_latest_version_from_github_you_will_find_the_file_in_the_notification_area_and_you_can_install_by_clicking_on_it),
-                                    style = typography().xs.semiBold.copy(color = colorPalette().text),
-                                    maxLines = 4,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.fillMaxWidth(0.8f)
-                                )
-                                Icon(
-                                    painter = painterResource(R.drawable.download),
-                                    contentDescription = null,
-                                    tint = colorPalette().accent,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                        }
                     }
+                }
 
-                    // Option 3: View Changelog (only when not downloading/installing and parser didn't fail)
-                    AnimatedVisibility(
-                        visible = !parserFailed && !isDownloading && !isInstalling && Updater.githubRelease?.body?.isNotEmpty() == true,
-                        enter = fadeIn(animationSpec = tween(600)) + scaleIn(
-                            animationSpec = tween(600),
-                            initialScale = 0.9f
+                else -> {
+                    UpdaterButton(
+                        text = if (build == null) "Open release" else "Download update",
+                        iconRes = if (build == null) R.drawable.globe else R.drawable.download,
+                        primary = true,
+                        onClick = if (build == null) onOpenFallback else ({ startAutoInstall() })
+                    )
+                    if (changelogText.isNotBlank()) {
+                        Spacer(Modifier.height(9.dp))
+                        UpdaterButton(
+                            text = "View what’s new",
+                            iconRes = R.drawable.changelog_list,
+                            primary = false,
+                            onClick = onOpenChangelog
                         )
-                    ) {
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    changelogText = Updater.githubRelease?.body ?: ""
-                                    showChangelog = true
-                                },
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (colorPalette() === PureBlackColorPalette || colorPalette() === ModernBlackColorPalette || colorPaletteMode == ColorPaletteMode.PitchBlack) {
-                                    Color(0xFF1A1A1A)
-                                } else {
-                                    colorPalette().background1
-                                }
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-                        ) {
-                            Row(
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp)
-                            ) {
-                                BasicText(
-                                    text = stringResource(R.string.view_changelog, Updater.githubRelease?.tagName ?: BuildConfig.VERSION_NAME),
-                                    style = typography().xs.semiBold.copy(color = colorPalette().text),
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.fillMaxWidth(0.8f)
-                                )
-                                Icon(
-                                    painter = painterResource(R.drawable.changelog_list),
-                                    contentDescription = null,
-                                    tint = colorPalette().accent,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Cancel/Close button
-                    AnimatedVisibility(
-                        visible = true,
-                        enter = fadeIn(animationSpec = tween(700)) + scaleIn(
-                            animationSpec = tween(700),
-                            initialScale = 0.9f
-                        )
-                    ) {
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onDismiss() },
-                            colors = CardDefaults.cardColors(
-                                containerColor = colorPalette().accent
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 16.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.close),
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    BasicText(
-                                        text = if (isDownloaded || parserFailed) "Close" else stringResource(R.string.cancel),
-                                        style = typography().s.semiBold.copy(color = Color.White)
-                                    )
-                                }
-                            }
-                        }
                     }
                 }
             }
         }
+    }
+
+    @Composable
+    private fun UpdaterButton(
+        text: String,
+        iconRes: Int,
+        primary: Boolean,
+        modifier: Modifier = Modifier,
+        danger: Boolean = false,
+        enabled: Boolean = true,
+        onClick: () -> Unit
+    ) {
+        val background = when {
+            !enabled -> colorPalette().background2
+            danger -> Color(0xFFFF5E68).copy(alpha = 0.13f)
+            primary -> colorPalette().accent
+            else -> colorPalette().background2
+        }
+        val foreground = when {
+            !enabled -> colorPalette().textSecondary.copy(alpha = 0.45f)
+            danger -> Color(0xFFFF6B73)
+            primary -> Color.White
+            else -> colorPalette().text
+        }
+
+        Card(
+            modifier = modifier
+                .fillMaxWidth()
+                .clickable(enabled = enabled, onClick = onClick),
+            colors = CardDefaults.cardColors(containerColor = background),
+            shape = RoundedCornerShape(18.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 15.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = foreground,
+                    modifier = Modifier.size(19.dp)
+                )
+                Spacer(Modifier.width(9.dp))
+                BasicText(
+                    text = text,
+                    style = typography().xs.semiBold.copy(color = foreground),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun InlineAction(text: String, onClick: () -> Unit) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(colorPalette().accent.copy(alpha = 0.12f))
+                .clickable(onClick = onClick)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            BasicText(
+                text = text,
+                style = typography().xxs.semiBold.copy(color = colorPalette().accent),
+                maxLines = 1
+            )
+        }
+    }
+
+    @Composable
+    private fun ChangelogPage(version: String, changelog: String, onBack: () -> Unit) {
+        Column(Modifier.fillMaxSize()) {
+            UpdaterTopBar(
+                title = "What’s new",
+                subtitle = "Version ${version.removePrefix("v")}",
+                iconRes = R.drawable.changelog_list,
+                showBack = true,
+                closeEnabled = true,
+                onBack = onBack,
+                onClose = {}
+            )
+
+            val sections = remember(changelog) { splitRemoteChangelog(changelog) }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 4.dp)
+            ) {
+                if (sections.isEmpty()) {
+                    MessageCard(
+                        iconRes = R.drawable.changelog_list,
+                        title = "No release notes",
+                        body = "There are no written changes for this version.",
+                        tint = colorPalette().accent
+                    )
+                } else {
+                    sections.forEachIndexed { index, section ->
+                        CollapsibleRemoteChangelogSection(
+                            section = section,
+                            expandedByDefault = index == 0
+                        )
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 14.dp)
+            ) {
+                UpdaterButton(
+                    text = "Back to update",
+                    iconRes = R.drawable.arrow_left,
+                    primary = true,
+                    onClick = onBack
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun DeleteConfirmPage(onBack: () -> Unit, onDelete: () -> Unit) {
+        Column(Modifier.fillMaxSize()) {
+            UpdaterTopBar(
+                title = "Remove update file?",
+                subtitle = "This only deletes the downloaded APK",
+                iconRes = R.drawable.trash,
+                showBack = true,
+                closeEnabled = true,
+                onBack = onBack,
+                onClose = {}
+            )
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(86.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFFF5E68).copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.trash),
+                        contentDescription = null,
+                        tint = Color(0xFFFF6670),
+                        modifier = Modifier.size(38.dp)
+                    )
+                }
+                Spacer(Modifier.height(20.dp))
+                BasicText(
+                    text = "Delete downloaded update?",
+                    style = typography().m.bold.copy(color = colorPalette().text),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                BasicText(
+                    text = "Cubic Music itself will not be removed. You’ll simply need to download this update again before installing it.",
+                    style = typography().xs.copy(color = colorPalette().textSecondary),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 14.dp)
+            ) {
+                UpdaterButton(
+                    text = "Delete file",
+                    iconRes = R.drawable.trash,
+                    primary = false,
+                    danger = true,
+                    onClick = onDelete
+                )
+                Spacer(Modifier.height(9.dp))
+                UpdaterButton(
+                    text = "Keep it",
+                    iconRes = R.drawable.arrow_left,
+                    primary = true,
+                    onClick = onBack
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun formatBytes(bytes: Long): String {
+        if (bytes <= 0L) return "0 B"
+        return Formatter.formatShortFileSize(LocalContext.current, bytes)
     }
 }

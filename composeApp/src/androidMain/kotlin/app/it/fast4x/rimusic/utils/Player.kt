@@ -74,7 +74,10 @@ private fun MediaItem.isPlaybackSourceValid(): Boolean {
 private fun Player.sanitizedPlaybackQueue(mediaItems: List<MediaItem>): List<MediaItem> =
     mediaItems.mapNotNull { item ->
         val cleanedItem = item.cleaned
-        if (!cleanedItem.isPlayable() || !cleanedItem.isPlaybackSourceValid()) {
+        if (BlockedArtists.blocksSong(cleanedItem.asSong)) {
+            Timber.d("Dropping blocked media item from queue mediaId=%s", item.mediaId)
+            null
+        } else if (!cleanedItem.isPlayable() || !cleanedItem.isPlaybackSourceValid()) {
             Timber.w("Dropping invalid media item from queue mediaId=%s", item.mediaId)
             null
         } else {
@@ -173,6 +176,10 @@ private fun MediaItem.hasOfflinePlayableSource(context: Context): Boolean {
 
 private fun ensurePlayableOrNotify(mediaItem: MediaItem): Boolean {
     val context = appContext()
+    if (BlockedArtists.blocksSong(mediaItem.asSong)) {
+        Toaster.w(BlockedArtists.blockedPlaybackMessage(mediaItem.asSong))
+        return false
+    }
     if (mediaItem.mediaId.isBlank() && mediaItem.localConfiguration?.uri == null) {
         Toaster.w("This song has an invalid source")
         Timber.w("Blocked playback for invalid media item with empty mediaId and URI")
@@ -198,12 +205,26 @@ fun Player.safeSetMediaItem(mediaItem: MediaItem, resetPosition: Boolean = true)
 fun Player.safeSetMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long): Boolean =
     run {
         val sanitizedItems = sanitizedPlaybackQueue(mediaItems)
-        val safeIndex = findPlayableStartIndex(sanitizedItems, startIndex)
+        // Filtering blocked/invalid entries shifts indexes. Keep the requested song,
+        // or move to the next allowed song if that one was filtered out.
+        val requestedId = mediaItems.getOrNull(startIndex)?.mediaId
+        val requestedIndex = sanitizedItems.indexOfFirst { it.mediaId == requestedId }
+        val nextAllowedIndex = mediaItems.drop((startIndex + 1).coerceAtLeast(0))
+            .firstNotNullOfOrNull { original ->
+                sanitizedItems.indexOfFirst { it.mediaId == original.mediaId }
+                    .takeIf { it >= 0 }
+            }
+        val safeIndex = when {
+            requestedIndex >= 0 -> requestedIndex
+            nextAllowedIndex != null -> nextAllowedIndex
+            else -> findPlayableStartIndex(sanitizedItems, 0)
+        }
         if (sanitizedItems.isEmpty() || safeIndex < 0) {
             Timber.w("safeSetMediaItems blocked empty or invalid queue requestedSize=%s startIndex=%s", mediaItems.size, startIndex)
             return@run false
         }
-        runCatching { setMediaItems(sanitizedItems, safeIndex, startPositionMs) }
+        val safeStartPositionMs = if (requestedIndex >= 0) startPositionMs else C.TIME_UNSET
+        runCatching { setMediaItems(sanitizedItems, safeIndex, safeStartPositionMs) }
             .onFailure { Timber.e(it, "safeSetMediaItems failed at index=%s size=%s", safeIndex, sanitizedItems.size) }
             .isSuccess
     }
@@ -288,7 +309,7 @@ fun Player.shuffleQueue() {
 fun Player.playAtMedia(mediaItems: List<MediaItem>, mediaId: String) {
     Log.d("mediaItem-playAtMedia","${mediaItems.size}")
     if (mediaItems.isEmpty()) return
-    val itemIndex = findMediaItemIndexById(mediaId)
+    val itemIndex = mediaItems.indexOfFirst { it.mediaId == mediaId }
 
     Log.d("mediaItem-playAtMedia",itemIndex.toString())
     if (!safeSetMediaItems(mediaItems, itemIndex, C.TIME_UNSET)) return
@@ -343,6 +364,7 @@ fun Player.forcePlay(mediaItem: MediaItem) {
 }
 
 fun Player.playVideo(mediaItem: MediaItem) {
+    if (!ensurePlayableOrNotify(mediaItem)) return
     if (!mediaItem.cleaned.isPlaybackSourceValid()) {
         skipBrokenMediaItem("playVideo invalid source")
         return
@@ -372,9 +394,25 @@ fun Player.playAtIndex(mediaItemIndex: Int) {
 @SuppressLint("Range")
 @UnstableApi
 fun Player.forcePlayAtIndex(mediaItems: List<MediaItem>, mediaItemIndex: Int) {
+    val requestedItem = mediaItems.getOrNull(mediaItemIndex)
+    if (requestedItem != null && BlockedArtists.blocksSong(requestedItem.asSong)) {
+        Toaster.w(BlockedArtists.blockedPlaybackMessage(requestedItem.asSong))
+        return
+    }
+    val requestedMediaId = requestedItem?.mediaId
     val cleanedMediaItems = sanitizedPlaybackQueue(mediaItems)
     if ( cleanedMediaItems.isEmpty() ) return
-    val safeIndex = findPlayableStartIndex(cleanedMediaItems, mediaItemIndex)
+    // Sanitizing drops invalid/duplicate rows. Preserve the tapped song's identity
+    // instead of reusing its old index, which can start a different download.
+    val selectedIndex = requestedMediaId?.let { id ->
+        cleanedMediaItems.indexOfFirst { it.mediaId == id }
+    } ?: -1
+    if (requestedMediaId != null && selectedIndex < 0) {
+        Timber.w("Selected media item was rejected during queue sanitation mediaId=%s", requestedMediaId)
+        Toaster.w("This song is not playable")
+        return
+    }
+    val safeIndex = findPlayableStartIndex(cleanedMediaItems, selectedIndex)
     if (safeIndex < 0) return
     val selectedItem = cleanedMediaItems.getOrNull(safeIndex) ?: return
     if (!ensurePlayableOrNotify(selectedItem)) return
@@ -417,10 +455,24 @@ fun Player.playPrevious() {
     play()
 }
 
-@UnstableApi
+private fun String.queueMediaIdentity(): String =
+    substringAfterLast('/')
+        .substringBefore('?')
+        .trim()
+
+private fun Player.containsQueueMediaId(mediaId: String): Boolean {
+    val identity = mediaId.queueMediaIdentity()
+    if (identity.isBlank()) return false
+    return (0 until mediaItemCount).any { index ->
+        getMediaItemAt(index).mediaId.queueMediaIdentity() == identity
+    }
+}
+
 fun Player.addNext(mediaItem: MediaItem, context: Context? = null) {
+    if (BlockedArtists.blocksSong(mediaItem.asSong)) return
     if (context != null && excludeMediaItem(mediaItem, context)) return
     if (!mediaItem.cleaned.isPlaybackSourceValid()) return
+    if (currentMediaItem?.mediaId?.queueMediaIdentity() == mediaItem.mediaId.queueMediaIdentity()) return
 
     val itemIndex = findMediaItemIndexById(mediaItem.mediaId)
     if (itemIndex >= 0) removeMediaItem(itemIndex)
@@ -437,6 +489,9 @@ fun Player.addNext(mediaItems: List<MediaItem>, context: Context? = null) {
     val filteredMediaItems = if (context != null) excludeMediaItems(mediaItems, context)
     else mediaItems
     val cleanedMediaItems = sanitizedPlaybackQueue(filteredMediaItems)
+        .filterNot { mediaItem ->
+            mediaItem.mediaId.queueMediaIdentity() == currentMediaItem?.mediaId?.queueMediaIdentity()
+        }
 
     cleanedMediaItems.forEach { mediaItem ->
         val itemIndex = findMediaItemIndexById(mediaItem.mediaId)
@@ -458,11 +513,13 @@ fun Player.addNext(mediaItems: List<MediaItem>, context: Context? = null) {
 
 
 fun Player.enqueue(mediaItem: MediaItem, context: Context? = null) {
-     if (context != null && excludeMediaItem(mediaItem, context)) return
+    if (BlockedArtists.blocksSong(mediaItem.asSong)) return
+    if (context != null && excludeMediaItem(mediaItem, context)) return
     if (!mediaItem.cleaned.isPlaybackSourceValid()) return
 
-    val itemIndex = findMediaItemIndexById(mediaItem.mediaId)
-    if (itemIndex >= 0) removeMediaItem(itemIndex)
+    if (playbackState != Player.STATE_IDLE && playbackState != Player.STATE_ENDED &&
+        containsQueueMediaId(mediaItem.mediaId)
+    ) return
 
     if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
         forcePlay(mediaItem)
@@ -481,7 +538,14 @@ fun Player.enqueue(mediaItems: List<MediaItem>, context: Context? = null) {
     if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
         forcePlayFromBeginning(cleanedMediaItems)
     } else {
-        addMediaItems(mediaItemCount, cleanedMediaItems)
+        val existingIds = (0 until mediaItemCount)
+            .map { index -> getMediaItemAt(index).mediaId.queueMediaIdentity() }
+            .filter(String::isNotBlank)
+            .toSet()
+        val newItems = cleanedMediaItems.filterNot { mediaItem ->
+            mediaItem.mediaId.queueMediaIdentity() in existingIds
+        }
+        if (newItems.isNotEmpty()) addMediaItems(mediaItemCount, newItems)
     }
 }
 
