@@ -1,0 +1,10 @@
+diff --git a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/enums/PlayerSurfaceStyle.kt b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/enums/PlayerSurfaceStyle.kt
+--- a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/enums/PlayerSurfaceStyle.kt
++++ b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/enums/PlayerSurfaceStyle.kt
+@@ -9,5 +9,6 @@ enum class PlayerSurfaceStyle(
+ ) : TextView {
+     Standard(R.string.player_surface_standard),
+     Liquid(R.string.player_surface_liquid),
++    Cassette(R.string.player_surface_cassette),
+     FuckSpotify(R.string.player_surface_fuck_spotify)
+ }

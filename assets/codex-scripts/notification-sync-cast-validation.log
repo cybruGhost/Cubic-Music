@@ -1,0 +1,161 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.2/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+Reusing configuration cache.
+> Task :invidious:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :ktor-client-brotli:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :ktor-client-brotli:compileKotlin UP-TO-DATE
+> Task :ktor-client-brotli:compileJava NO-SOURCE
+> Task :ktor-client-brotli:processResources NO-SOURCE
+> Task :ktor-client-brotli:classes UP-TO-DATE
+> Task :ktor-client-brotli:jar UP-TO-DATE
+> Task :invidious:compileKotlin UP-TO-DATE
+> Task :invidious:compileJava NO-SOURCE
+> Task :invidious:processResources NO-SOURCE
+> Task :invidious:classes UP-TO-DATE
+> Task :invidious:jar UP-TO-DATE
+> Task :oldtube:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :piped:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :piped:compileKotlin UP-TO-DATE
+> Task :piped:compileJava NO-SOURCE
+> Task :piped:processResources NO-SOURCE
+> Task :piped:classes UP-TO-DATE
+> Task :piped:jar UP-TO-DATE
+> Task :oldtube:compileKotlin UP-TO-DATE
+> Task :oldtube:compileJava NO-SOURCE
+> Task :oldtube:processResources NO-SOURCE
+> Task :oldtube:classes UP-TO-DATE
+> Task :oldtube:jar UP-TO-DATE
+> Task :kugou:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :kugou:compileKotlin UP-TO-DATE
+> Task :kugou:compileJava NO-SOURCE
+> Task :kugou:processResources NO-SOURCE
+> Task :kugou:classes UP-TO-DATE
+> Task :kugou:jar UP-TO-DATE
+> Task :lrclib:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :lrclib:compileKotlin UP-TO-DATE
+> Task :lrclib:compileJava NO-SOURCE
+> Task :lrclib:processResources NO-SOURCE
+> Task :lrclib:classes UP-TO-DATE
+> Task :lrclib:jar UP-TO-DATE
+> Task :betterlyrics:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :betterlyrics:preBuild UP-TO-DATE
+> Task :betterlyrics:preReleaseBuild UP-TO-DATE
+> Task :betterlyrics:generateReleaseResValues UP-TO-DATE
+> Task :betterlyrics:generateReleaseResources UP-TO-DATE
+> Task :betterlyrics:packageReleaseResources UP-TO-DATE
+> Task :betterlyrics:parseReleaseLocalResources UP-TO-DATE
+> Task :betterlyrics:generateReleaseRFile UP-TO-DATE
+> Task :betterlyrics:compileReleaseKotlin UP-TO-DATE
+> Task :betterlyrics:javaPreCompileRelease UP-TO-DATE
+> Task :betterlyrics:compileReleaseJavaWithJavac NO-SOURCE
+> Task :betterlyrics:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :betterlyrics:processReleaseJavaRes UP-TO-DATE
+> Task :composeApp:buildKotlinToolingMetadata UP-TO-DATE
+> Task :betterlyrics:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :composeApp:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :composeApp:convertXmlValueResourcesForAndroidMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForAndroidMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForAndroidMain NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForAndroidMain NO-SOURCE
+> Task :composeApp:convertXmlValueResourcesForCommonMain UP-TO-DATE
+> Task :composeApp:copyNonXmlValueResourcesForCommonMain UP-TO-DATE
+> Task :composeApp:prepareComposeResourcesTaskForCommonMain UP-TO-DATE
+> Task :composeApp:generateResourceAccessorsForCommonMain UP-TO-DATE
+> Task :composeApp:generateActualResourceCollectorsForAndroidMain UP-TO-DATE
+> Task :composeApp:generateComposeResClass UP-TO-DATE
+> Task :composeApp:generateExpectResourceCollectorsForCommonMain UP-TO-DATE
+> Task :composeApp:preBuild UP-TO-DATE
+> Task :composeApp:preFullBuild UP-TO-DATE
+> Task :composeApp:generateFullBuildConfig UP-TO-DATE
+> Task :composeApp:convertXmlValueResourcesForAndroidFull NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForAndroidFull NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForAndroidFull NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForAndroidFull NO-SOURCE
+> Task :betterlyrics:compileReleaseLibraryResources UP-TO-DATE
+> Task :betterlyrics:writeReleaseAarMetadata UP-TO-DATE
+> Task :composeApp:checkFullAarMetadata UP-TO-DATE
+> Task :composeApp:generateFullResValues UP-TO-DATE
+> Task :composeApp:mapFullSourceSetPaths
+> Task :betterlyrics:extractReleaseSupportedLocales UP-TO-DATE
+> Task :composeApp:extractFullSupportedLocales
+> Task :composeApp:generateFullLocaleConfig UP-TO-DATE
+> Task :composeApp:generateFullResources
+> Task :composeApp:mergeFullResources
+> Task :composeApp:packageFullResources
+> Task :composeApp:parseFullLocalResources UP-TO-DATE
+> Task :composeApp:createFullCompatibleScreenManifests UP-TO-DATE
+> Task :betterlyrics:extractDeepLinksRelease UP-TO-DATE
+> Task :betterlyrics:processReleaseManifest UP-TO-DATE
+> Task :composeApp:extractDeepLinksFull UP-TO-DATE
+> Task :composeApp:processFullMainManifest UP-TO-DATE
+> Task :composeApp:processFullManifest UP-TO-DATE
+> Task :composeApp:processFullManifestForPackage UP-TO-DATE
+> Task :composeApp:processFullResources UP-TO-DATE
+> Task :composeApp:kspFullKotlinAndroid
+> Task :composeApp:compileFullKotlinAndroid
+w: file:///C:/Users/User/Desktop/backupcubic-main/composeApp/src/androidMain/kotlin/app/cubic/android/cast/CastStreamRelay.kt:107:37 'val allNetworks: Array<(out) Network!>' is deprecated. Deprecated in Java.
+w: file:///C:/Users/User/Desktop/backupcubic-main/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/service/modern/PlayerInitializer.kt:9:8 'interface MediaSourceFactory : Any, MediaSource.Factory' is deprecated. Deprecated in Java.
+w: file:///C:/Users/User/Desktop/backupcubic-main/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/service/modern/PlayerInitializer.kt:19:29 'interface MediaSourceFactory : Any, MediaSource.Factory' is deprecated. Deprecated in Java.
+w: file:///C:/Users/User/Desktop/backupcubic-main/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/service/modern/PlayerServiceModern.kt:72:8 'interface MediaSourceFactory : Any, MediaSource.Factory' is deprecated. Deprecated in Java.
+w: file:///C:/Users/User/Desktop/backupcubic-main/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/service/modern/PlayerServiceModern.kt:305:52 'interface MediaSourceFactory : Any, MediaSource.Factory' is deprecated. Deprecated in Java.
+w: file:///C:/Users/User/Desktop/backupcubic-main/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/components/themed/PlaylistsMenu.kt:269:20 'val LocalClipboardManager: ProvidableCompositionLocal<ClipboardManager>' is deprecated. Use LocalClipboard instead which supports suspend functions.
+w: file:///C:/Users/User/Desktop/backupcubic-main/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/donate/DonateScreen.kt:85:37 'val Icons.Outlined.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.ArrowBack.
+w: file:///C:/Users/User/Desktop/backupcubic-main/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/donate/DonateScreen.kt:159:46 'val Icons.Outlined.OpenInNew: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.OpenInNew.
+w: file:///C:/Users/User/Desktop/backupcubic-main/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/donate/DonateScreen.kt:416:29 'val Icons.Outlined.OpenInNew: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.OpenInNew.
+
+> Task :composeApp:javaPreCompileFull UP-TO-DATE
+> Task :composeApp:compileFullJavaWithJavac UP-TO-DATE
+> Task :composeApp:bundleFullClassesToRuntimeJar
+> Task :composeApp:bundleFullClassesToCompileJar
+> Task :composeApp:convertXmlValueResourcesForAndroidUnitTest NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForAndroidUnitTest NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForAndroidUnitTest NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForAndroidUnitTest NO-SOURCE
+> Task :composeApp:convertXmlValueResourcesForAndroidUnitTestFull NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForAndroidUnitTestFull NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForAndroidUnitTestFull NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForAndroidUnitTestFull NO-SOURCE
+> Task :composeApp:convertXmlValueResourcesForCommonTest NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForCommonTest NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForCommonTest NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForCommonTest NO-SOURCE
+The message received from the daemon indicates that the daemon has disappeared.
+Build request sent: Build{id=a4337df2-3257-4703-92ce-bf13ab859dae, currentDir=C:\Users\User\Desktop\backupcubic-main}
+Attempting to read last messages from the daemon log...
+Daemon pid: 38608
+  log file: C:\Users\User\.gradle\daemon\8.14.2\daemon-38608.out.log
+----- Last 20 lines from daemon log file - daemon-38608.out.log -----
+2026-09-06T02:16:26.372+0300 [DEBUG] [org.gradle.launcher.daemon.server.SynchronizedDispatchConnection] thread 35: dispatching org.gradle.launcher.daemon.protocol.BuildStarted@264470b8
+2026-09-06T02:16:26.374+0300 [DEBUG] [org.gradle.launcher.daemon.server.exec.EstablishBuildEnvironment] Configuring env variables: [USERDOMAIN_ROAMINGPROFILE, PROCESSOR_LEVEL, GIT_PAGER, ALLUSERSPROFILE, CODEX_MCP_NODE_PATH, PROCESSOR_ARCHITECTURE, ANDROID_HOME, PSModulePath, SystemDrive, GH_PAGER, CODEX_APP_TOOLS_PIPE_PATH, COLORTERM, NODE_REPL_TRUSTED_BROWSER_CLIENT_SHA256S, DIRNAME, USERNAME, ProgramFiles(x86), CODEX_INTERNAL_ORIGINATOR_OVERRIDE, APP_HOME, CODEX_SAGE_BACKFILL_TRACKER_TAB_REUSE, CODEX_SANDBOX_NETWORK_DISABLED, DEFAULT_JVM_OPTS, PATHEXT, DriverData, PAGER, CODEX_PERMISSION_PROFILE, LOG_FORMAT, ProgramData, ProgramW6432, HOMEPATH, LC_ALL, PROCESSOR_IDENTIFIER, ProgramFiles, PUBLIC, windir, LC_CTYPE, CODEX_SESSION_ID, ZES_ENABLE_SYSMAN, LOCALAPPDATA, USERDOMAIN, LOGONSERVER, JAVA_HOME, PROMPT, RUST_LOG, WPSCLI_HOME, TERM, LANG, OneDrive, =C:, APPDATA, JAVA_EXE, CODEX_THREAD_ID, NO_COLOR, CODEX_CI, CommonProgramFiles, Path, OS, COMPUTERNAME, PROCESSOR_REVISION, CLASSPATH, CommonProgramW6432, ComSpec, APP_BASE_NAME, SystemRoot, TEMP, HOMEDRIVE, USERPROFILE, TMP, CommonProgramFiles(x86), NUMBER_OF_PROCESSORS]
+2026-09-06T02:16:26.382+0300 [DEBUG] [org.gradle.launcher.daemon.server.exec.LogToClient] About to start relaying all logs to the client via the connection.
+2026-09-06T02:16:26.382+0300 [INFO] [org.gradle.launcher.daemon.server.exec.LogToClient] The client will now receive all logging from the daemon (pid: 38608). The daemon log file: C:\Users\User\.gradle\daemon\8.14.2\daemon-38608.out.log
+2026-09-06T02:16:26.383+0300 [DEBUG] [org.gradle.launcher.daemon.server.exec.RequestStopIfSingleUsedDaemon] Requesting daemon stop after processing Build{id=a4337df2-3257-4703-92ce-bf13ab859dae, currentDir=C:\Users\User\Desktop\backupcubic-main}
+2026-09-06T02:16:26.383+0300 [LIFECYCLE] [org.gradle.launcher.daemon.server.DaemonStateCoordinator] Daemon will be stopped at the end of the build 
+2026-09-06T02:16:26.384+0300 [DEBUG] [org.gradle.launcher.daemon.server.DaemonStateCoordinator] Stop as soon as idle requested. The daemon is busy
+2026-09-06T02:16:26.384+0300 [DEBUG] [org.gradle.launcher.daemon.server.DaemonStateCoordinator] daemon stop has been requested. Sleeping until state changes.
+2026-09-06T02:16:26.384+0300 [DEBUG] [org.gradle.launcher.daemon.server.exec.ExecuteBuild] The daemon has started executing the build.
+2026-09-06T02:16:26.385+0300 [DEBUG] [org.gradle.launcher.daemon.server.exec.ExecuteBuild] Executing build with daemon context: DefaultDaemonContext[uid=ceed680d-c285-4805-a2ef-3b773f94632b,javaHome=C:\Program Files\Eclipse Adoptium\jdk-21.0.11.10-hotspot,javaVersion=21,javaVendor=Eclipse Adoptium,daemonRegistryDir=C:\Users\User\.gradle\daemon,pid=38608,idleTimeout=120000,priority=NORMAL,applyInstrumentationAgent=true,nativeServicesMode=ENABLED,daemonOpts=-XX:MaxMetaspaceSize=1024M,-Xmx5120M,-Dfile.encoding=UTF-8,-Duser.country=US,-Duser.language=en,-Duser.variant]
+Reusing configuration cache.
+w: file:///C:/Users/User/Desktop/backupcubic-main/composeApp/src/androidMain/kotlin/app/cubic/android/cast/CastStreamRelay.kt:107:37 'val allNetworks: Array<(out) Network!>' is deprecated. Deprecated in Java.
+w: file:///C:/Users/User/Desktop/backupcubic-main/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/service/modern/PlayerInitializer.kt:9:8 'interface MediaSourceFactory : Any, MediaSource.Factory' is deprecated. Deprecated in Java.
+w: file:///C:/Users/User/Desktop/backupcubic-main/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/service/modern/PlayerInitializer.kt:19:29 'interface MediaSourceFactory : Any, MediaSource.Factory' is deprecated. Deprecated in Java.
+w: file:///C:/Users/User/Desktop/backupcubic-main/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/service/modern/PlayerServiceModern.kt:72:8 'interface MediaSourceFactory : Any, MediaSource.Factory' is deprecated. Deprecated in Java.
+w: file:///C:/Users/User/Desktop/backupcubic-main/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/service/modern/PlayerServiceModern.kt:305:52 'interface MediaSourceFactory : Any, MediaSource.Factory' is deprecated. Deprecated in Java.
+w: file:///C:/Users/User/Desktop/backupcubic-main/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/components/themed/PlaylistsMenu.kt:269:20 'val LocalClipboardManager: ProvidableCompositionLocal<ClipboardManager>' is deprecated. Use LocalClipboard instead which supports suspend functions.
+w: file:///C:/Users/User/Desktop/backupcubic-main/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/donate/DonateScreen.kt:85:37 'val Icons.Outlined.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.ArrowBack.
+w: file:///C:/Users/User/Desktop/backupcubic-main/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/donate/DonateScreen.kt:159:46 'val Icons.Outlined.OpenInNew: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.OpenInNew.
+w: file:///C:/Users/User/Desktop/backupcubic-main/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/donate/DonateScreen.kt:416:29 'val Icons.Outlined.OpenInNew: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.OpenInNew.----- End of the daemon log -----
+
+JVM crash log found: file:///C:/Users/User/Desktop/backupcubic-main/hs_err_pid38608.log
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Gradle build daemon disappeared unexpectedly (it may have been killed or may have crashed)
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+> Task :composeApp:compileFullUnitTestKotlinAndroid

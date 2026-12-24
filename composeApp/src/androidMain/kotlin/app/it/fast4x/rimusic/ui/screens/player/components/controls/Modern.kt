@@ -77,7 +77,6 @@ import app.it.fast4x.rimusic.utils.dropShadow
 import app.it.fast4x.rimusic.utils.effectRotationKey
 import app.it.fast4x.rimusic.utils.getLikeState
 import app.it.fast4x.rimusic.utils.getUnlikedIcon
-import app.it.fast4x.rimusic.utils.jumpPreviousKey
 import app.it.fast4x.rimusic.utils.playNext
 import app.it.fast4x.rimusic.utils.playPrevious
 import app.it.fast4x.rimusic.utils.playerBackgroundColorsKey
@@ -396,7 +395,6 @@ fun ControlsModern(
         targetValue = if (isRotated) 360F else 0f,
         animationSpec = tween(durationMillis = 200), label = ""
     )
-    var jumpPrevious by rememberPreference(jumpPreviousKey, "3")
 
   if (playerPlayButtonType != PlayerPlayButtonType.Disabled) {
       CustomElevatedButton(
@@ -410,11 +408,7 @@ fun ControlsModern(
                   indication = ripple(bounded = true),
                   interactionSource = remember { MutableInteractionSource() },
                   onClick = {
-                      if (jumpPrevious == "") jumpPrevious = "0"
-                      if(!binder.player.hasPreviousMediaItem() || (jumpPrevious != "0" && binder.player.currentPosition > jumpPrevious.toInt()*1000)){
-                          binder.player.seekTo(0)
-                      }
-                      else binder.player.playPrevious()
+                      binder.playPreviousOrReplay()
                       if (effectRotationEnabled) isRotated = !isRotated
                   },
                   onLongClick = {}
@@ -661,11 +655,7 @@ fun ControlsModern(
                           interactionSource = null,
                           indication = null,
                           onClick = {
-                              if (jumpPrevious == "") jumpPrevious = "0"
-                              if(!binder.player.hasPreviousMediaItem() || (jumpPrevious != "0" && binder.player.currentPosition > jumpPrevious.toInt()*1000)){
-                                  binder.player.seekTo(0)
-                              }
-                              else binder.player.playPrevious()
+                              binder.playPreviousOrReplay()
                               if (effectRotationEnabled) isRotated = !isRotated
                           },
                           onLongClick = {}

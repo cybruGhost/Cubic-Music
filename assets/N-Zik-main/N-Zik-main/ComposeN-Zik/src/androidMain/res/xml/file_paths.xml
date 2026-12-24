@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <external-files-path
+        name="nzik_updates"
+        path="Download/nzik_updates/" />
+    <files-path
+        name="app_covers"
+        path="app_covers/" />
+    <cache-path
+        name="shared_rewind"
+        path="shared_rewind/" />
+</paths>

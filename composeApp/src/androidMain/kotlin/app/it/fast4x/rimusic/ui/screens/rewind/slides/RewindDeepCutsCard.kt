@@ -134,7 +134,7 @@ fun RewindDeepCutsCard(
                                 )
                             }
                             Text(
-                                text = "${formatRewindNumber(song.playCount.toLong())}×",
+                                text = "${formatRewindNumber(song.minutes)} min",
                                 color = RewindCream.copy(alpha = 0.76f),
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Black
@@ -148,7 +148,7 @@ fun RewindDeepCutsCard(
 
             RewindReveal(active, 900) {
                 Text(
-                    text = "Your next five most-played songs.",
+                    text = "Your next five most-listened songs.",
                     color = RewindInk.copy(alpha = 0.60f),
                     fontSize = 10.sp,
                     lineHeight = 14.sp,

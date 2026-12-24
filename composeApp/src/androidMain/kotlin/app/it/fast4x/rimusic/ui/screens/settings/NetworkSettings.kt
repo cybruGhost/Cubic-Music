@@ -1,5 +1,10 @@
 package app.it.fast4x.rimusic.ui.screens.settings
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.fadeIn
@@ -38,6 +43,7 @@ import app.it.fast4x.rimusic.utils.autoDownloadSongWhenLikedKey
 import app.it.fast4x.rimusic.utils.isConnectionMeteredEnabledKey
 import app.it.fast4x.rimusic.utils.imageQualityFormatKey
 import app.it.fast4x.rimusic.enums.ImageQualityFormat
+import app.it.fast4x.rimusic.enums.MobileDataMode
 import app.it.fast4x.rimusic.utils.navigationBarPositionKey
 import app.it.fast4x.rimusic.utils.rememberPreference
 import app.it.fast4x.rimusic.enums.AudioQualityFormat
@@ -48,7 +54,10 @@ import app.kreate.android.me.knighthat.coil.*
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.awaitCancellation
 import app.it.fast4x.rimusic.utils.isConnectionMetered
+import app.it.fast4x.rimusic.utils.mobileDataModeKey
+import app.it.fast4x.rimusic.utils.MobileDataPolicy
 
 @ExperimentalAnimationApi
 @UnstableApi
@@ -62,17 +71,53 @@ fun NetworkSettings(
     var autoDownloadSongWhenAlbumBookmarked by rememberPreference(autoDownloadSongWhenAlbumBookmarkedKey, false)
     var audioQualityFormat by rememberPreference(audioQualityFormatKey, AudioQualityFormat.Auto)
     var imageQualityFormat by rememberPreference(imageQualityFormatKey, ImageQualityFormat.Auto)
+    var mobileDataMode by rememberPreference(mobileDataModeKey, MobileDataMode.Automatic)
     var restartService by rememberSaveable { mutableStateOf(false) }
     var showAudioQualityDialog by rememberSaveable { mutableStateOf(false) }
     var showImageQualityDialog by rememberSaveable { mutableStateOf(false) }
+    var showMobileDataDialog by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     
     var navigationBarPosition by rememberPreference(navigationBarPositionKey, NavigationBarPosition.Bottom)
 
-    val networkQuality by produceState(initialValue = ImageCacheFactory.getCurrentNetworkQuality()) {
+    val networkQuality by produceState(
+        initialValue = ImageCacheFactory.getCurrentNetworkQuality(),
+        mobileDataMode,
+        imageQualityFormat,
+    ) {
         while (true) {
             value = ImageCacheFactory.getCurrentNetworkQuality()
             delay(5000) // Refresh every 5 seconds
+        }
+    }
+
+    val connectionType by produceState(MobileDataPolicy.connectionType(context), context) {
+        val connectivityManager =
+            context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        if (connectivityManager == null) return@produceState
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            private fun refresh() {
+                value = MobileDataPolicy.connectionType(context)
+            }
+
+            override fun onAvailable(network: Network) = refresh()
+            override fun onLost(network: Network) = refresh()
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = refresh()
+        }
+        val registered = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+            runCatching { connectivityManager.registerDefaultNetworkCallback(callback) }.isSuccess
+        value = MobileDataPolicy.connectionType(context)
+        if (registered) {
+            try {
+                awaitCancellation()
+            } finally {
+                runCatching { connectivityManager.unregisterNetworkCallback(callback) }
+            }
+        } else {
+            while (true) {
+                value = MobileDataPolicy.connectionType(context)
+                delay(5000)
+            }
         }
     }
 
@@ -111,6 +156,23 @@ fun NetworkSettings(
             title = stringResource(R.string.network_status),
             icon = R.drawable.network,
             content = {
+                OtherInfoSettingsEntry(
+                    title = "Current connection",
+                    text = when (connectionType) {
+                        MobileDataPolicy.ConnectionType.MobileData ->
+                            "Mobile data — ${when (mobileDataMode) {
+                                MobileDataMode.Automatic -> "Automatic"
+                                MobileDataMode.DataSaver -> "Data Saver"
+                                MobileDataMode.HighQuality -> "High Quality"
+                            }} is active"
+                        MobileDataPolicy.ConnectionType.Wifi -> "Wi-Fi — mobile data setting is inactive"
+                        MobileDataPolicy.ConnectionType.Ethernet -> "Ethernet — mobile data setting is inactive"
+                        MobileDataPolicy.ConnectionType.Offline -> "Offline"
+                        MobileDataPolicy.ConnectionType.Other -> "Other network — mobile data setting is inactive"
+                    },
+                    icon = R.drawable.network,
+                )
+
                 val detectedText = when(networkQuality) {
                     ImageCacheFactory.NetworkQuality.LOW -> stringResource(R.string.network_quality_low)
                     ImageCacheFactory.NetworkQuality.MEDIUM -> stringResource(R.string.network_quality_medium)
@@ -118,10 +180,11 @@ fun NetworkSettings(
                 }
                 
                 // Image Status
-                val imageStatusText = if (imageQualityFormat == ImageQualityFormat.Auto) {
+                val effectiveImageQuality = MobileDataPolicy.effectiveImageQuality(context, imageQualityFormat)
+                val imageStatusText = if (effectiveImageQuality == ImageQualityFormat.Auto) {
                     stringResource(R.string.audio_quality_auto_fmt, detectedText)
                 } else {
-                    when(imageQualityFormat) {
+                    when(effectiveImageQuality) {
                         ImageQualityFormat.High -> stringResource(R.string.audio_quality_format_high)
                         ImageQualityFormat.Medium -> stringResource(R.string.audio_quality_format_medium)
                         ImageQualityFormat.Low -> stringResource(R.string.audio_quality_format_low)
@@ -136,15 +199,15 @@ fun NetworkSettings(
                 )
                 
                 // Audio Status
-                val audioStatusText = if (audioQualityFormat == AudioQualityFormat.Auto) {
-                    val effectiveAudioQuality = if (isConnectionMeteredEnabled && context.isConnectionMetered()) {
-                        stringResource(R.string.audio_quality_format_medium)
-                    } else {
-                        stringResource(R.string.audio_quality_format_high)
-                    }
-                    stringResource(R.string.audio_quality_auto_fmt, effectiveAudioQuality)
+                val effectiveAudioQuality = MobileDataPolicy.effectiveAudioQuality(
+                    context = context,
+                    configured = audioQualityFormat,
+                    connectionMetered = context.isConnectionMetered(),
+                )
+                val audioStatusText = if (effectiveAudioQuality == AudioQualityFormat.Auto) {
+                    stringResource(R.string.audio_quality_auto_fmt, detectedText)
                 } else {
-                    when(audioQualityFormat) {
+                    when(effectiveAudioQuality) {
                         AudioQualityFormat.High -> stringResource(R.string.audio_quality_format_high)
                         AudioQualityFormat.Medium -> stringResource(R.string.audio_quality_format_medium)
                         AudioQualityFormat.Low -> stringResource(R.string.audio_quality_format_low)
@@ -240,6 +303,26 @@ fun NetworkSettings(
             )
         }
 
+        if (showMobileDataDialog) {
+            ValueSelectorDialog(
+                title = "Mobile data",
+                values = MobileDataMode.entries,
+                selectedValue = mobileDataMode,
+                onValueSelected = {
+                    mobileDataMode = it
+                    showMobileDataDialog = false
+                },
+                onDismiss = { showMobileDataDialog = false },
+                valueText = {
+                    when (it) {
+                        MobileDataMode.Automatic -> "Automatic"
+                        MobileDataMode.DataSaver -> "Data Saver"
+                        MobileDataMode.HighQuality -> "High Quality"
+                    }
+                },
+            )
+        }
+
         Spacer(modifier = Modifier.height(16.dp))
 
         // Connection Settings Section
@@ -247,6 +330,17 @@ fun NetworkSettings(
             title = stringResource(R.string.connection_settings),
             icon = R.drawable.network,
             content = {
+                OtherSettingsEntry(
+                    title = "Mobile data",
+                    text = when (mobileDataMode) {
+                        MobileDataMode.Automatic -> "Automatic — up to medium quality on metered mobile data"
+                        MobileDataMode.DataSaver -> "Data Saver — low audio, small images, no automatic downloads or Canvas"
+                        MobileDataMode.HighQuality -> "High Quality — prefer the best available quality"
+                    },
+                    icon = R.drawable.network,
+                    onClick = { showMobileDataDialog = true },
+                )
+
                 OtherSwitchSettingEntry(
                     title = stringResource(R.string.enable_connection_metered),
                     text = stringResource(R.string.info_enable_connection_metered),

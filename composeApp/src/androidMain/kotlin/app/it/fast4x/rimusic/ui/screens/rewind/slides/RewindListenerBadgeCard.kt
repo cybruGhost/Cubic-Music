@@ -96,6 +96,7 @@ fun RewindListenerBadgeCard(
                         .weight(1f),
                     contentAlignment = Alignment.Center
                 ) {
+                    RewindIdentityOrbit(active, badge.tier, Modifier.size(badgeSize + 48.dp))
                     RewindReveal(active, 320, scaleFrom = 0.66f) {
                         Box(
                             modifier = Modifier

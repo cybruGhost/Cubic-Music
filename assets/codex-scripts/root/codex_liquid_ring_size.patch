@@ -1,0 +1,6 @@
+diff --git a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
+--- a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
++++ b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
+@@ -448 +448 @@
+-    val ringBoxSize = artWidth + 40.dp
++    val ringBoxSize = artWidth + 36.dp

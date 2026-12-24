@@ -1,0 +1,18 @@
+New:
+- "Browsing" status in Discord Rich Presence
+- YouTube login information added back
+
+Improved:
+- Optimized Discord RPC performance
+- Improved YouTube login
+- Innertube can read info from YouTube cookies
+
+Fixed:
+- Fixed streaming failures from PoToken
+- Fixed 400 errors on fallback YouTube clients
+- Auto stream refresh on HTTP 403
+- Fixed Discord RPC timestamps and logout
+- Fixed Quick Picks, anonymous mode, playback when logged out
+
+Special Thanks:
+- Thanks to the Metrolist team.

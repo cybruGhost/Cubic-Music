@@ -127,17 +127,23 @@ import app.it.fast4x.rimusic.utils.isPipedEnabledKey
 import app.it.fast4x.rimusic.utils.manageDownload
 import app.it.fast4x.rimusic.utils.parentalControlEnabledKey
 import app.it.fast4x.rimusic.utils.PlaybackContextStore
+import app.it.fast4x.rimusic.utils.isPlayable
+import app.it.fast4x.rimusic.utils.playbackVideoIdOrNull
 import app.it.fast4x.rimusic.utils.recommendationsNumberKey
 import app.it.fast4x.rimusic.utils.rememberPreference
 import app.it.fast4x.rimusic.utils.removeFromPipedPlaylist
+import app.it.fast4x.rimusic.utils.resolveDiscoverySong
 import app.it.fast4x.rimusic.utils.saveImageToInternalStorage
 import app.it.fast4x.rimusic.utils.semiBold
 import app.it.fast4x.rimusic.utils.showFloatingIconKey
 import app.it.fast4x.rimusic.utils.syncSongsInPipedPlaylist
 import app.it.fast4x.rimusic.utils.thumbnailRoundnessKey
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -208,6 +214,67 @@ fun LocalPlaylistSongs(
 
     fun getSongs() = if (itemSelector.isActive) itemSelector.toList() else itemsOnDisplay
     fun getMediaItems() = getSongs().map( Song::asMediaItem )
+
+    var pendingImportedPlayback by remember { mutableStateOf<Job?>(null) }
+
+    fun playPlaylistSong(song: Song, index: Int) {
+        pendingImportedPlayback?.cancel()
+
+        val mediaItem = song.asMediaItem
+        if (mediaItem.isPlayable()) {
+            binder?.stopRadio()
+            PlaybackContextStore.set(
+                context.getString(R.string.playing_from_playlist),
+                playlist?.name.orEmpty()
+            )
+            binder?.player?.forcePlayAtIndex(
+                itemsOnDisplay.map(Song::asMediaItem),
+                index
+            )
+            return
+        }
+
+        pendingImportedPlayback = coroutineScope.launch {
+            Toaster.i(R.string.loading_please_wait)
+            val resolvedSong = song.resolveDiscoverySong(searchVideos = true)
+            if (resolvedSong == null || resolvedSong.asMediaItem.playbackVideoIdOrNull() == null) {
+                Toaster.w(R.string.find_no_playable_matches)
+                return@launch
+            }
+
+            // Keep the playlist order, but replace the tapped placeholder before
+            // queue sanitation. Other valid rows remain queued and playback can
+            // start immediately without waiting to resolve the whole import.
+            val resolvedQueue = itemsOnDisplay.map { queuedSong ->
+                if (queuedSong.id == song.id) resolvedSong else queuedSong
+            }
+
+            binder?.stopRadio()
+            PlaybackContextStore.set(
+                context.getString(R.string.playing_from_playlist),
+                playlist?.name.orEmpty()
+            )
+            binder?.player?.forcePlayAtIndex(
+                resolvedQueue.map(Song::asMediaItem),
+                index
+            )
+
+            // Remember the match at the same playlist position. The next tap is
+            // immediate and the imported playlist no longer retains a dead row.
+            val previousMap = withContext(Dispatchers.IO) {
+                Database.songPlaylistMapTable.findById(song.id, playlistId).first()
+            }
+            Database.asyncTransaction {
+                songTable.upsert(resolvedSong)
+                if (previousMap != null) {
+                    songPlaylistMapTable.deleteBySongId(song.id, playlistId)
+                    songPlaylistMapTable.upsert(
+                        listOf(previousMap.copy(songId = resolvedSong.id))
+                    )
+                }
+            }
+        }
+    }
 
     val search = Search(lazyListState)
     val shuffle = SongShuffler ( ::getSongs )
@@ -322,30 +389,17 @@ fun LocalPlaylistSongs(
         }
     )
 
+    var isPlaylistSyncing by remember { mutableStateOf(false) }
     fun sync() {
         playlist?.let {
             if (it.isYoutubePlaylist && !it.browseId.isNullOrBlank()) {
-                Database.asyncTransaction {
-                    runBlocking(Dispatchers.IO) {
-                        withContext(Dispatchers.IO) {
-                            Innertube.playlistPage(
-                                BrowseBody(
-                                    browseId = it.browseId
-                                        ?: ""
-                                )
-                            )
-                                ?.completed()
-                        }
-                    }?.getOrNull()?.let { remotePlaylist ->
-                        songPlaylistMapTable.clear( playlistId )
-
-                        remotePlaylist.songsPage
-                                      ?.items
-                                      ?.map(Innertube.SongItem::asMediaItem)
-                                      ?.let { mediaItems ->
-                                          mapIgnore( it, *mediaItems.toTypedArray() )
-                                      }
-                    }
+                if (isPlaylistSyncing) return
+                isPlaylistSyncing = true
+                Toaster.i(R.string.syncing)
+                app.it.fast4x.rimusic.utils.requestYtmPrivatePlaylistSync(it, playlistId) { synced ->
+                    if (synced) Toaster.s(R.string.ytm_playlists_synced)
+                    else Toaster.e(R.string.ytm_playlists_sync_failed)
+                    isPlaylistSyncing = false
                 }
             } else if (it.name.startsWith(PIPED_PREFIX, true)) {
                 syncSongsInPipedPlaylist(
@@ -533,6 +587,11 @@ fun LocalPlaylistSongs(
     }
 
     var autosync by rememberPreference(autosyncKey, false)
+    LaunchedEffect(autosync, playlist?.id, playlist?.browseId) {
+        if (autosync && playlist?.isYoutubePlaylist == true && !playlist?.browseId.isNullOrBlank()) {
+            sync()
+        }
+    }
 
     val thumbnailRoundness by rememberPreference(
         thumbnailRoundnessKey,
@@ -762,7 +821,9 @@ fun LocalPlaylistSongs(
                             this.add( positionLock )
 
                         this.add( downloadAllDialog )
-                        this.add( deleteDownloadsDialog )
+                        // Keep playlist deletion visible on the playlist's own toolbar.
+                        // Removing downloaded copies is a separate action in the overflow menu.
+                        this.add( deleteDialog )
                         this.add( itemSelector )
                         this.add( playNext )
                         this.add( enqueue )
@@ -774,17 +835,13 @@ fun LocalPlaylistSongs(
                         }
                         this.add( renameDialog )
                         this.add( renumberDialog )
-                        this.add( deleteDialog )
+                        this.add( deleteDownloadsDialog )
                         this.add( exportDialog )
                         this.add( thumbnailPicker )
                         this.add( resetThumbnail )
                         this.add( resetCache )
                     }
                 )
-
-                if (autosync && playlist?.isYoutubePlaylist == true && !playlist?.browseId.isNullOrBlank()) {
-                    sync()
-                }
 
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -934,15 +991,7 @@ fun LocalPlaylistSongs(
                                 }
                             },
                             onClick = {
-                                binder?.stopRadio()
-                                PlaybackContextStore.set(
-                                    context.getString(R.string.playing_from_playlist),
-                                    playlist?.name.orEmpty()
-                                )
-                                binder?.player?.forcePlayAtIndex(
-                                    itemsOnDisplay.map( Song::asMediaItem ),
-                                    index
-                                )
+                                playPlaylistSong(song, index)
 
                                 /*
                                     Due to the small size of checkboxes,

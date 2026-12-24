@@ -1,0 +1,236 @@
+diff --git a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/home/apple/AppleHomeScreen.kt b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/home/apple/AppleHomeScreen.kt
+--- a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/home/apple/AppleHomeScreen.kt
++++ b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/home/apple/AppleHomeScreen.kt
+@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
+ import androidx.compose.foundation.layout.Spacer
+ import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxHeight
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.height
+ import androidx.compose.foundation.layout.padding
+@@ -53,11 +54,13 @@ import androidx.navigation.NavController
+ import app.it.fast4x.rimusic.LocalPlayerServiceBinder
+ import app.it.fast4x.rimusic.colorPalette
++import app.it.fast4x.rimusic.enums.NavRoutes
+ import app.it.fast4x.rimusic.extensions.youtubelogin.YouTubeRequestThrottler
+ import app.it.fast4x.rimusic.extensions.youtubelogin.YouTubeSessionStore
+ import app.it.fast4x.rimusic.extensions.youtubelogin.YtmHomeSection
+ import app.it.fast4x.rimusic.extensions.youtubelogin.YtmHomeSectionItem
+ import app.it.fast4x.rimusic.extensions.youtubelogin.YtmSessionApi
+ import app.it.fast4x.rimusic.models.Song
++import app.it.fast4x.rimusic.models.toUiMood
+ import app.it.fast4x.rimusic.repository.QuickPicksRepository
+ import app.it.fast4x.rimusic.ui.screens.home.HomeFeedSessionCache
+ import app.it.fast4x.rimusic.ui.screens.settings.isYouTubeLoggedIn
+@@ -198,6 +201,15 @@ private fun isAppleMadeForYouSection(title: String): Boolean {
+         "fresh find" in normalized
+ }
+ 
++private fun isAppleTasteArtistSection(title: String): Boolean {
++    val normalized = title.trim().lowercase()
++    return "similar artist" in normalized ||
++        "artists you may like" in normalized ||
++        "recommended artist" in normalized ||
++        "music channel" in normalized ||
++        "because you listen" in normalized
++}
++
+ private fun Song.toAppleMadeForYouItem(): AppleHomeItem? =
+     takeIf { song -> song.id.isYouTubeVideoId() && song.title.isNotBlank() }
+         ?.let { song ->
+@@ -298,6 +310,8 @@ fun AppleHomeScreen(
+     var sections by remember { mutableStateOf<List<AppleHomeSection>>(emptyList()) }
+     var madeForYouItems by remember { mutableStateOf<List<AppleHomeItem>>(emptyList()) }
+     var newReleases by remember { mutableStateOf<List<AppleHomeItem>>(emptyList()) }
++    var tasteArtists by remember { mutableStateOf<List<AppleHomeItem>>(emptyList()) }
++    var moods by remember { mutableStateOf<List<Innertube.Mood.Item>>(emptyList()) }
+     var isLoading by remember { mutableStateOf(true) }
+     var isRefreshing by remember { mutableStateOf(false) }
+     var refreshGeneration by remember { mutableIntStateOf(0) }
+@@ -379,18 +393,33 @@ fun AppleHomeScreen(
+                         ?.let { items -> AppleHomeSection(section.title, items) }
+                 }
+ 
+-            sections = mergeAppleHomeSections(
++            val mergedSections = mergeAppleHomeSections(
+                 authenticatedSections,
+                 publicSections,
+                 guestSections,
+             )
++            sections = mergedSections
++            tasteArtists = mergedSections
++                .filter { section -> isAppleTasteArtistSection(section.title) }
++                .flatMap(AppleHomeSection::items)
++                .filter { item ->
++                    item.kind == AppleHomeItemKind.Artist &&
++                        item.title.isNotBlank() &&
++                        item.destinationId.isNotBlank()
++                }
++                .distinctBy(AppleHomeItem::stableId)
++                .take(18)
+             madeForYouItems = casualMadeForYou.await()
+                 .mapNotNull(Song::toAppleMadeForYouItem)
+                 .distinctBy(AppleHomeItem::stableId)
+                 .take(12)
+-            newReleases = discover.await()
++            val discoverPage = discover.await()
++            newReleases = discoverPage
+                 ?.newReleaseAlbums
+                 .orEmpty()
+                 .mapNotNull { album -> album.toAppleHomeItem() }
+                 .distinctBy(AppleHomeItem::stableId)
++            moods = discoverPage
++                ?.moods
++                .orEmpty()
++                .filter { mood -> mood.title.isNotBlank() && mood.endpoint.browseId != null }
++                .distinctBy { mood -> mood.endpoint.params ?: mood.endpoint.browseId ?: mood.title }
+         }
+     }
+@@ -421,14 +450,18 @@ fun AppleHomeScreen(
+         )
+     }
+     val playlistSections = sections
+-        .filterNot { section -> isAppleMadeForYouSection(section.title) }
++        .filterNot { section ->
++            isAppleMadeForYouSection(section.title) || isAppleTasteArtistSection(section.title)
++        }
+         .mapNotNull { section ->
+             section.items.filter { item -> item.kind == AppleHomeItemKind.Playlist }
+                 .takeIf(List<AppleHomeItem>::isNotEmpty)
+                 ?.let { items -> AppleHomeSection(section.title, items) }
+         }
+     val remainingSections = sections
+-        .filterNot { section -> isAppleMadeForYouSection(section.title) }
++        .filterNot { section ->
++            isAppleMadeForYouSection(section.title) || isAppleTasteArtistSection(section.title)
++        }
+         .mapNotNull { section ->
+             section.items.filterNot { item -> item.kind == AppleHomeItemKind.Playlist }
+                 .takeIf(List<AppleHomeItem>::isNotEmpty)
+@@ -443,6 +476,13 @@ fun AppleHomeScreen(
+         ),
+     )
+ 
++    val hasAppleHomeContent =
++        madeForYouItems.isNotEmpty() ||
++            newReleases.isNotEmpty() ||
++            playlistSections.isNotEmpty() ||
++            remainingSections.isNotEmpty() ||
++            tasteArtists.isNotEmpty() ||
++            moods.isNotEmpty()
++
+     PullToRefreshBox(
+         isRefreshing = isRefreshing,
+         onRefresh = {
+@@ -453,7 +493,7 @@ fun AppleHomeScreen(
+         },
+         modifier = Modifier.fillMaxSize(),
+     ) {
+-        if (isLoading && sections.isEmpty() && newReleases.isEmpty()) {
++        if (isLoading && !hasAppleHomeContent) {
+             CircularProgressIndicator(
+                 color = colorPalette().accent,
+                 modifier = Modifier.align(Alignment.Center),
+@@ -517,7 +557,34 @@ fun AppleHomeScreen(
+                     )
+                 }
+ 
+-                if (sections.isEmpty() && newReleases.isEmpty()) {
++                if (tasteArtists.isNotEmpty()) {
++                    item(key = "apple-taste-artists") {
++                        AppleHomeSectionRow(
++                            section = AppleHomeSection(
++                                title = stringResource(R.string.artists_for_your_taste),
++                                items = tasteArtists,
++                            ),
++                            onItemClick = { item -> onArtistClick(item.destinationId) },
++                        )
++                    }
++                }
++
++                if (moods.isNotEmpty()) {
++                    item(key = "apple-moods-and-genres") {
++                        AppleMoodCatalog(
++                            moods = moods,
++                            onTitleClick = { navController.navigate(NavRoutes.moodsPage.name) },
++                            onMoodClick = { mood ->
++                                navController.currentBackStackEntry
++                                    ?.savedStateHandle
++                                    ?.set("mood", mood.toUiMood())
++                                navController.navigate(NavRoutes.mood.name)
++                            },
++                        )
++                    }
++                }
++
++                if (!hasAppleHomeContent) {
+                     item(key = "apple-empty") {
+                         GlassPanel(
+                             modifier = Modifier
+@@ -539,6 +606,68 @@ fun AppleHomeScreen(
+     }
+ }
+ 
++@Composable
++private fun AppleMoodCatalog(
++    moods: List<Innertube.Mood.Item>,
++    onTitleClick: () -> Unit,
++    onMoodClick: (Innertube.Mood.Item) -> Unit,
++) {
++    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
++        Text(
++            text = stringResource(R.string.moods_and_genres),
++            color = colorPalette().text,
++            fontSize = 21.sp,
++            lineHeight = 25.sp,
++            fontWeight = FontWeight.Bold,
++            maxLines = 2,
++            overflow = TextOverflow.Ellipsis,
++            modifier = Modifier
++                .padding(horizontal = 20.dp)
++                .clickable(onClick = onTitleClick),
++        )
++        LazyRow(
++            contentPadding = PaddingValues(horizontal = 20.dp),
++            horizontalArrangement = Arrangement.spacedBy(12.dp),
++        ) {
++            items(
++                items = moods.take(18),
++                key = { mood -> mood.endpoint.params ?: mood.endpoint.browseId ?: mood.title },
++            ) { mood ->
++                val shape = RoundedCornerShape(8.dp)
++                Box(
++                    modifier = Modifier
++                        .width(180.dp)
++                        .height(76.dp)
++                        .clip(shape)
++                        .background(colorPalette().background1)
++                        .border(1.dp, colorPalette().text.copy(alpha = 0.10f), shape)
++                        .clickable { onMoodClick(mood) },
++                ) {
++                    Box(
++                        modifier = Modifier
++                            .width(6.dp)
++                            .fillMaxHeight()
++                            .background(Color(mood.stripeColor))
++                    )
++                    Text(
++                        text = mood.title,
++                        color = colorPalette().text,
++                        fontSize = 15.sp,
++                        lineHeight = 18.sp,
++                        fontWeight = FontWeight.SemiBold,
++                        maxLines = 2,
++                        overflow = TextOverflow.Ellipsis,
++                        modifier = Modifier
++                            .align(Alignment.CenterStart)
++                            .padding(start = 20.dp, end = 12.dp),
++                    )
++                }
++            }
++        }
++    }
++}
++
+ /**
+  * A frosted, translucent surface: soft gradient fill + a hairline highlight border

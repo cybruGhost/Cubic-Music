@@ -1,0 +1,15 @@
+New:
+- Min SDK 24, target SDK 37
+
+Improved:
+- Centralized HTTP network architecture (NetworkClientFactory)
+- More stable YouTube streaming (PoToken + PlayerJs extractor)
+
+Fixed:
+- Fixed infinite retry loops on HTTP 403 (server restriction)
+- Fixed missing warnings for restricted/unplayable tracks
+- Removed obsolete newpipe-extractor dependency
+- Fixed YouTube login not used in parts of the app
+
+Special Thanks:
+- Metrolist source code helped fix the issues: https://github.com/MetrolistGroup

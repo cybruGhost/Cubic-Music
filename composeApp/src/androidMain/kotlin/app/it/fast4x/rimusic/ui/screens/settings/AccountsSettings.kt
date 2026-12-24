@@ -129,6 +129,7 @@ import app.kreate.android.me.knighthat.utils.Toaster
 import timber.log.Timber
 import app.it.fast4x.rimusic.typography
 import app.kreate.android.me.knighthat.component.dialog.RestartAppDialog
+import app.cubic.android.lastfm.LastFmSettingsCard
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @OptIn(ExperimentalMaterial3Api::class)
@@ -379,9 +380,7 @@ AnimatedVisibility(
                         nextSession
                     )
                     Toaster.i("${linkedAccount.accountName.ifBlank { "YouTube account" }} is now active")
-                    scope.launch(Dispatchers.IO) {
-                        syncSelectedYtmAccountData()
-                    }
+                    app.it.fast4x.rimusic.utils.requestYtmAccountSync(force = true)
                     restartService = true
                 }.onFailure {
                     Timber.w(it, "AccountsSettings: switch_account failed")
@@ -439,6 +438,7 @@ AnimatedVisibility(
                         onCheckedChange = {
                             isYouTubeLoginEnabled = it
                             if (!it) {
+                                app.it.fast4x.rimusic.utils.cancelPendingYtmSync()
                                 YouTubeSessionStore.clearAllSessions(context)
                                 visitorData = ""
                                 dataSyncId = ""
@@ -718,12 +718,12 @@ AnimatedVisibility(
                                             )
                                             applySession(switchedSession)
                                             clearAccountScopedUiCaches()
+                                            app.it.fast4x.rimusic.utils.requestYtmAccountSync(force = true)
                                             scope.launch {
                                                 linkedAccounts = markActiveLinkedAccounts(
                                                     YtmSessionApi.listAccounts(cookie).getOrDefault(emptyList()),
                                                     switchedSession
                                                 )
-                                                syncSelectedYtmAccountData()
                                             }
                                             restartService = true
                                             Toaster.i("Reused saved YouTube session")
@@ -835,6 +835,18 @@ AnimatedVisibility(
                     }
                 }
             )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        AnimatedVisibility(
+            visible = true,
+            enter = fadeIn(animationSpec = tween(700)) + scaleIn(
+                animationSpec = tween(700),
+                initialScale = 0.9f
+            )
+        ) {
+            LastFmSettingsCard()
         }
 
         Spacer(modifier = Modifier.height(16.dp))

@@ -1,0 +1,27 @@
+*.iml
+.gradle
+/local.properties
+/app/release/
+/Television/release/
+.idea/
+.kotlin/
+.DS_Store
+/build
+*/build
+/captures
+.externalNativeBuild
+.cxx
+/app/.cxx
+local.properties
+*.log
+*.keystore
+*.jks
+
+# Temp & foreign scripts
+.env
+*.session
+*.session-journal
+__pycache__/
+*.pyc
+media_downloads/
+logs/

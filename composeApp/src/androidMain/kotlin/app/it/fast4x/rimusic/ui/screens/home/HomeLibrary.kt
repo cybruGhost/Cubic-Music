@@ -119,12 +119,6 @@ fun HomeLibrary(
 ) {
     // Essentials
     val lazyGridState = rememberLazyGridState()
-    val syncScope = rememberCoroutineScope()
-
-    suspend fun repairYtmScope() {
-        YouTubeSessionStore.applyCurrentSession()
-            ?.let { YtmSessionApi.ensureScopedSession(it) }
-    }
 
     // Non-vital
     var playlistType by rememberPreference(playlistTypeKey, PlaylistsType.Playlist)
@@ -206,8 +200,7 @@ fun HomeLibrary(
 
     LaunchedEffect(playlistType) {
         if (playlistType == PlaylistsType.YTPlaylist) {
-            repairYtmScope()
-            syncSelectedYtmAccountData()
+            app.it.fast4x.rimusic.utils.requestYtmPlaylistLibrarySync()
         }
     }
     // START - New playlist
@@ -227,10 +220,13 @@ fun HomeLibrary(
     }
 
     val sync = autoSyncToolbutton(R.string.sync) {
-        syncScope.launch {
-            repairYtmScope()
-            val synced = syncSelectedYtmAccountData()
-            if (!synced) Toaster.i("No new YouTube Music changes were synced")
+        Toaster.i(R.string.syncing)
+        app.it.fast4x.rimusic.utils.requestYtmPlaylistLibrarySync(force = true) { synced ->
+            if (synced) {
+                Toaster.s(R.string.ytm_playlists_synced)
+            } else {
+                Toaster.e(R.string.ytm_playlists_sync_failed)
+            }
         }
     }
 
@@ -300,7 +296,11 @@ fun HomeLibrary(
 
                 LazyVerticalGrid(
                     state = lazyGridState,
-                    columns = GridCells.Adaptive( itemSize.size.dp ),
+                    // Each playlist tile also has 16dp of horizontal padding on
+                    // both sides. Account for it when selecting column count;
+                    // otherwise Medium requests three 130dp tiles in ~411dp and
+                    // Compose clips/squeezes the middle-size artwork.
+                    columns = GridCells.Adaptive(itemSize.size.dp + 32.dp),
                     modifier = Modifier
                         .background(colorPalette().background0)
                         .fillMaxSize(),
@@ -346,7 +346,9 @@ fun HomeLibrary(
                             thumbnailSizePx = itemSize.size.px,
                             alternative = true,
                             modifier = Modifier
-                                .fillMaxSize()
+                                // ItemContainer applies the selected Small/Medium/Big
+                                // width. fillMaxSize() here forced every playlist to
+                                // expand to its grid cell and made Small look Large.
                                 .animateItem(fadeInSpec = null, fadeOutSpec = null)
                                 .clickable(onClick = {
                                     search.hideIfEmpty()

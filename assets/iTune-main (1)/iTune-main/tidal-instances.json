@@ -1,0 +1,19 @@
+{
+  "instances": [
+    {
+      "url": "https://itune-tidal-relay.darkxvenom44.workers.dev",
+      "label": "iTune Tidal Relay",
+      "verified": true
+    },
+    {
+      "url": "https://tracks.monochrome.st",
+      "label": "Monochrome Tracks",
+      "verified": false
+    },
+    {
+      "url": "https://api.monochrome.tf",
+      "label": "Monochrome (official)",
+      "verified": false
+    }
+  ]
+}

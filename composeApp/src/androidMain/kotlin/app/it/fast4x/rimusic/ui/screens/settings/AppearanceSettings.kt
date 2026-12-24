@@ -85,6 +85,7 @@ import app.it.fast4x.rimusic.utils.enableWallpaperKey
 import app.it.fast4x.rimusic.utils.expandedplayerKey
 import app.it.fast4x.rimusic.utils.expandedplayertoggleKey
 import app.it.fast4x.rimusic.utils.fadingedgeKey
+import app.it.fast4x.rimusic.utils.glassNavigationBarKey
 import app.it.fast4x.rimusic.utils.iconLikeTypeKey
 import app.it.fast4x.rimusic.utils.isAtLeastAndroid7
 import app.it.fast4x.rimusic.utils.isLandscape
@@ -285,9 +286,9 @@ fun DefaultAppearanceSettings() {
     playerTimelineType = PlayerTimelineType.FakeAudioBar
     var playerThumbnailSize by rememberPreference(
         playerThumbnailSizeKey,
-        PlayerThumbnailSize.Big
+        PlayerThumbnailSize.Biggest
     )
-    playerThumbnailSize = PlayerThumbnailSize.Big
+    playerThumbnailSize = PlayerThumbnailSize.Biggest
     var playerTimelineSize by rememberPreference(
         playerTimelineSizeKey,
         PlayerTimelineSize.Biggest
@@ -471,11 +472,11 @@ fun AppearanceSettings(
     var playerTimelineType by rememberPreference(playerTimelineTypeKey, PlayerTimelineType.FakeAudioBar)
     var playerThumbnailSize by rememberPreference(
         playerThumbnailSizeKey,
-        PlayerThumbnailSize.Big
+        PlayerThumbnailSize.Biggest
     )
     var playerThumbnailSizeL by rememberPreference(
         playerThumbnailSizeLKey,
-        PlayerThumbnailSize.Big
+        PlayerThumbnailSize.Biggest
     )
     var playerTimelineSize by rememberPreference(
         playerTimelineSizeKey,
@@ -509,6 +510,7 @@ fun AppearanceSettings(
         navigationBarPositionKey,
         NavigationBarPosition.Bottom
     )
+    var glassNavigationBar by rememberPreference(glassNavigationBarKey, false)
 
     //var isGradientBackgroundEnabled by rememberPreference(isGradientBackgroundEnabledKey, false)
     var showTotalTimeQueue by rememberPreference(showTotalTimeQueueKey, true)
@@ -599,6 +601,9 @@ fun AppearanceSettings(
         AnimatedGradient.Linear
     )
     var appearanceChooser by remember{ mutableStateOf(false)}
+    var themeStoreOpen by rememberSaveable { mutableStateOf(false) }
+    var selectedPresetPreviewIndex by rememberSaveable { mutableStateOf(0) }
+    var themeManagerExpanded by rememberSaveable { mutableStateOf(false) }
     var albumCoverRotation by rememberPreference(albumCoverRotationKey, false)
 
     Column(
@@ -637,6 +642,17 @@ fun AppearanceSettings(
 
         //SettingsEntryGroupText(stringResource(R.string.user_interface))
 
+        if (search.inputValue.isBlank() ||
+            stringResource(R.string.glass_navigation_bar).contains(search.inputValue, true)
+        ) {
+            SwitchSettingEntry(
+                title = stringResource(R.string.glass_navigation_bar),
+                text = stringResource(R.string.glass_navigation_bar_description),
+                isChecked = glassNavigationBar,
+                onCheckedChange = { glassNavigationBar = it },
+            )
+        }
+
         //SettingsGroupSpacer()
         SettingsEntryGroupText(title = stringResource(R.string.player))
 
@@ -662,7 +678,10 @@ fun AppearanceSettings(
         if (appearanceChooser){
             AppearancePresetDialog(
             onDismiss = {appearanceChooser = false},
+            initialPage = selectedPresetPreviewIndex,
             onClick0 = {
+                selectedPresetIndex = 0
+                playerSurfaceStyle = PlayerSurfaceStyle.Standard
                 showTopActionsBar = true
                 showthumbnail = true
                 playerBackgroundColors = PlayerBackgroundColors.BlurredCoverColor
@@ -706,6 +725,8 @@ fun AppearanceSettings(
                 appearanceChooser = false
             },
             onClick1 = {
+                selectedPresetIndex = 1
+                playerSurfaceStyle = PlayerSurfaceStyle.Standard
                 showTopActionsBar = true
                 showthumbnail = true
                 playerBackgroundColors = PlayerBackgroundColors.BlurredCoverColor
@@ -753,6 +774,8 @@ fun AppearanceSettings(
                 appearanceChooser = false
             },
             onClick2 = {
+                selectedPresetIndex = 2
+                playerSurfaceStyle = PlayerSurfaceStyle.Standard
                 showTopActionsBar = false
                 showthumbnail = false
                 noblur = true
@@ -796,6 +819,8 @@ fun AppearanceSettings(
                 appearanceChooser = false
             },
             onClick3 = {
+                selectedPresetIndex = 3
+                playerSurfaceStyle = PlayerSurfaceStyle.Standard
                 showTopActionsBar = false
                 topPadding = false
                 showthumbnail = true
@@ -843,6 +868,8 @@ fun AppearanceSettings(
                 appearanceChooser = false
             },
             onClick4 = {
+                selectedPresetIndex = 4
+                playerSurfaceStyle = PlayerSurfaceStyle.Standard
                 showTopActionsBar = false
                 topPadding = true
                 showthumbnail = true
@@ -891,6 +918,8 @@ fun AppearanceSettings(
                 appearanceChooser = false
             },
             onClick5 = {
+                selectedPresetIndex = 5
+                playerSurfaceStyle = PlayerSurfaceStyle.Standard
                 showTopActionsBar = true
                 showthumbnail = true
                 playerBackgroundColors = PlayerBackgroundColors.CoverColorGradient
@@ -935,37 +964,67 @@ fun AppearanceSettings(
             )
         }
         
-        if (search.inputValue.isBlank() || stringResource(R.string.player_surface_style).contains(
-                search.inputValue,
-                true
-            )
-        )
-            EnumValueSelectorSettingsEntry(
-                title = stringResource(R.string.player_surface_style),
-                text = stringResource(
-                    when (playerSurfaceStyle) {
-                        PlayerSurfaceStyle.Standard -> R.string.player_surface_standard_description
-                        PlayerSurfaceStyle.Liquid -> R.string.player_surface_liquid_description
-                        PlayerSurfaceStyle.Ring -> R.string.player_surface_ring_description
-                        PlayerSurfaceStyle.Cassette -> R.string.player_surface_cassette_description
-                        PlayerSurfaceStyle.FuckSpotify -> R.string.player_surface_fuck_spotify_description
-                    }
-                ),
-                selectedValue = playerSurfaceStyle,
-                onValueSelected = { playerSurfaceStyle = it },
-                valueText = { it.text }
-            )
+        if (
+            search.inputValue.isBlank() ||
+            stringResource(R.string.theme_store_title).contains(search.inputValue, true) ||
+            stringResource(R.string.theme_store_advanced).contains(search.inputValue, true) ||
+            stringResource(R.string.theme_manager).contains(search.inputValue, true) ||
+            stringResource(R.string.player_surface_style).contains(search.inputValue, true) ||
+            stringResource(R.string.appearancepresets).contains(search.inputValue, true)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp, bottom = 4.dp)
+            ) {
+                SettingsEntry(
+                    title = stringResource(R.string.theme_store_title),
+                    text = stringResource(R.string.theme_store_subtitle),
+                    onClick = { themeStoreOpen = true },
+                    trailingContent = {
+                        Icon(
+                            painter = painterResource(id = R.drawable.arrow_forward),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = colorPalette().accent,
+                        )
+                    },
+                )
+                SettingsEntry(
+                    title = stringResource(R.string.theme_store_advanced),
+                    text = stringResource(R.string.theme_store_advanced_description),
+                    onClick = { themeManagerExpanded = !themeManagerExpanded },
+                    trailingContent = {
+                        Icon(
+                            painter = painterResource(
+                                id = if (themeManagerExpanded) R.drawable.chevron_up else R.drawable.chevron_down
+                            ),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = colorPalette().accent,
+                        )
+                    },
+                )
+                AnimatedVisibility(visible = themeManagerExpanded) {
+                    Column {
+                EnumValueSelectorSettingsEntry(
+                    title = stringResource(R.string.player_surface_style),
+                    text = stringResource(
+                        when (playerSurfaceStyle) {
+                            PlayerSurfaceStyle.Deck -> R.string.player_surface_deck_description
+                            PlayerSurfaceStyle.Standard -> R.string.player_surface_standard_description
+                            PlayerSurfaceStyle.Liquid -> R.string.player_surface_liquid_description
+                            PlayerSurfaceStyle.Ring -> R.string.player_surface_ring_description
+                            PlayerSurfaceStyle.Cassette -> R.string.player_surface_cassette_description
+                            PlayerSurfaceStyle.FuckSpotify -> R.string.player_surface_fuck_spotify_description
+                        }
+                    ),
+                    selectedValue = playerSurfaceStyle,
+                    onValueSelected = { playerSurfaceStyle = it },
+                    valueText = { it.text }
+                )
 
-if (!isLandscape &&
-    playerSurfaceStyle == PlayerSurfaceStyle.Standard &&
-    (search.inputValue.isBlank() || stringResource(R.string.appearancepresets).contains(search.inputValue, true))
-) {
-    // Standard-player presets stay separate from Liquid and Fuck Spotify surfaces.
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 4.dp)
-    ) {
+                if (!isLandscape) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1015,7 +1074,7 @@ if (!isLandscape &&
                         colorPalette().accent.copy(alpha = 0.7f)
                     ),
                     label = stringResource(R.string.preset_classic),
-                    isSelected = selectedPresetIndex == 0,
+                    isSelected = playerSurfaceStyle == PlayerSurfaceStyle.Standard && selectedPresetIndex == 0,
                     onClick = {
                         selectedPresetIndex = 0
                         playerSurfaceStyle = PlayerSurfaceStyle.Standard
@@ -1051,7 +1110,7 @@ if (!isLandscape &&
                         colorPalette().textSecondary
                     ),
                     label = stringResource(R.string.preset_modern),
-                    isSelected = selectedPresetIndex == 1,
+                    isSelected = playerSurfaceStyle == PlayerSurfaceStyle.Standard && selectedPresetIndex == 1,
                     onClick = {
                         selectedPresetIndex = 1
                         playerSurfaceStyle = PlayerSurfaceStyle.Standard
@@ -1090,7 +1149,7 @@ if (!isLandscape &&
                         colorPalette().background1
                     ),
                     label = stringResource(R.string.preset_minimal),
-                    isSelected = selectedPresetIndex == 2,
+                    isSelected = playerSurfaceStyle == PlayerSurfaceStyle.Standard && selectedPresetIndex == 2,
                     onClick = {
                         selectedPresetIndex = 2
                         playerSurfaceStyle = PlayerSurfaceStyle.Standard
@@ -1130,7 +1189,7 @@ if (!isLandscape &&
                         Color.DarkGray
                     ),
                     label = stringResource(R.string.preset_dark_edge),
-                    isSelected = selectedPresetIndex == 3,
+                    isSelected = playerSurfaceStyle == PlayerSurfaceStyle.Standard && selectedPresetIndex == 3,
                     onClick = {
                         selectedPresetIndex = 3
                         playerSurfaceStyle = PlayerSurfaceStyle.Standard
@@ -1169,13 +1228,17 @@ if (!isLandscape &&
                         Color(0xFFC850C0)
                     ),
                     label = stringResource(R.string.preset_gradient),
-                    isSelected = selectedPresetIndex == 4,
+                    isSelected = playerSurfaceStyle == PlayerSurfaceStyle.Standard && selectedPresetIndex == 4,
                     onClick = {
                         selectedPresetIndex = 4
                         playerSurfaceStyle = PlayerSurfaceStyle.Standard
                         showTopActionsBar = false
                         topPadding = true
                         showthumbnail = true
+                        // Preset 5 uses the shared diagonal artwork hand-off. Keeping the
+                        // rotating-disc cover enabled here makes two independent animations
+                        // fight while crossfade changes ownership of the playing item.
+                        showCoverThumbnailAnimation = false
                         playerBackgroundColors = PlayerBackgroundColors.AnimatedGradient
                         animatedGradient = AnimatedGradient.Linear
                         playerInfoType = PlayerInfoType.Essential
@@ -1209,7 +1272,7 @@ if (!isLandscape &&
                         Color(0xFF4ECDC4)
                     ),
                     label = stringResource(R.string.preset_vibrant),
-                    isSelected = selectedPresetIndex == 5,
+                    isSelected = playerSurfaceStyle == PlayerSurfaceStyle.Standard && selectedPresetIndex == 5,
                     onClick = {
                         selectedPresetIndex = 5
                         playerSurfaceStyle = PlayerSurfaceStyle.Standard
@@ -1237,9 +1300,27 @@ if (!isLandscape &&
                 )
             }
         }
-    }
-    
-    Spacer(modifier = Modifier.height(16.dp))
+                }
+            }
+        }
+                }
+        }
+
+        if (themeStoreOpen) {
+            ThemeStoreDialog(
+                selectedSurface = playerSurfaceStyle,
+                selectedPresetIndex = selectedPresetIndex,
+                onDismiss = { themeStoreOpen = false },
+                onApplySurface = { playerSurfaceStyle = it },
+                onPreviewPreset = { index ->
+                    selectedPresetPreviewIndex = index
+                    themeStoreOpen = false
+                    appearanceChooser = true
+                },
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
 
 
     if (search.inputValue.isBlank() || stringResource(R.string.show_player_top_actions_bar).contains(
@@ -1267,7 +1348,6 @@ if (!isLandscape &&
                 onCheckedChange = { topPadding = it }
             )
     }
-}
         if (search.inputValue.isBlank() || stringResource(R.string.playertype).contains(
                 search.inputValue,
                 true

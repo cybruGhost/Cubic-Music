@@ -145,6 +145,7 @@ fun HistoryList(
     var ytmHistorySongs by remember { mutableStateOf<List<androidx.media3.common.MediaItem>>(emptyList()) }
     var ytmHistoryCachedSongs by persistList<Song>("home/history/ytmHistorySongs")
     var ytmHistoryCachedIdentity by persist("home/history/ytmHistoryIdentity", "")
+    var ytmHistoryCachedAt by persist("home/history/ytmHistoryFetchedAt", 0L)
 
     LaunchedEffect(localHistoryStats) {
         if (localHistoryStats.isNotEmpty()) {
@@ -161,7 +162,10 @@ fun HistoryList(
     LaunchedEffect(historyType, activeYouTubeCookie, activeYouTubeAccountIdentity) {
         if (historyType == HistoryType.YTMHistory && isYouTubeLoggedIn()) {
             ytmHistoryLoadError = null
-            if (ytmHistoryCachedIdentity == activeYouTubeAccountIdentity && ytmHistoryCachedSongs.isNotEmpty()) {
+            val historyCacheAge = System.currentTimeMillis() - ytmHistoryCachedAt
+            if (ytmHistoryCachedIdentity == activeYouTubeAccountIdentity &&
+                ytmHistoryCachedAt > 0L && historyCacheAge in 0 until 24L * 60L * 60L * 1000L
+            ) {
                 ytmHistorySongs = ytmHistoryCachedSongs.map(Song::asMediaItem)
                 isYTMLoading = false
                 return@LaunchedEffect
@@ -176,10 +180,11 @@ fun HistoryList(
                 ?.let { YtmSessionApi.ensureScopedSession(it) }
             val requiresScopedSessionHistory = !currentSession?.pageId.isNullOrBlank()
 
+            var sessionHistoryFetched = false
             val sessionHistory = currentSession?.cookie
                 ?.takeIf { it.isNotBlank() }
                 ?.let { cookie ->
-                    runCatching {
+                    val result = runCatching {
                         withTimeout(20_000L) {
                             YtmSessionApi.fetchHistory(
                                 cookies = cookie,
@@ -187,7 +192,9 @@ fun HistoryList(
                                 pageId = currentSession.pageId.ifBlank { null }
                             ).getOrThrow()
                         }
-                    }.getOrNull()
+                    }
+                    sessionHistoryFetched = result.isSuccess
+                    result.getOrNull()
                 }
 
             if (!sessionHistory.isNullOrEmpty()) {
@@ -206,10 +213,16 @@ fun HistoryList(
                     .distinctBy { it.id }
                 ytmHistoryCachedIdentity = activeYouTubeAccountIdentity
                 ytmHistoryCachedSongs = normalizedHistorySongs
+                ytmHistoryCachedAt = System.currentTimeMillis()
                 ytmHistorySongs = normalizedHistorySongs.map(Song::asMediaItem)
             } else if (requiresScopedSessionHistory) {
                 ytmHistorySongs = emptyList()
                 ytmHistoryLoadError = "No history returned for the selected YouTube account."
+                if (sessionHistoryFetched) {
+                    ytmHistoryCachedIdentity = activeYouTubeAccountIdentity
+                    ytmHistoryCachedSongs = emptyList()
+                    ytmHistoryCachedAt = System.currentTimeMillis()
+                }
             } else {
                 historyPage = runCatching {
                     withTimeout(20_000L) {
@@ -223,6 +236,9 @@ fun HistoryList(
                 }
                 if (historyPage?.isFailure == true) {
                     ytmHistorySongs = emptyList()
+                } else if (historyPage?.isSuccess == true) {
+                    ytmHistoryCachedIdentity = activeYouTubeAccountIdentity
+                    ytmHistoryCachedAt = System.currentTimeMillis()
                 }
             }
             isYTMLoading = false

@@ -1,0 +1,1176 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">iTune</string>
+    <string name="cancel">Peruuta</string>
+    <string name="save">Tallenna</string>
+    <string name="close">Sulje</string>
+    <string name="done">Valmis</string>
+    <string name="back">Takaisin</string>
+    <string name="play">Toista</string>
+    <string name="shuffle">Sekoita</string>
+    <string name="retry">Yritä uudelleen</string>
+    <string name="try_again">Yritä uudelleen</string>
+    <string name="more">Lisää</string>
+    <string name="less">Vähemmän</string>
+    <string name="share">Jaa</string>
+    <string name="show_all">Näytä kaikki</string>
+    <string name="top_songs">Huippukappaleet</string>
+    <string name="suggested">Ehdotettu</string>
+    <string name="subscribers">%1$stilaajat</string>
+    <string name="monthly_listeners">%1$skuukausittain kuuntelijat</string>
+    <string name="signed_by">Allekirjoittanut%1$s</string>
+    <string name="about_artist">Taiteilijasta</string>
+    <string name="about_album">Tietoja albumista</string>
+    <string name="recent_album">Uusin levy</string>
+    <string name="recent_ep">Euroopan parlamentti</string>
+    <string name="recent_single">Tuorein yksittäinen</string>
+    <string name="subscribe">Tilaa</string>
+    <string name="unsubscribe">Peru tilaus</string>
+    <string name="add_to_library">Lisää kirjastoon</string>
+    <string name="remove_from_library">Poista kirjastosta</string>
+    <string name="add_to_playlist">Lisää soittolistaan</string>
+    <string name="remove_from_playlist">Poista soittolistalta</string>
+    <string name="play_next">Soita seuraavaksi</string>
+    <string name="add_to_queue">Lisää jonoon</string>
+    <string name="start_radio">Käynnistä radio</string>
+    <string name="open">Avaa</string>
+    <string name="open_album">Avaa levy</string>
+    <string name="open_artist">Avaa esittäjä</string>
+    <string name="open_playlist">Avaa soittolista</string>
+    <string name="song_info">Kappaletiedot</string>
+    <string name="song_info_album">Levy</string>
+    <string name="song_info_release_date">Julkaisupäivä</string>
+    <string name="song_info_views">Pelaa / katselua</string>
+    <string name="song_info_likes">Pitää</string>
+    <string name="song_info_comments">Huomautukset</string>
+    <string name="song_info_unavailable">käännöstä ei ole vielä</string>
+    <string name="song_info_error">Joitakin tietoja ei voitu ladata.</string>
+    <string name="song_info_retry">Uudelleen</string>
+    <string name="like">Kuten</string>
+    <string name="dislike">Ei pidä</string>
+    <string name="download">Lataa</string>
+    <string name="download_all">Lataa kaikki</string>
+    <string name="downloaded">Noudettu</string>
+    <string name="downloading">Noudetaan</string>
+    <string name="download_notification_title">Noudetaan</string>
+    <string name="delete_download">Poista lataus</string>
+    <string name="delete_download_confirmation">Poista%1$sTästä laitteestako? Napauta uudelleen varmistukseksi.</string>
+    <string name="delete">Poista</string>
+    <string name="queued">Jono</string>
+    <string name="saved_to_downloads">Tallennettuna latauksiin</string>
+    <string name="search_this_list">Etsi tästä luettelosta</string>
+    <string name="clear_search">Tyhjennä haku</string>
+    <string name="close_search">Sulje haku</string>
+    <string name="nothing_matches">Mikään täällä ei täsmää.%1$s...</string>
+    <string name="sort_songs">Järjestä kappaleet</string>
+    <string name="artist">esittäjä</string>
+    <string name="album">levy</string>
+    <string name="playlist">soittolista</string>
+    <string name="folder">Kansio</string>
+    <string name="songs">Kappaleet</string>
+    <string name="song_count">%1$dkappale</string>
+    <plurals name="track_count_plural">
+        <item quantity="one">%1$dkappale</item>
+        <item quantity="other">%1$dkappaleita</item>
+    </plurals>
+    <plurals name="minute_count">
+        <item quantity="one">%1$dminuutti</item>
+        <item quantity="other">%1$dminuuttia</item>
+    </plurals>
+    <string name="one_hour">1 tunti</string>
+    <string name="hours_minutes_short">%1$dh%2$dm</string>
+    <string name="minutes_short">%1$dmin</string>
+    <string name="pin">Pin</string>
+    <string name="unpin">Avaa</string>
+    <string name="tile_identify_music">Tunnista musiikki</string>
+    <string name="tile_identify_music_desc">Tunnista ympärilläsi soittavat kappaleetiTune</string>
+    <string name="widget_itune_description">ValvontaiTuneSoitto kotinäytöstä</string>
+    <string name="app_language">Sovelluksen kieli</string>
+    <string name="app_language_subtitle">Kieli valikoille, painikkeille ja viesteille</string>
+    <string name="app_language_description">Valitse kieli, jota käytetääniTunekäyttöliittymä.</string>
+    <string name="system_default_language">Järjestelmän oletus</string>
+    <string name="follow_device_language">Seuraa laitteen kieltä</string>
+    <string name="english_language">English</string>
+    <string name="english_interface">Käytä englanninkielistä käyttöliittymää</string>
+    <string name="hindi_language">हिन्दी</string>
+    <string name="hindi_interface">-Ei se mitään.</string>
+    <string name="hindi_interface_language">Hindin käyttöliittymän kieli</string>
+    <string name="spanish_language">Español</string>
+    <string name="spanish_interface">Käytä Espanjan rajapintaa</string>
+    <string name="french_language">Français</string>
+    <string name="french_interface">Käytä Ranskan rajapintaa</string>
+    <string name="dutch_language">Nederlands</string>
+    <string name="dutch_interface">Käytä Alankomaiden rajapintaa</string>
+    <string name="russian_language">Русский</string>
+    <string name="russian_interface">Käytä Venäjän käyttöliittymää</string>
+    <string name="urdu_language">اردو</string>
+    <string name="urdu_interface">Käytä Urdun käyttöliittymää</string>
+    <string name="chinese_language">中文</string>
+    <string name="chinese_interface">Käytä kiinalaista käyttöliittymää</string>
+    <string name="german_language">Deutsch</string>
+    <string name="german_interface">Käytä Saksan rajapintaa</string>
+    <string name="portuguese_language">Português</string>
+    <string name="portuguese_interface">Käytä Portugalin rajapintaa</string>
+    <string name="italian_language">Italiano</string>
+    <string name="italian_interface">Käytä Italian rajapintaa</string>
+    <string name="japanese_language">日本語</string>
+    <string name="korean_language">한국어</string>
+    <string name="korean_interface">...</string>
+    <string name="swedish_language">Svenska</string>
+    <string name="swedish_interface">Svenskt granssnitt</string>
+    <string name="arabic_language">العربية</string>
+    <string name="arabic_interface">...</string>
+    <string name="japanese_interface">Käytä Japanin käyttöliittymää</string>
+    <string name="favorite_artist">Suosikkiartisti</string>
+    <string name="remove_favorite_artist">Poista suosikkiartisteista</string>
+    <string name="add_to_favorite_artists">Lisää suosikki artisteja</string>
+    <string name="removed_from_artists">Poistettu artisteista</string>
+    <string name="added_to_artists">Lisätty artisteihin</string>
+    <string name="play_top_songs">Soita parhaita kappaleita</string>
+    <string name="play_album">Soita levy</string>
+    <string name="play_playlist">Soittolista</string>
+    <string name="create_new_playlist">Luo uusi soittolista</string>
+    <string name="create_playlist">Luo soittolista</string>
+    <string name="radio">Radio</string>
+    <string name="search">Hae</string>
+    <string name="share_playlist_link">Jaa soittolistan linkki</string>
+    <string name="copy_share_link">Kopioi jakolinkki</string>
+    <string name="rename_playlist">Nimeä soittolista uudelleen</string>
+    <string name="delete_playlist">Poista soittolista</string>
+    <string name="share_link_copied">Jaa kopioitu linkki</string>
+    <string name="playlist_removed">Soittolista poistettu</string>
+    <string name="playlist_no_longer_available">Tämä soittolista ei ole enää saatavilla.</string>
+    <string name="empty_playlist">Tyhjä soittolista</string>
+    <string name="filter_playlists">Suodata soittolistoja...</string>
+    <string name="filter_albums">Suodatinlevyjä...</string>
+    <string name="favorite">Suosikki</string>
+    <string name="tap_to_start_listening">Napauta kuunnellaksesi</string>
+    <string name="time_zero" formatted="false">0. 00</string>
+    <string name="previous">Edellinen</string>
+    <string name="play_or_pause">Soitto tai tauko</string>
+    <string name="next">Seuraava</string>
+    <string name="repeat">Toista</string>
+    <string name="open_title_options">Avaa%1$soptiot</string>
+    <string name="reset_page_title">Nollaa%1$s</string>
+    <string name="remove_device">Poista%1$s</string>
+    <string name="profile_name">%1$sprofiili</string>
+    <string name="download_option">Lataa%1$s</string>
+    <string name="open_entry_options">Avaa%1$soptiot</string>
+    <string name="avatar_number">Avatar%1$s</string>
+    <string name="options_for_track">Vaihtoehdot%1$s</string>
+    <string name="preparing">Valmistellaan...</string>
+    <string name="share_image">Jaa kuva</string>
+    <string name="speed_pitch_locked">Nopeus ja korkeus lukittuna yhteen</string>
+    <string name="independent_bpm_tempo_key_pitch">Riippumaton BPM tempo &amp; avainpiki</string>
+    <string name="spatial_reflections_delay">Alueelliset heijastukset (%1$dms)</string>
+    <string name="on">On</string>
+    <string name="off">Pois</string>
+    <string name="dynamic_island_active">Dynaaminen saari aktiivinen</string>
+    <string name="dynamic_island_description">Näyttää sujuvasti ulkonaiTunesoiton aikana</string>
+    <string name="preparing_download">Valmistellaan latausta...</string>
+    <string name="listening_for_music">Kuuntelen musiikkia.</string>
+    <string name="hold_phone_near_sound_source">Pidä puhelin lähellä äänenlähdettä</string>
+    <string name="unable_to_recognize_audio">Ääniä ei voitu tunnistaa</string>
+    <string name="song_identified">Kappale tunnistettu</string>
+    <string name="play_in_itune">PelaaiTune</string>
+    <string name="view_details">Näytä tiedot</string>
+    <string name="no_match_found">Ei osumaa</string>
+    <string name="recognition_retry_message">Kappaletta ei tunnistettu. Yritä uudelleen.</string>
+    <string name="microphone_permission_needed">Mikrofonin lupa tarvitaan</string>
+    <string name="microphone_permission_help">Napauta mikrofonin käyttöä varteniTunetunnistaa musiikin.</string>
+    <string name="recognition_failed">Tunnustaminen epäonnistui</string>
+    <string name="tap_install_to_continue">Jatka asennusta</string>
+    <string name="detail_artist">Taiteilija</string>
+    <string name="detail_album">Levy</string>
+    <string name="set_default_ringtone_target">Aseta oletusarvoksi%1$s!</string>
+    <string name="added_ringtone_target">Lisätty%1$s. Valitse se ääniasetuksissa.</string>
+    <string name="last_fm_connected_as">Last.fmliitetty%1$s</string>
+    <string name="discord_connected_as">Discord yhdistetty nimellä%1$s</string>
+    <string name="tv_encrypted_backup_saved">Salattu varmuuskopio tallennettu (%1$dKB)</string>
+    <string name="sign_in_verification_failed">Kirjautumistarkastus epäonnistui</string>
+    <string name="could_not_rename_playlist">Soittolistaa ei voitu nimetä uudelleenYouTube Music</string>
+    <string name="could_not_create_playlist">Soittolistaa ei voitu luoda</string>
+    <string name="daily_encrypted_backup_enabled">Päivittäin salattu varmuuskopio käytössä</string>
+    <string name="cookie_login_failed">Evästeen kirjautuminen epäonnistui</string>
+    <string name="could_not_open_last_fm">Ei voitu avataLast.fm</string>
+    <string name="last_fm_sign_in_failed">Last.fmkirjautuminen epäonnistui</string>
+    <string name="discord_sign_in_failed">Epäonnistui</string>
+    <string name="could_not_open_android_installer">Android</string>
+    <string name="added_title_to_queue">Lisätty%1$sJonoon</string>
+    <string name="automatic_backup_disabled">Automaattinen varmuuskopio pois käytöstä</string>
+    <string name="download_failed">Lataus epäonnistui</string>
+    <string name="youtube_music">YouTube Music</string>
+    <string name="install">Asenna</string>
+    <string name="ui_text_9ef6a80f91" formatted="false"># 1</string>
+    <string name="ui_text_c6a3564f1d" formatted="false">%+.1f</string>
+    <string name="ui_accounts" formatted="false">+ Tilit</string>
+    <string name="ui_text_4d4026c0de" formatted="false">+0,0s</string>
+    <string name="ui_text_88c8b670f9" formatted="false">+5,0</string>
+    <string name="ui_text_3bc15c8aae" formatted="false">-</string>
+    <string name="ui_text_7be28ad40e" formatted="false">- 5, 0s</string>
+    <string name="ui_text_a6dee6102d" formatted="false">11 PM</string>
+    <string name="ui_text_1a19c52178" formatted="false">Kello 12</string>
+    <string name="ui_text_0d472b5ab0" formatted="false">12 PM</string>
+    <string name="ui_text_4e37ece023" formatted="false">15m vastapäätä-korva viivästynyt matala-pass sekoitus</string>
+    <string name="ui_text_76b322ac42" formatted="false">2X Nopea nopeus</string>
+    <string name="ui_text_505c74ed85" formatted="false">3D ping-Pong Bounce</string>
+    <string name="ui_text_db9b8df506" formatted="false">Kello 6</string>
+    <string name="ui_text_2812537f20" formatted="false">6 PM</string>
+    <string name="ui_text_5e3274dc1e" formatted="false">8080</string>
+    <string name="ui_text_05a79f06cf" formatted="false">:</string>
+    <string name="ui_a_full_picture_with_top_songs_artists_albums_and_habit" formatted="false">Koko kuva huippulauluista, artisteista, albumista ja tottumuksista.</string>
+    <string name="ui_a_new_version_is_ready" formatted="false">Uusi versio on valmis</string>
+    <string name="ui_account" formatted="false">Tili</string>
+    <string name="ui_account_options" formatted="false">Tilin asetukset</string>
+    <string name="ui_accounts_d7cfa423" formatted="false">TILIT</string>
+    <string name="ui_acoustic_head_shadow_crossfeed" formatted="false">Akustinen pää-varjoristisyöttö</string>
+    <string name="ui_activate" formatted="false">Aktivoi</string>
+    <string name="ui_active" formatted="false">Aktiivinen</string>
+    <string name="ui_active_days" formatted="false">VAIKUTTAVAT PÄIVÄT</string>
+    <string name="ui_active_profile" formatted="false">Aktiivinen profiili</string>
+    <string name="ui_activity_by_day" formatted="false">Toiminta päiväkohtaisesti</string>
+    <string name="ui_add_account" formatted="false">Lisää tili</string>
+    <string name="ui_add_custom_http_addon_servers_speaking_manifest_json_s" formatted="false">Lisää mukautetut HTTP addon-palvelimet (speaking /manivest.json, /search, /stream) tai hiekkalaatikon eristämät QuickJS-moduulit.</string>
+    <string name="ui_add_future_songs_automatically" formatted="false">Lisää tulevat kappaleet automaattisesti</string>
+    <string name="ui_add_streaming_source" formatted="false">Lisää virtalähde</string>
+    <string name="ui_add_to_playlist" formatted="false">Lisää soittolistaan</string>
+    <string name="ui_added_playlists" formatted="false">Lisätyt soittolistat</string>
+    <string name="ui_adjust_the_corner_edge_of_square_album_artwork" formatted="false">Säädä nelikulmaisen levyn kulmareuna.</string>
+    <string name="ui_advanced_cookie_login" formatted="false">Advanced Cookie Kirjautuminen</string>
+    <string name="ui_advanced_login" formatted="false">VAPAUTETTU LOGIN</string>
+    <string name="ui_advanced_login_3fde9a4d" formatted="false">Lisäkirjautuminen</string>
+    <string name="ui_ai_engine" formatted="false">AI-MOOTTORI</string>
+    <string name="ui_ai_provider" formatted="false">Al-palveluntarjoaja</string>
+    <string name="ui_albums" formatted="false">Levyt</string>
+    <string name="ui_all_news" formatted="false">Kaikki uutiset</string>
+    <string name="ui_allow_downloads" formatted="false">Salli lataukset</string>
+    <string name="ui_allow_microphone" formatted="false">Salli mikrofoni</string>
+    <string name="ui_allow_microphone_access" formatted="false">Salli mikrofonin käyttö</string>
+    <string name="ui_alternates_reflections_l_r" formatted="false">Vaihtoehtoiset heijastukset L &lt;-&gt; R</string>
+    <string name="ui_always_on_display" formatted="false">Aina näytöllä</string>
+    <string name="ui_am" formatted="false">AM</string>
+    <string name="ui_api_base_url" formatted="false">API- perus URL</string>
+    <string name="ui_artist" formatted="false">Taiteilija</string>
+    <string name="ui_artist_name" formatted="false">Taiteilijan nimi</string>
+    <string name="ui_artists" formatted="false">Taiteilijat</string>
+    <string name="ui_artists_songs_albums_playlists" formatted="false">Taiteilijat, laulut, albumit, soittolistat...</string>
+    <string name="ui_artists_songs_lyrics_more" formatted="false">Taiteilijat, laulut, sanat &amp; lisää</string>
+    <string name="ui_at_least_8_characters" formatted="false">Vähintään 8 merkkiä</string>
+    <string name="ui_auto_sleep_timer" formatted="false">Automaattinen uniaika</string>
+    <string name="ui_auto_activation_timeout" formatted="false">AUTO-AKTIOAIKA</string>
+    <string name="ui_avatar" formatted="false">Avatar</string>
+    <string name="ui_back_up_itune_aes_256" formatted="false">PeruutaiTune(AES-256)</string>
+    <string name="ui_backup_password" formatted="false">Varmuuskopioinnin salasana</string>
+    <string name="ui_bluetooth_device_access" formatted="false">BluetoothLaitteen käyttö</string>
+    <string name="ui_browse" formatted="false">Selaa</string>
+    <string name="ui_browse_by_country" formatted="false">Selaa maittain</string>
+    <string name="ui_browse_extensions" formatted="false">Selaa laajennuksia</string>
+    <string name="ui_browse_live_online_radio" formatted="false">Selaa Live Online Radio</string>
+    <string name="ui_cannot_delete_only_account" formatted="false">Vain tiliä ei voi poistaa</string>
+    <string name="ui_canvas_providers_lookup_order" formatted="false">Kangaspalvelujen tarjoajat (hakutilaus)</string>
+    <string name="ui_captcha_guidance" formatted="false">CAPTCHA-ohjaus</string>
+    <string name="ui_cast_wireless_devices" formatted="false">CAST &amp; WIRELESS-LAITTEET</string>
+    <string name="ui_choose_audio_playback_streaming_sources_lossless_tiers" formatted="false">Valitse äänisoiton streaming lähteet, häviöttömät tasot, ja varalla prioriteetti</string>
+    <string name="ui_choose_avatar" formatted="false">Valitse Avatar</string>
+    <string name="ui_choose_charts_region" formatted="false">Valitse kaavioiden alue</string>
+    <string name="ui_choose_how_itune_appears_on_your_home_screen_resize_th" formatted="false">Valitse miteniTuneNäkyy kotinäytölläsi. Muuta aseen kokoa.</string>
+    <string name="ui_choose_your_profile_to_continue" formatted="false">Valitse profiilisi jatkaaksesi</string>
+    <string name="ui_choose_youtube_channel" formatted="false">ValitseYouTubeKanava</string>
+    <string name="ui_clear" formatted="false">Tyhjennä</string>
+    <string name="ui_clear_use_default" formatted="false">&amp; Tyhjennä oletus</string>
+    <string name="ui_clear_all" formatted="false">Tyhjennä kaikki</string>
+    <string name="ui_confirm" formatted="false">Vahvista</string>
+    <string name="ui_confirm_password" formatted="false">Vahvista salasana</string>
+    <string name="ui_connect_discord" formatted="false">Yhdistä discord</string>
+    <string name="ui_connect_last_fm" formatted="false">YhdistäLast.fm</string>
+    <string name="ui_connect_your_spotify_account_to_enable_canvas_looping" formatted="false">YhdistäSpotifytili mahdollistaa Canvas silmukka motion videotaidetta ja synkronoidaSpotifyKirjasto.</string>
+    <string name="ui_connect_youtube_music_with_session_cookies" formatted="false">YhdistäYouTube Musicistuntoevästeiden kanssa</string>
+    <string name="ui_connect" formatted="false">Yhdistä ›</string>
+    <string name="ui_connecting_spotify" formatted="false">YhdistäminenSpotify...</string>
+    <string name="ui_connecting_youtube_music" formatted="false">YhdistäminenYouTube Music...</string>
+    <string name="ui_continue" formatted="false">Jatka</string>
+    <string name="ui_continue_in_browser_instead" formatted="false">Jatka selaimessa sen sijaan</string>
+    <string name="ui_continue_with_google" formatted="false">Jatka Googlella</string>
+    <string name="ui_continue_with_spotify" formatted="false">JatkaSpotify</string>
+    <string name="ui_cookie_credentials_are_stored_in_itunes_encrypted_acco" formatted="false">Evästetiedot tallennetaaniTuneYouTube Musicennen kuin ne pelastetaan.</string>
+    <string name="ui_copy_song_name" formatted="false">Kopioi kappaleen nimi</string>
+    <string name="ui_copy_text" formatted="false">Kopioi teksti</string>
+    <string name="ui_copyright_2026_itune_project_this_software_is_provided" formatted="false">Tekijänoikeus © 2026iTuneProjekti. Tämä ohjelmisto tarjotaan ilman takuuta. Voit jakaa ja muokata sitä alla olevien GNU GPL-ehtojen mukaisesti.</string>
+    <string name="ui_corner_length" formatted="false">Kulman pituus</string>
+    <string name="ui_could_not_render_replay_image" formatted="false">Levykuvaa ei voitu toistaa</string>
+    <string name="ui_couldn_t_load_music_right_now_pull_down_to_try_again" formatted="false">Ei voitu\'Lataa musiikkia nyt. Vedä alas yrittää uudelleen.</string>
+    <string name="ui_create" formatted="false">Luo</string>
+    <string name="ui_create_add" formatted="false">Luo &amp; Lisää</string>
+    <string name="ui_current_account" formatted="false">Vaihtotase</string>
+    <string name="ui_custom_instructions" formatted="false">KUSTANNUSOHJEET</string>
+    <string name="ui_custom_repository_index_or_url" formatted="false">TILASTON KUMOA KOSKEVA HAKEMISTO TAI URL</string>
+    <string name="ui_customize_your_home_screen_player" formatted="false">Muokkaa kotinäyttöpelaajaa</string>
+    <string name="ui_customize_your_itune_card" formatted="false">MukautaiTunekortti</string>
+    <string name="ui_d" formatted="false">D</string>
+    <string name="ui_delete_account" formatted="false">Poista tili</string>
+    <string name="ui_delete_account_9bce384b" formatted="false">Poista tili?</string>
+    <string name="ui_developer_announcements" formatted="false">Kehittäjän ilmoitukset</string>
+    <string name="ui_disconnect" formatted="false">Katkaise yhteys</string>
+    <string name="ui_disconnect_discord" formatted="false">Irrota discord</string>
+    <string name="ui_discord_rich_presence" formatted="false">Discord Rikas läsnäolo</string>
+    <string name="ui_dismiss" formatted="false">Poistu</string>
+    <string name="ui_display_full_screen" formatted="false">DISPLAY &amp; FULL SCREN</string>
+    <string name="ui_display_animated_synced_lyrics_above_the_song_title_wh" formatted="false">Näytä animoidut sanat kappaleen otsikon yläpuolella kun Canvas-ohjaimet ovat piilossa</string>
+    <string name="ui_display_name" formatted="false">Näytön nimi</string>
+    <string name="ui_dj_bipolar_club_filter" formatted="false">DJ Bipolar Club Filter</string>
+    <string name="ui_downloaded_cached" formatted="false">Ladattu &amp; välimuisti</string>
+    <string name="ui_dp" formatted="false">dp</string>
+    <string name="ui_dynamic_island" formatted="false">Dynaaminen saari</string>
+    <string name="ui_e" formatted="false">E</string>
+    <string name="ui_e_g_127_0_0_1" formatted="false">esim. 127.0.0.1</string>
+    <string name="ui_e_g_translate_into_poetic_hinglish_with_rhymes" formatted="false">esim. kääntää runollinen sarana kanssa riimit</string>
+    <string name="ui_enable_auto_sleep" formatted="false">Ota käyttöön automaattinen uni</string>
+    <string name="ui_enable_proxy" formatted="false">Käytä välityspalvelinta</string>
+    <string name="ui_enabling_spotify_canvas_playlists" formatted="false">MahdollistaaSpotifyKansas &amp; soittolistat</string>
+    <string name="ui_encryption_password_min_8_chars" formatted="false">Salaussalasana (min 8 chars)</string>
+    <string name="ui_end_of_current_track" formatted="false">Nykyisen kappaleen loppu</string>
+    <string name="ui_enter_a_new_name_for_this_account" formatted="false">Anna tälle tilille uusi nimi.</string>
+    <string name="ui_enter_an_http_addon_manifest_url_a_quickjs_module_inde" formatted="false">Syötä HTTP addon manifesti URL, QuickJS-moduuli-indeksi tai vuorovesiesiintymisen päätepiste.</string>
+    <string name="ui_enter_the_password_used_when_your_itune_backup_was_cre" formatted="false">Anna salasana, jota käytetään, kun .ituneApujoukkoja luotiin.</string>
+    <string name="ui_enter_your_name" formatted="false">Anna nimesi</string>
+    <string name="ui_enter_your_name_to_personalize_itune" formatted="false">Anna nimesi muokataksesiiTune</string>
+    <string name="ui_every_rhythm_late_night_anthem_and_melody_you_lived_wi" formatted="false">Jokainen rytmi, myöhäinen hymni, ja melodia jonka kanssa asuit, kokoontui yhdellä matkalla.</string>
+    <string name="ui_everything" formatted="false">Kaikki</string>
+    <string name="ui_explore_categories" formatted="false">Tutki kategoriat</string>
+    <string name="ui_exporting_audio" formatted="false">Viedään ääni...</string>
+    <string name="ui_extracting_a_short_audio_fingerprint" formatted="false">Lyhyen äänijäljen poistaminen</string>
+    <string name="ui_favorite_stations" formatted="false">Suosikkiasemat</string>
+    <string name="ui_favorites" formatted="false">FAVORITES</string>
+    <string name="ui_featured_hit" formatted="false">Esitetty osuma</string>
+    <string name="ui_featured_playlists" formatted="false">Esitetyt soittolistat</string>
+    <string name="ui_fetching_audio_qualities" formatted="false">Haetaan ääniominaisuuksia...</string>
+    <string name="ui_fetching_live_catalog" formatted="false">Noudetaan live- luettelo...</string>
+    <string name="ui_finding_a_better_stream" formatted="false">Paremman virran löytäminen</string>
+    <string name="ui_full_view" formatted="false">Täysi näkymä</string>
+    <string name="ui_g" formatted="false">G</string>
+    <string name="ui_genre" formatted="false">GENRE</string>
+    <string name="ui_genres_styles" formatted="false">Tyylilajit</string>
+    <string name="ui_github_repository" formatted="false">GitHub-varasto</string>
+    <string name="ui_github_repository_open_source" formatted="false">GitHub-varasto · Avaa lähdekoodi</string>
+    <string name="ui_gnu_gpl_v3_0_or_later" formatted="false">GNU GPL v3.0 tai uudempi</string>
+    <string name="ui_gnu_gpl_v3_0_or_later_copyright_2026_itune_project" formatted="false">GNU GPL v3.0 tai uudempi · Copyright © 2026iTuneHanke</string>
+    <string name="ui_grant" formatted="false">Avustus</string>
+    <string name="ui_grant_to_show_earbuds_name_live_battery" formatted="false">Grant näyttää korvamerkkien nimi &amp; elävä akku %</string>
+    <string name="ui_hardware_loudnessenhancer_up_to_18_db" formatted="false">Hardware LoudnessEnhancer (enintään +18 dB)</string>
+    <string name="ui_hides_android_status_bar_and_navigation_bar_for_seamle" formatted="false">Piilottaa Android-statuspalkin ja navigointipalkin saumattomalle puhtaalle OLED-mustalle.</string>
+    <string name="ui_history" formatted="false">Historia</string>
+    <string name="ui_host" formatted="false">HOST</string>
+    <string name="ui_host_a_session" formatted="false">ISTUNTO</string>
+    <string name="ui_host_controls_playback" formatted="false">Ohjaimen soitto</string>
+    <string name="ui_how_to_get_your_cookies" formatted="false">Miten saat evästeet</string>
+    <string name="ui_hq" formatted="false">Päämaja</string>
+    <string name="ui_https_example_com_index_json" formatted="false">https://example.com/index.json</string>
+    <string name="ui_https_example_com_manifest_json" formatted="false">https://example.com/manifest.json</string>
+    <string name="ui_https_open_spotify_com_playlist" formatted="false">https://open.spotify.com/playlist/…</string>
+    <string name="ui_identified_with_shazam" formatted="false">Tunnistettu Shazamilla</string>
+    <string name="ui_identify_music_playing_around_you" formatted="false">Tunnista musiikki ympärilläsi</string>
+    <string name="ui_immersion" formatted="false">IMMERSSIT</string>
+    <string name="ui_immersive_mode_full_screen" formatted="false">Uppoava tila (täydellinen näyttö)</string>
+    <string name="ui_import" formatted="false">Tuo</string>
+    <string name="ui_import_public_private_playlists_auto_sync" formatted="false">Tuo julkiset ja yksityiset soittolistat • Auto-sync</string>
+    <string name="ui_import_spotify_playlist" formatted="false">TuoSpotifySoittolista</string>
+    <string name="ui_in_use" formatted="false">Käytössä</string>
+    <string name="ui_in_app_guidance_when_audio_providers_challenge_anti_bo" formatted="false">In-app opastus, kun audio-palveluntarjoajat haastaa anti-bot tarkastukset</string>
+    <string name="ui_install_pre_added_mornye_community_extensions_or_scan" formatted="false">Asenna valmiiksi lisätty Mornye yhteisön laajennukset tai skannaa mukautettu arkistoindeksi.</string>
+    <string name="ui_installed" formatted="false">Asennettu</string>
+    <string name="ui_interactive_dot_curve" formatted="false">Interaktiivinen pistekäyrä</string>
+    <string name="ui_irecognition" formatted="false">iHyväksyminen</string>
+    <string name="ui_ireconization" formatted="false">iReconization</string>
+    <string name="ui_ireconization_listens_for_a_few_seconds_to_create_a_mu" formatted="false">iReconization kuuntelee muutaman sekunnin luoda musiikki sormenjälki. Ääntä ei ole tallennettu.</string>
+    <string name="ui_ishare" formatted="false">iShare</string>
+    <string name="ui_itune_license" formatted="false">iTuneLisenssi</string>
+    <string name="ui_itune_music" formatted="false">iTuneMusiikki</string>
+    <string name="ui_itune_queries_lyrics_in_the_exact_precedence_below_if" formatted="false">iTuneKyselyt sanat täsmälleen alla. Jos korkeimmalla aktiivisella palveluntarjoajalla ei ole synkronoituja sanoja,iTunesaumaton putoaa takaisin seuraavan.</string>
+    <string name="ui_itune_queries_sources_in_the_order_shown_drag_installe" formatted="false">iTuneKyselylähteet näytetyssä järjestyksessä. Vedä asennetut laajennukset ja tarjoajat säätää toiston prioriteetti.</string>
+    <string name="ui_itune_time_travel" formatted="false">iTuneAikamatkailu</string>
+    <string name="ui_jet_flanger_swoosh" formatted="false">Jet Flanger Swoosh</string>
+    <string name="ui_join" formatted="false">Liity</string>
+    <string name="ui_keep_screen_on" formatted="false">Pidä näyttö päällä</string>
+    <string name="ui_l" formatted="false">L</string>
+    <string name="ui_lan_port" formatted="false">LAN-portti</string>
+    <string name="ui_language_preference_optional_e_g_hindi_punjabi" formatted="false">Kielien suosiminen (valinnainen, esim. hindi, Punjabi...)</string>
+    <string name="ui_last_fm_scrobbling" formatted="false">Last.fmScrobbling</string>
+    <string name="ui_layout" formatted="false">LAYOUT</string>
+    <string name="ui_leave_empty_to_use_default_endpoint_for_this_provider" formatted="false">Jätä tyhjäksi käyttää oletuspäätetapahtumaa tämän palveluntarjoajan.</string>
+    <string name="ui_lfo_swept_jet_phase_modulation" formatted="false">LFO-lakaisusuihkufaasimodulaatio</string>
+    <string name="ui_library" formatted="false">Kirjasto</string>
+    <string name="ui_license" formatted="false">Lisenssi</string>
+    <string name="ui_liked_songs" formatted="false">Tykkäävät kappaleet</string>
+    <string name="ui_likes_added_while_signed_in_are_saved_both_locally_and" formatted="false">Tykkää lisätään kun kirjaudutaan tallennetaan sekä paikallisesti että päälläYouTube Music, joten ne pysyvät kirjastossasi jopa kirjautumisen jälkeen.</string>
+    <string name="ui_listening_patterns" formatted="false">KUULEMINEN</string>
+    <string name="ui_listening_to_the_shared_audio" formatted="false">Jaetun äänen kuunteleminen...</string>
+    <string name="ui_live" formatted="false">Elä</string>
+    <string name="ui_live_radio_stations" formatted="false">Live radioasemat</string>
+    <string name="ui_loading_announcements" formatted="false">Ladataan ilmoituksia...</string>
+    <string name="ui_loading_artists_playlists_history" formatted="false">Ladataan taiteilijoita, soittolistoja ja historiaa</string>
+    <string name="ui_lossless" formatted="false">Häviämätön</string>
+    <string name="ui_lossless_audio_preference" formatted="false">Häviämättömän äänen asetukset</string>
+    <string name="ui_lyrics" formatted="false">Sanat</string>
+    <string name="ui_lyrics_not_available_for_this_song" formatted="false">Sanat eivät ole saatavilla tähän kappaleeseen</string>
+    <string name="ui_lyrics_providers" formatted="false">Sanatarjoajat</string>
+    <string name="ui_lyrics_translated_successfully" formatted="false">Sanat käännettiin onnistuneesti!</string>
+    <string name="ui_master_amplifier_boost" formatted="false">Master vahvistin</string>
+    <string name="ui_member_since" formatted="false">JÄSENET</string>
+    <string name="ui_memoji_style" formatted="false">Memoji &amp; tyyli</string>
+    <string name="ui_minutes_listened" formatted="false">KUULEE</string>
+    <string name="ui_mirror_vol" formatted="false">Peili Vol</string>
+    <string name="ui_model" formatted="false">MALLI</string>
+    <string name="ui_model_68c2cc7f" formatted="false">Malli</string>
+    <string name="ui_moods_activities" formatted="false">Mieliala ja toiminta</string>
+    <string name="ui_moods_moments" formatted="false">MOODIT JA MOODIT</string>
+    <string name="ui_music_by_genre" formatted="false">Musiikki, tyylilaji</string>
+    <string name="ui_music_language_preference" formatted="false">Musiikkikielen suosiminen</string>
+    <string name="ui_music_services" formatted="false">Musiikkipalvelut</string>
+    <string name="ui_name" formatted="false">Nimi</string>
+    <string name="ui_nearby_wi_fi_hosts" formatted="false">NEARBY WI-FI HOSTS</string>
+    <string name="ui_network_proxy" formatted="false">Verkkoproksi</string>
+    <string name="ui_new" formatted="false">Uusi</string>
+    <string name="ui_new_playlist" formatted="false">Uusi soittolista</string>
+    <string name="ui_new_releases" formatted="false">Uudet julkaisut</string>
+    <string name="ui_news_from_dev" formatted="false">Uutiset deviltä</string>
+    <string name="ui_next_up" formatted="false">Seuraava</string>
+    <string name="ui_no_albums_found" formatted="false">Levyjä ei löytynyt</string>
+    <string name="ui_no_artist_information_available" formatted="false">Taiteilijatietoja ei saatavilla</string>
+    <string name="ui_no_artists_found" formatted="false">Taiteilijoita ei löytynyt</string>
+    <string name="ui_no_artists_in_your_library_yet" formatted="false">Kirjastossasi ei ole vielä taiteilijoita</string>
+    <string name="ui_no_playlists_found" formatted="false">Soittolistoja ei löytynyt</string>
+    <string name="ui_no_results_on_spotify" formatted="false">Ei tuloksiaSpotify</string>
+    <string name="ui_no_saved_albums_in_your_library" formatted="false">Kirjastossasi ei ole tallennettuja levyjä</string>
+    <string name="ui_no_songs_found" formatted="false">Kappaleita ei löytynyt</string>
+    <string name="ui_no_songs_found_in_this_release" formatted="false">Tässä julkaisussa ei löytynyt kappaleita</string>
+    <string name="ui_no_songs_found_in_this_section" formatted="false">Tässä osiossa ei löytynyt kappaleita</string>
+    <string name="ui_no_user_playlists_found_create_one_in_library" formatted="false">Käyttäjäsoittolistoja ei löytynyt. Luo yksi kirjastoon!</string>
+    <string name="ui_not_enough_listening_yet" formatted="false">Ei vielä tarpeeksi kuuntelemista.</string>
+    <string name="ui_now_playing" formatted="false">Nyt soitan</string>
+    <string name="ui_now_playing_1c388f14" formatted="false">Nyt soitan</string>
+    <string name="ui_on_heavy_repeat" formatted="false">KUOLEMAAN</string>
+    <string name="ui_options" formatted="false">VAIHEET</string>
+    <string name="ui_or_enter_sp_dc_cookie" formatted="false">TAI ENTER SP DC Cookie</string>
+    <string name="ui_orbit_intensity_speed" formatted="false">Kiertoradan voimakkuus ja nopeus</string>
+    <string name="ui_pair_join_a_device" formatted="false">PAIR &amp; YHDISTETYT LAITTEET</string>
+    <string name="ui_password_optional" formatted="false">Salasana (valinnainen)</string>
+    <string name="ui_passwords_dont_match" formatted="false">Salasanat eivät täsmää</string>
+    <string name="ui_paste_sp_dc_token_here" formatted="false">Liitä sp dc polete tähän...</string>
+    <string name="ui_paste_your_api_key_here" formatted="false">Liitä API-avain tähän</string>
+    <string name="ui_play_in_itune" formatted="false">PelaaiTune</string>
+    <string name="ui_play_next" formatted="false">Soita seuraava</string>
+    <string name="ui_play_on_buds_phone_speaker_aux_at_the_same_time" formatted="false">Soita nuppuja ja puhelinkaiutinta/AUX samanaikaisesti</string>
+    <string name="ui_playlist_name" formatted="false">Soittolistan nimi</string>
+    <string name="ui_playlist_name_544f7553" formatted="false">Soittolistan nimi</string>
+    <string name="ui_playlist_spotify" formatted="false">Soittolista •Spotify</string>
+    <string name="ui_playlists" formatted="false">Soittolistat</string>
+    <string name="ui_plays" formatted="false">Soita</string>
+    <string name="ui_pm" formatted="false">PM</string>
+    <string name="ui_port" formatted="false">Satama</string>
+    <string name="ui_pre_added_extensions" formatted="false">ENNAKKOMAKSUT</string>
+    <string name="ui_prefer_bit_perfect_flac_alac_up_to_24_bit_192_khz_when" formatted="false">Parempi bitti-täydellinen FLAC/ALAC jopa 24-bittinen / 192 kHz kun käytettävissä</string>
+    <string name="ui_preparing_audio_preview" formatted="false">Valmistellaan äänen esikatselua...</string>
+    <string name="ui_prevents_device_display_from_turning_off_while_always" formatted="false">Estää laitteen näytön sammumisen, kun aina Näytössä on aktiivinen.</string>
+    <string name="ui_preview" formatted="false">JOHDANTO</string>
+    <string name="ui_preview_f1fbb2b4" formatted="false">Esikatselu</string>
+    <string name="ui_preview_always_on_display" formatted="false">Esikatselu aina näytöllä</string>
+    <string name="ui_profile" formatted="false">PROFIILI</string>
+    <string name="ui_profiles_in_backup" formatted="false">VASTAANOTTO</string>
+    <string name="ui_prompt_type" formatted="false">PAKOTYYPPI</string>
+    <string name="ui_provider_priority_fallback_order" formatted="false">TARJOAJA ENSISIJAINEN MÄÄRÄYS</string>
+    <string name="ui_queue" formatted="false">Jono</string>
+    <string name="ui_queue_is_empty" formatted="false">Jono on tyhjä</string>
+    <string name="ui_queued_tracks_to_play_next" formatted="false">Seuraavaksi soitettavat kappaleet</string>
+    <string name="ui_radio" formatted="false">Radio</string>
+    <string name="ui_read_more" formatted="false">Lue lisää</string>
+    <string name="ui_real_time_syllable_and_line_scrolling_with_live_audio" formatted="false">Reaaliaikainen tavu- ja rivivieritys live-äänellä</string>
+    <string name="ui_recent_searches" formatted="false">Viimeisimmät haut</string>
+    <string name="ui_recently_added" formatted="false">Äskettäin lisätty</string>
+    <string name="ui_recurring_sleep_schedule_auto_pauses_playback" formatted="false">Toistuva uniaikataulu · auto keskeyttää toiston</string>
+    <string name="ui_remote_music_library" formatted="false">Etämusiikkikirjasto</string>
+    <string name="ui_remove" formatted="false">Poista</string>
+    <string name="ui_rename" formatted="false">Nimeä uudelleen</string>
+    <string name="ui_rename_account" formatted="false">Nimeä tili uudelleen</string>
+    <string name="ui_replay" formatted="false">REPLAY</string>
+    <string name="ui_replay_c0f85d66" formatted="false">Toista</string>
+    <string name="ui_require_bit_perfect_lossless_output" formatted="false">Vaadi bitti-täydellinen tappioton tulostus</string>
+    <string name="ui_reset" formatted="false">Nollaa</string>
+    <string name="ui_reset_provider_order_defaults" formatted="false">Nollaa palveluntarjoajan tilaus ja oletukset</string>
+    <string name="ui_reset_to_default_url" formatted="false">Nollaa oletusosoitteeseen</string>
+    <string name="ui_restore_default_sources" formatted="false">Palauta oletuslähteet</string>
+    <string name="ui_restore_itune_backup" formatted="false">PalautaiTuneApu</string>
+    <string name="ui_restores_jiosaavn_and_youtube_music_in_the_default_ord" formatted="false">PalauttaaJioSaavnsekäYouTube Musicoletusjärjestyksessä.JioSaavnalkaa jaYouTube MusicAloitetaan.</string>
+    <string name="ui_restores_lrc_lib_kugou_and_simpmusic_as_top_preferred" formatted="false">Palauttaa LRC Lib, KuGou, ja SimpMusic huippusuosittuja tarjoajia ja ottaa uudelleen kaikki 11 lähteet.</string>
+    <string name="ui_resume" formatted="false">Jatka</string>
+    <string name="ui_rhythm_by_hour" formatted="false">Rhythm by Hour</string>
+    <string name="ui_room_permissions" formatted="false">HUONEMAKSUT</string>
+    <string name="ui_route_app_network_traffic_via_http_or_socks_proxy" formatted="false">Reittisovellusverkkoliikenne HTTP:n tai SOCKS- välityspalvelimen kautta</string>
+    <string name="ui_save_proxy" formatted="false">Tallenna välityspalvelin</string>
+    <string name="ui_save_schedule" formatted="false">Tallenna aikataulu</string>
+    <string name="ui_save_to_gallery" formatted="false">Tallenna Galleriaan</string>
+    <string name="ui_save_token" formatted="false">Tallenna token</string>
+    <string name="ui_saved_to_your_library" formatted="false">Pelastin kirjastosi!</string>
+    <string name="ui_saved_using_android_keystore_backup_files_use_pbkdf2_h" formatted="false">Tallennettuna Android Keystoren avulla. Varmuuskopiointitiedostot käyttävät PBKDF2-HMAC-SHA256 (310 000 kierrosta) ja AES-256-GCM.</string>
+    <string name="ui_saves_to_downloads_itune_backups" formatted="false">Tallentaa latauksiin/itune/backups</string>
+    <string name="ui_say_a_song_artist_album_or_lyrics" formatted="false">Sano laulu, artisti, albumi tai sanoitukset</string>
+    <string name="ui_search" formatted="false">Etsi</string>
+    <string name="ui_search_identify" formatted="false">Etsi ja tunnista</string>
+    <string name="ui_search_announcements" formatted="false">Etsi ilmoituksia...</string>
+    <string name="ui_search_country" formatted="false">Etsi maasta...</string>
+    <string name="ui_search_for_songs_artists_albums_and_playlists" formatted="false">Etsi kappaleita, taiteilijoita, albumeita ja soittolistoja</string>
+    <string name="ui_search_languages" formatted="false">Etsi kieliä...</string>
+    <string name="ui_search_or_type_a_model_id" formatted="false">Etsi tai kirjoita mallin ID</string>
+    <string name="ui_search_songs_artists_albums_or_playlists" formatted="false">Etsi kappaleita, taiteilijoita, albumeita tai soittolistoja</string>
+    <string name="ui_searching_lyrics" formatted="false">-Etsin sanoja...</string>
+    <string name="ui_searching_spotify" formatted="false">EtsitäänSpotify...</string>
+    <string name="ui_secondary_mirror_sink" formatted="false">TOINEN ASTE peili</string>
+    <string name="ui_select_a_profile_avatar_to_personalize_your_itune_expe" formatted="false">Valitse profiili avatar personoidaiTunekokemus kaikilla näytöillä.</string>
+    <string name="ui_select_language" formatted="false">Valitse kieli</string>
+    <string name="ui_select_the_default_prompt_template_for_lyrics_translat" formatted="false">Valitse lyriikkakäännösten oletusnopea malli.</string>
+    <string name="ui_select_the_engine_to_use_for_line_by_line_lyrics_trans" formatted="false">Valitse moottori, jota käytetään rivi-by-line lyrics käännös.</string>
+    <string name="ui_select_the_target_language_for_lyrics_translation" formatted="false">Valitse lyriikkakäännöksen kohdekieli.</string>
+    <string name="ui_server_host_ip" formatted="false">Palvelimen isäntä / IP</string>
+    <string name="ui_server_url_manifest" formatted="false">Palvelimen URL / Manifesti</string>
+    <string name="ui_settings_appearance" formatted="false">Asetukset</string>
+    <string name="ui_share_lyrics" formatted="false">Jaa sanat</string>
+    <string name="ui_share_my_replay" formatted="false">Jaa minun replay</string>
+    <string name="ui_share_replay" formatted="false">Jaa toisto</string>
+    <string name="ui_share_this_story" formatted="false">Jaa tämä tarina</string>
+    <string name="ui_share_your_time_travel" formatted="false">Jaa aikamatkailu</string>
+    <string name="ui_show_synced_lyrics_over_canvas" formatted="false">Näytä lyhennetyt sanat kankaan päällä</string>
+    <string name="ui_sign_in_to_music_youtube_com_in_a_desktop_browser_open" formatted="false">Kirjaudu musiikkiin.youtube.com työpöytäselaimessa. Open Developer Tools → Application → Evästeet, sitten kopioida sign-in istunnon arvot. Kohtele näitä arvoja kuin salasanaasi.</string>
+    <string name="ui_sign_in_with_your_last_fm_account" formatted="false">Kirjaudu sisäänLast.fmtili</string>
+    <string name="ui_sign_out_all_accounts" formatted="false">Kirjaa kaikki tilit ulos</string>
+    <string name="ui_simultaneous_dual_output" formatted="false">Samanaikainen kaksoisulostulo</string>
+    <string name="ui_skip_sign_in" formatted="false">Ohita kirjautuminen sisään</string>
+    <string name="ui_slide_forward_for_faster_lyrics_backward_for_slower_au" formatted="false">Liu\'u eteenpäin nopeammille sanoille · taaksepäin hitaammalle · Ääni ei vaikuta</string>
+    <string name="ui_snap_0" formatted="false">Napsauta 0</string>
+    <string name="ui_soundstage_width" formatted="false">Äänitaso Leveys</string>
+    <string name="ui_sources" formatted="false">Lähteet</string>
+    <string name="ui_spatial_audio_essentials" formatted="false">Spatial Audio &amp; Essentials</string>
+    <string name="ui_spotify_canvas" formatted="false">Spotify&amp; Kangas</string>
+    <string name="ui_spotify_account" formatted="false">SpotifyTili</string>
+    <string name="ui_spotify_canvas_apple_music_tidal_community_motion_cove" formatted="false">SpotifyKangas, Apple Music, Tidal &amp; Community motion cover</string>
+    <string name="ui_spotify_is_currently_connected_motion_artwork_canvas_a" formatted="false">Spotifyon tällä hetkellä yhteydessä. Elokuvateokset (Canvas) jaSpotifySoittolistan synkronointi on käytössä.</string>
+    <string name="ui_spotify_search_failed_try_again" formatted="false">Spotifyhaku epäonnistui. Yritä uudelleen.</string>
+    <string name="ui_station" formatted="false">Asema</string>
+    <string name="ui_stereo_echo_delay" formatted="false">Stereo Echo &amp; Viive</string>
+    <string name="ui_stores_this_link_and_auto_adds_any_new_songs_on_app_op" formatted="false">Tallettaa tämän linkin ja automaattisesti lisää uusia kappaleita sovelluksen auki</string>
+    <string name="ui_stream_your_bit_perfect_lossless_library_directly_from" formatted="false">Virtaa bit-täydellinen häviötön kirjastosi suoraan henkilökohtaisista verkkoosakkeista tai Nextcloudista.</string>
+    <string name="ui_streaming_sources" formatted="false">LÄHTEET</string>
+    <string name="ui_style" formatted="false">TYYLI</string>
+    <string name="ui_suggestions" formatted="false">Ehdotukset</string>
+    <string name="ui_switch" formatted="false">Vaihda</string>
+    <string name="ui_tap_avatar_to_customize" formatted="false">Napauta avataria muokattavaksi</string>
+    <string name="ui_tap_left_or_right_to_browse_hold_to_pause" formatted="false">Napauta vasenta tai oikeaa selataksesi • Pidä taukoa</string>
+    <string name="ui_tap_to_immediately_activate_always_on_display_now" formatted="false">Napauta välittömästi aktivoidaksesi Aina Näytössä</string>
+    <string name="ui_tap_to_select_country_city_fm_broadcasts" formatted="false">Napauta maa- ja kaupunkilähetysten valintaa</string>
+    <string name="ui_target_language" formatted="false">KOHDEKIELET</string>
+    <string name="ui_target_language_ec8afa0d" formatted="false">Kohdekieli</string>
+    <string name="ui_test" formatted="false">Testi</string>
+    <string name="ui_test_proxy_connection" formatted="false">Test Proxy Connection</string>
+    <string name="ui_testing_proxy" formatted="false">Testaan Proxya...</string>
+    <string name="ui_that_s_your_story" formatted="false">Että\'Sinun tarinasi</string>
+    <string name="ui_this_account" formatted="false">Tämä tili</string>
+    <string name="ui_this_playlist_is_empty_add_songs_from_player_or_search" formatted="false">Tämä soittolista on tyhjä. Lisää kappaleita pelaajasta tai etsi!</string>
+    <string name="ui_time_travel" formatted="false">AIKAMATKA</string>
+    <string name="ui_time_travel_88c82a47" formatted="false">Aikamatkailu</string>
+    <string name="ui_time_travel_wrap" formatted="false">AIKAMATKA</string>
+    <string name="ui_time_synced_lyrics" formatted="false">Aikasynkronoidut sanat</string>
+    <string name="ui_top_picks" formatted="false">Top Picks</string>
+    <string name="ui_top_result" formatted="false">Huipputulos</string>
+    <string name="ui_top_song" formatted="false">Top Song</string>
+    <string name="ui_top_songs" formatted="false">Huippukappaleet</string>
+    <string name="ui_top_streamed" formatted="false">TOP STREAMED</string>
+    <string name="ui_total_listening_time" formatted="false">Kokonais kuunteluaika</string>
+    <string name="ui_total_time" formatted="false">Kokonaisaika</string>
+    <string name="ui_translate_actual_lines" formatted="false">Käännä todelliset rivit</string>
+    <string name="ui_translate_lyrics_on_demand_for_any_song_from_the_playe" formatted="false">Kääntäkää sanat tilattaessa soittimen valikosta (... &gt; Lyrics &gt; Translate). Milloin\'Käännä todelliset rivit\'on pois, käännökset näkyvät tekstitys alla alkuperäisen tekstin.</string>
+    <string name="ui_translate_the_following_song_lyrics_lines_to_english_p" formatted="false">Käännä seuraavat laulun sanat rivit englanniksi. Säilytä runollinen virtaus.</string>
+    <string name="ui_translating_lyrics" formatted="false">Käännetään sanoja...</string>
+    <string name="ui_translation_mode" formatted="false">Käännöstila</string>
+    <string name="ui_translation_prompt" formatted="false">Käännös</string>
+    <string name="ui_trending_artists" formatted="false">Taiteilijat</string>
+    <string name="ui_turn_off_timer" formatted="false">Sammuta ajastin</string>
+    <string name="ui_update_the_name_shown_on_your_apple_id_profile_card_in" formatted="false">Päivitä Apple ID -profiilikortissasi oleva nimi Asetuksissa.</string>
+    <string name="ui_username_optional" formatted="false">Käyttäjätunnus (valinnainen)</string>
+    <string name="ui_view" formatted="false">Näytä</string>
+    <string name="ui_view_on_shazam" formatted="false">Näkymä Shazamille</string>
+    <string name="ui_vinyl_turntable_link" formatted="false">Vinyl Turntable Link</string>
+    <string name="ui_whats_new" formatted="false">Mitä?</string>
+    <string name="ui_when_music_is_playing_always_on_display_turns_on_if_no" formatted="false">Kun musiikkia soitetaan, aina Näytöllä käynnistyy, jos näytöllä ei ole kosketusta valittuna aikana. Aktivoi vain sovelluksen sisällä.</string>
+    <string name="ui_who_is_listening" formatted="false">Kuka kuuntelee?</string>
+    <string name="ui_widget" formatted="false">Widget</string>
+    <string name="ui_you" formatted="false">Sinä</string>
+    <string name="ui_your_1_artist" formatted="false"># 1 Taiteilija</string>
+    <string name="ui_your_api_key_is_stored_securely_on_device_and_never_sh" formatted="false">API-avain tallennetaan turvallisesti laitteeseen eikä sitä koskaan jaeta.</string>
+    <string name="ui_your_discord_session_token_is_stored_encrypted_on_this" formatted="false">Discord-istuntokuponkisi on tallennettu salattuna tälle laitteelle ja sitä käytetään vain Rich Läsnäoloon.</string>
+    <string name="ui_your_favourite_song" formatted="false">Suosikkilaulusi</string>
+    <string name="ui_your_library_playlists_and_settings_will_be_encrypted" formatted="false">Kirjasto, soittolistat ja asetukset salataan salasanalla vähintään 8 merkkiä.</string>
+    <string name="ui_your_listening_experience" formatted="false">KUULEMINEN</string>
+    <string name="ui_your_listening_pattern" formatted="false">Kuuntele.</string>
+    <string name="ui_your_listening_persona" formatted="false">HENKILÖSTÖSI</string>
+    <string name="ui_your_music_replay_statistics" formatted="false">Musiikkisi uusinta &amp; tilastot</string>
+    <string name="ui_your_musical_anchor" formatted="false">MUSICAL ANCHOR</string>
+    <string name="ui_your_name" formatted="false">Nimi</string>
+    <string name="ui_your_password_is_sent_to_last_fm_only_to_create_a_sess" formatted="false">Salasanasi lähetetään osoitteeseenLast.fmVain luodaksesi istunnon.iTuneSe ei pelasta sitä.</string>
+    <string name="ui_your_playlists" formatted="false">-Ei.</string>
+    <string name="ui_your_playlists_b2cd0ef2" formatted="false">Soittolistat</string>
+    <string name="ui_your_sonic_peak" formatted="false">Sinun Sonic Peak</string>
+    <string name="ui_your_spotify_playlists" formatted="false">SinunSpotifySoittolistat</string>
+    <string name="ui_your_spotify_playlists_public_private" formatted="false">SinunSpotifySoittolistat (Julkiset ja yksityiset)</string>
+    <string name="ui_youtube_music_google" formatted="false">YOUTUBE MUSIC&amp; GOOGLE</string>
+    <string name="ui_youtube_music_session_cookies" formatted="false">YouTube Musicistuntoevästeet</string>
+    <string name="ui_text_1fdf0d90c3" formatted="false">·</string>
+    <string name="ui_text_a118c40635" formatted="false">...</string>
+    <string name="ui_album_artwork" formatted="false">Levyn teos</string>
+    <string name="ui_itune_waves" formatted="false">iTuneAallot</string>
+    <string name="ui_previous" formatted="false">Edellinen</string>
+    <string name="ui_next" formatted="false">Seuraava</string>
+    <string name="ui_audio_output" formatted="false">Äänituloste</string>
+    <string name="ui_low_volume" formatted="false">Pieni määrä</string>
+    <string name="ui_high_volume" formatted="false">Suuri määrä</string>
+    <string name="ui_filter" formatted="false">Suodatin</string>
+    <string name="ui_refresh" formatted="false">Päivitä</string>
+    <string name="ui_options_6bf5da9c" formatted="false">Valinnat</string>
+    <string name="ui_user_profile_avatar" formatted="false">Käyttäjäprofiili Avatar</string>
+    <string name="ui_news" formatted="false">Uutiset</string>
+    <string name="ui_no_song_playing" formatted="false">Ei laulua</string>
+    <string name="ui_next_track" formatted="false">Seuraava kappale</string>
+    <string name="ui_see_all_songs" formatted="false">Katso kaikki kappaleet</string>
+    <string name="ui_favorite_radio" formatted="false">Suosikkiradio</string>
+    <string name="ui_live_65c821a5" formatted="false">Elävät</string>
+    <string name="ui_itune_brand_waves" formatted="false">iTuneMerkkiaallot</string>
+    <string name="ui_refresh_network" formatted="false">Päivitä verkko</string>
+    <string name="ui_edit_display_name" formatted="false">Muokkaa näytön nimeä</string>
+    <string name="ui_remove_from_queue" formatted="false">Poista jonosta</string>
+    <string name="ui_search_new_releases" formatted="false">Etsi uusia julkaisuja</string>
+    <string name="ui_refresh_new_releases" formatted="false">Päivitä uusia julkaisuja</string>
+    <string name="ui_refresh_downloads" formatted="false">Päivitä lataukset</string>
+    <string name="ui_clear_cache" formatted="false">Tyhjennä välimuisti</string>
+    <string name="ui_sort" formatted="false">Järjestä</string>
+    <string name="ui_see_all_new_releases" formatted="false">Katso kaikki uudet julkaisut</string>
+    <string name="ui_identify" formatted="false">Tunnistetiedot</string>
+    <string name="ui_spotify" formatted="false">Spotify</string>
+    <string name="ui_import_playlist" formatted="false">Tuo soittolista</string>
+    <string name="ui_create_playlist" formatted="false">Luo soittolista</string>
+    <string name="ui_liked" formatted="false">Pitää</string>
+    <string name="ui_paste" formatted="false">Liitä</string>
+    <string name="ui_checked" formatted="false">Tarkastettu</string>
+    <string name="ui_google_account_playlist" formatted="false">Google-tilin soittolista</string>
+    <string name="ui_spotify_playlist" formatted="false">SpotifySoittolista</string>
+    <string name="ui_local_playlist" formatted="false">Paikallinen soittolista</string>
+    <string name="ui_back_to_audio_engine" formatted="false">Takaisin äänimoottoriin</string>
+    <string name="ui_bluetooth_settings" formatted="false">BluetoothAsetukset</string>
+    <string name="ui_scan_output_devices" formatted="false">Skannaa lähtölaitteet</string>
+    <string name="ui_simultaneous_dual_audio" formatted="false">Samanaikainen kaksoisääni</string>
+    <string name="ui_selected" formatted="false">Valittu</string>
+    <string name="ui_copy" formatted="false">Kopioi</string>
+    <string name="ui_copy_link" formatted="false">Kopioi linkki</string>
+    <string name="ui_upgrade_quality" formatted="false">Laadun parantaminen</string>
+    <string name="ui_fm_radio" formatted="false">FM-radio</string>
+    <string name="ui_next_station" formatted="false">Seuraava asema</string>
+    <string name="ui_minimize" formatted="false">Minimoi</string>
+    <string name="ui_favorite" formatted="false">Suosikki</string>
+    <string name="ui_more_options" formatted="false">Lisää vaihtoehtoja</string>
+    <string name="ui_previous_station" formatted="false">Edellinen asema</string>
+    <string name="ui_sleep_timer" formatted="false">Uniaika</string>
+    <string name="ui_audio_output_devices" formatted="false">Äänitulostuslaitteet</string>
+    <string name="ui_station_list" formatted="false">Asemaluettelo</string>
+    <string name="ui_volume" formatted="false">Määrä</string>
+    <string name="ui_open_lyrics" formatted="false">Avaa sanat</string>
+    <string name="ui_mute_volume" formatted="false">Mykkä</string>
+    <string name="ui_max_volume" formatted="false">Max</string>
+    <string name="ui_endless_queue" formatted="false">Loputon jono</string>
+    <string name="ui_repeat" formatted="false">Toista</string>
+    <string name="ui_refresh_stations" formatted="false">Päivitä asemat</string>
+    <string name="ui_favorite_station" formatted="false">Suosikkiasema</string>
+    <string name="ui_close_ireconization" formatted="false">Sulje iReconization</string>
+    <string name="ui_cancel_voice_search" formatted="false">Peru äänihaku</string>
+    <string name="ui_microphone" formatted="false">Mikrofoni</string>
+    <string name="ui_more_options_86c0a35e" formatted="false">Lisää vaihtoehtoja</string>
+    <string name="ui_voice_search" formatted="false">Äänihaku</string>
+    <string name="ui_saved" formatted="false">Tallennettu</string>
+    <string name="ui_fill_search_query" formatted="false">Täytä hakukysely</string>
+    <string name="ui_remove_from_history" formatted="false">Poista historiasta</string>
+    <string name="ui_itune_icon" formatted="false">iTunekuvake</string>
+    <string name="ui_artwork_preview" formatted="false">Taideteoksen esikatselu</string>
+    <string name="ui_decrease" formatted="false">Vähennys</string>
+    <string name="ui_increase" formatted="false">Lisäys</string>
+    <string name="ui_open_link" formatted="false">Avaa linkki</string>
+    <string name="ui_reset_geometry" formatted="false">Nollaa geometria</string>
+    <string name="ui_reorder_provider" formatted="false">Tilauksen tarjoaja</string>
+    <string name="ui_save_name" formatted="false">Tallenna nimi</string>
+    <string name="ui_editable_name" formatted="false">Muokattava nimi</string>
+    <string name="ui_google" formatted="false">Google</string>
+    <string name="ui_remove_account" formatted="false">Poista tili</string>
+    <string name="ui_reorder_source_priority" formatted="false">Järjestä lähdeprioriteetti uudelleen</string>
+    <string name="ui_refresh_playlists" formatted="false">Päivitä soittolistat</string>
+    <string name="ui_replay_poster" formatted="false">Toista juliste</string>
+    <string name="ui_settings" formatted="false">Asetukset</string>
+    <string name="ui_artist_radio" formatted="false">Taiteilijaradio</string>
+    <string name="ui_play_all" formatted="false">Soita kaikki</string>
+    <string name="ui_delete_playlist" formatted="false">Poista soittolista</string>
+    <string name="ui_endless_queue_b15dc536" formatted="false">Loputon jono</string>
+    <string name="ui_artist_info" formatted="false">Taiteilijan tiedot</string>
+    <string name="ui_enabled" formatted="false">Käytössä</string>
+    <string name="ui_search_icon" formatted="false">Etsi kuvaketta</string>
+    <string name="ui_region">Alue:%1$s</string>
+    <string name="ui_connected_devices">YHTENÄISET LAITTEET (%1$s)</string>
+    <string name="ui_up_next">SEURAAVA (%1$s)</string>
+    <string name="ui_text_da5c3629fd">%1$s›</string>
+    <string name="ui_active_7c6a4064">%1$s•%2$saktiivinen</string>
+    <string name="ui_no_new_available_right_now">Ei uutta%1$sSaatavilla juuri nyt</string>
+    <string name="ui_tracks">%1$skappaleita •%2$s</string>
+    <string name="ui_songs">%1$s•%2$s•%3$s</string>
+    <string name="ui_text_c75f125c6f">%1$s•%2$s</string>
+    <string name="ui_text_0726b053ba">%1$s%2$s</string>
+    <string name="ui_text_620b6e059c">•%1$s</string>
+    <string name="ui_track_s_couldn_t_be_matched">%1$skappaleita\'t täsmää:</string>
+    <string name="ui_text_a3edb2b714">•%1$s-%2$s</string>
+    <string name="ui_d_eeda119e">%1$sD</string>
+    <string name="ui_text_fc9db15ab9">%1$s%%</string>
+    <string name="ui_db">+%1$sdB</string>
+    <string name="ui_connected">%1$syhdistetty</string>
+    <string name="ui_open_web_player">Avaa Web Player (%1$s)</string>
+    <string name="ui_text_c79f71243f">%1$s</string>
+    <string name="ui_country">Maa:%1$s(%2$s)</string>
+    <string name="ui_city_state">Kaupunki/valtio:%1$s</string>
+    <string name="ui_codec_bitrate">Koodekki / bittinopeus:%1$s</string>
+    <string name="ui_language">Kieli:%1$s</string>
+    <string name="ui_tags">Tunnisteet:%1$s</string>
+    <string name="ui_stream">Virta:%1$s</string>
+    <string name="ui_api_key_not_configured_for_please_set_it_in_settin">API- avainta ei ole määritetty%1$s. Aseta se Asetukset &gt; Sanat.</string>
+    <string name="ui_s_clip">%1$skpl</string>
+    <string name="ui_loading_more_fm_stations_loaded">Lisää FM-asemia (%1$sladattu)...</string>
+    <string name="ui_found">%1$slöytyi</string>
+    <string name="ui_version">Versio%1$s(%2$s)</string>
+    <string name="ui_of_active">%1$s/%2$sAktiivinen</string>
+    <string name="ui_text_adebc50ade">#%1$s</string>
+    <string name="ui_api_key">%1$sAPI- avain</string>
+    <string name="ui_channel">Kanava:%1$s</string>
+    <string name="ui_sync_issue">Synkronointi:%1$s</string>
+    <string name="ui_enter">Sisään%1$s</string>
+    <string name="ui_are_you_sure_you_want_to_delete_all_data_playlists">Haluatko varmasti poistaa%1$sKaikki tiedot, soittolistat, suosikit, historia ja asetukset tällä tilillä poistetaan pysyvästi.</string>
+    <string name="ui_peak">Huippu:%1$s</string>
+    <string name="ui_welcome">Tervetuloa.%1$s</string>
+    <string name="ui_songs_played">%1$ssoitetut kappaleet</string>
+    <string name="ui_around">noin%1$s</string>
+    <string name="ui_when_the_world_gets_busy_you_tune_in_most_on_s_aro">Kun maailma on kiireinen, sitä kuuntelee eniten%1$syy%2$s.</string>
+    <string name="ui_itune_time_travel_575a110d">iTuneAikamatkailu •%1$s</string>
+    <string name="ui_text_c1aacd9629">%1$s·%2$s</string>
+    <string name="ui_your_biggest_day_was">Sinun suurin päiväsi oli%1$s.</string>
+    <string name="ui_listening_recap">%1$skuuntelu</string>
+    <string name="ui_busiest_day">Kiireisin päivä:%1$s</string>
+    <string name="ui_peak_hour_00">Huipputunti:%1$sKello 00.</string>
+    <string name="ui_loading">Ladataan%1$s...</string>
+    <string name="ui_about">Tietoja%1$s</string>
+    <string name="ui_songs_9b614dc8">%1$sKappaleet</string>
+    <string name="ui_current_offset_ms">Virran poisto:%1$sms</string>
+    <string name="ui_connected_session">Yhdistetty istunto:%1$s</string>
+    <string name="ui_k">%1$sk</string>
+    <string name="ui_top_result_c5e5adab">TULOS •%1$s</string>
+    <string name="toast_song_not_found_in_itune">Kappaletta ei löydyiTune</string>
+    <string name="toast_playback_failed_try_again">Soitto epäonnistui, yritä uudelleen</string>
+    <string name="toast_auto_sleep_timer_active_playback_paused">Auto Sleep Timer aktiivinen · Toista tauko</string>
+    <string name="toast_offline_mode_this_song_is_not_downloaded">Offline-tila: tätä kappaletta ei ladata</string>
+    <string name="toast_offline_mode_cannot_upgrade_quality">Offline-tila: ei voi päivittää laatua</string>
+    <string name="toast_upgrading_quality">Laadun parantaminen</string>
+    <string name="toast_no_lossless_streaming_sources_enabled_in_sources">Lähteissä ei ole häviöttömiä suoratoistolähteitä</string>
+    <string name="toast_no_higher_quality_stream_found_across_enabled_sour">Korkeampaa laatuvirtaa ei löydy käytössä olevista lähteistä</string>
+    <string name="toast_shuffle_is_locked_by_permanent_shuffle_in_settings">Shuffle on lukittu pysyvällä sekoituksella asetuksissa</string>
+    <string name="toast_microphone_permission_is_needed_to_identify_music">Mikrofonin lupa tarvitaan musiikin tunnistamiseen</string>
+    <string name="toast_display_over_other_apps_permission_is_required_for">Näytä muiden sovellusten käyttölupa vaaditaan tunnustuksen ponnahdusikkunaan</string>
+    <string name="toast_playback_failed">Soitto epäonnistui</string>
+    <string name="toast_complete_google_sign_in_first">Täydellinen Googlen kirjautuminen ensin</string>
+    <string name="toast_waiting_for_youtube_music_session">OdottaaYouTube Musicistunto</string>
+    <string name="toast_couldn_t_load_tracks">Ei voitu\'t kuormitusraiteet</string>
+    <string name="toast_copied_to_clipboard">Kopioi leikepöydälle</string>
+    <string name="toast_profile_avatar_updated">Profiili avatar päivitetty</string>
+    <string name="toast_no_tracks_found">Kappaleita ei löytynyt</string>
+    <string name="toast_google_account_connected">Googlen tili yhdistetty</string>
+    <string name="toast_link_copied">Linkki kopioitu</string>
+    <string name="toast_could_not_open_browser">Selainta ei voitu avata</string>
+    <string name="toast_enter_a_port_between_1024_and_65535">Mene satamaan välillä 1024-65535</string>
+    <string name="toast_cached_music_cleared">Cached musiikki tyhjennetty</string>
+    <string name="toast_no_tracks_available_to_add">Lisäätäviä kappaleita ei ole</string>
+    <string name="toast_enter_a_playlist_name">Anna soittolistan nimi</string>
+    <string name="toast_system_sound_panel_opened">Järjestelmän äänipaneeli avattu</string>
+    <string name="toast_download_started_check_notification">Lataus aloitettu · Tarkista ilmoitus</string>
+    <string name="toast_playback_will_stop_after_current_track">Soitto keskeytyy nykyisen kappaleen jälkeen</string>
+    <string name="toast_sleep_timer_turned_off">Uniaikalaite sammutettu</string>
+    <string name="toast_stream_url_copied">Virran URL kopioitu</string>
+    <string name="toast_couldn_t_create_lyrics_card">Ei voitu\'t luoda sanoituksia kortti</string>
+    <string name="toast_restored_online_lyrics">Palautetut online sanoitukset</string>
+    <string name="toast_lyrics_saved">Sanat tallennettu</string>
+    <string name="toast_translation_cleared">Käännös tarkastettu</string>
+    <string name="toast_please_set_your_api_key_in_settings_lyrics_first">Aseta API-avain asetuksiin &gt; Sanat ensin</string>
+    <string name="toast_no_lyrics_found_for_this_song">Lauluun ei löytynyt sanoja</string>
+    <string name="toast_could_not_create_audio_clip">Ääniliitintä ei voitu luoda</string>
+    <string name="toast_snippet_saved_to_music_itune_snippets">Snippet tallennettu musiikkiin /iTune/Snippetit</string>
+    <string name="toast_playing_next">Seuraava</string>
+    <string name="toast_added_to_queue">Lisätty jonoon</string>
+    <string name="toast_download_started_check_notifications">Lataus aloitettu · Tarkista ilmoitukset</string>
+    <string name="toast_couldn_t_find_this_song_on_youtube_music">Ei voitu\'Etsi tämä kappaleYouTube Music</string>
+    <string name="toast_couldn_t_start_mix">Ei voitu\'t aloitussekoitus</string>
+    <string name="toast_couldn_t_find_tracks_on_youtube_music">Ei voitu\'t löydä kappaleitaYouTube Music</string>
+    <string name="toast_could_not_encrypt_the_password_securely_automatic">Salasanaa ei voitu salata turvallisesti. Automaattinen varmuuskopio ei muuttunut.</string>
+    <string name="toast_storage_permission_is_needed_to_save_backups_in_do">Varastointilupa tarvitaan varmuuskopioiden tallentamiseen latauksissa</string>
+    <string name="toast_choose_an_itune_backup_file">Valitse .itunevarmuuskopiotiedosto</string>
+    <string name="toast_audio_artwork_cache_cleared">Ääni- ja taidevälimuisti tyhjennetty</string>
+    <string name="toast_could_not_open_github">GitHubia ei voitu avata</string>
+    <string name="toast_profile_name_updated">Profiilin nimi päivitetty</string>
+    <string name="toast_search_history_cleared">Hakuhistoria tyhjennetty</string>
+    <string name="toast_listening_history_cleared">Historian selvittäminen</string>
+    <string name="toast_cached_songs_cleared">Tallennetut kappaleet tyhjennetty</string>
+    <string name="toast_open_system_settings_to_grant_display_over_other_a">Avaa järjestelmän asetukset, jotta voit antaa Näytön muille sovelluksille</string>
+    <string name="toast_dynamic_island_geometry_reset">Dynaaminen saaren geometrian nollaus</string>
+    <string name="toast_geometry_reset">Geometrian nollaus</string>
+    <string name="toast_lyrics_providers_reset_to_defaults">Sanatarjoajat nollaavat oletusarvoihin</string>
+    <string name="toast_api_key_saved">API- avain tallennettu</string>
+    <string name="toast_base_url_updated">Perus URL päivitetty</string>
+    <string name="toast_translation_prompt_updated">Käännöskehotus päivitetty</string>
+    <string name="toast_equalizer_reset_to_flat">Equalizer reset to Flat</string>
+    <string name="toast_dj_console_reset">DJ-konsolin nollaus</string>
+    <string name="toast_name_saved">Nimi tallennettu</string>
+    <string name="toast_syncing_youtube_music_library">SynkronointiYouTube MusicKirjasto...</string>
+    <string name="toast_signed_out_local_likes_preserved">Allekirjoitus (paikallinen säilyvyys)</string>
+    <string name="toast_signed_out_of_all_google_accounts">Allekirjoitettu kaikista Googlen tileistä</string>
+    <string name="toast_discord_disconnected">Discord irrotettu</string>
+    <string name="toast_enter_a_valid_signed_in_youtube_music_cookie_sapis">Anna kelvollinen allekirjoitusYouTube Musiceväste (SAPISID ja istuntoeväste)</string>
+    <string name="toast_youtube_music_account_connected">YouTube Musictili kytketty</string>
+    <string name="toast_account_renamed">Tilin nimi</string>
+    <string name="toast_account_deleted">Tili poistettu</string>
+    <string name="toast_cannot_delete_your_only_account">Ainoaa tiliäsi ei voi poistaa</string>
+    <string name="toast_sources_restored_to_defaults">Oletuksiin palautetut lähteet</string>
+    <string name="toast_spotify_disconnected">Spotifyirrotettu</string>
+    <string name="toast_spotify_sp_dc_token_saved">Spotifysp dc- poletin tallennettu</string>
+    <string name="toast_spotify_connected">Spotify connectEd!</string>
+    <string name="toast_complete_spotify_sign_in_first">TäydellinenSpotifykirjaudu sisään ensin</string>
+    <string name="toast_saved_to_gallery">Säästetty Galleriaan!</string>
+    <string name="toast_allow_itune_to_install_updates_to_continue">SalliiTuneasentaa päivityksiä jatkaa</string>
+    <string name="toast_downloaded_update_apk_is_unavailable">Ladattu päivitys APK ei ole saatavilla</string>
+    <string name="toast_added_to_queue_next">Seuraavaksi lisätty jonoon</string>
+    <string name="toast_link_copied_to_clipboard">Linkki kopioitu leikepöydälle</string>
+    <string name="toast_song_link_copied_to_clipboard">Kappalelinkki kopioitu leikepöydälle</string>
+    <string name="toast_left_ishare_session">&amp; Jaa istunto</string>
+    <string name="toast_ishare_lan_host_started">IShare LAN isäntä käynnistyi!</string>
+    <string name="toast_scanning_lan_for_sessions">Skannataan LAN istuntoja varten...</string>
+    <string name="toast_cache_cleared">Välimuisti tyhjennetty</string>
+    <string name="toast_signed_out_successfully">Hyväksyttiin onnistuneesti</string>
+    <string name="toast_passwords_must_match_and_have_at_least_8_character">Salasanoilla on oltava vähintään 8 merkkiä.</string>
+    <string name="toast_no_backup_file_found_in_storage">Tallennuksessa ei löytynyt varmuuskopiotiedostoa</string>
+    <string name="toast_library_settings_restored">Kirjasto &amp; asetukset palautettu!</string>
+    <string name="toast_enter_your_backup_password">Anna varmuuskopion salasana</string>
+    <string name="toast_syncing_spotify_library">SynkronointiSpotifyKirjasto...</string>
+    <string name="toast_spotify_connected_f5a7d96a">Spotify ConnectEd!</string>
+    <string name="toast_please_enter_a_valid_sp_dc_cookie">Anna kelvollinen SP DC-eväste</string>
+    <string name="toast_playing">Soitetaan%%1$s...</string>
+    <string name="toast_upgraded_to_lossless_kbps">Päivitetty tappiottomaksi •%%1$skbps</string>
+    <string name="toast_playing_next_0f0c851c">Soitetaan%%1$sSeuraava</string>
+    <string name="toast_added_to_queue_88e96c25">Lisätty%%1$sjonoon</string>
+    <string name="toast_playing_cb1fb3de">Soitetaan%%1$s...</string>
+    <string name="toast_playing_next_e0082d95">Seuraavaksi:%%1$s</string>
+    <string name="toast_couldn_t_load">Ei voitu\'t kuorma%%1$s</string>
+    <string name="toast_opening">Avaaminen%%1$s...</string>
+    <string name="toast_couldn_t_open">Ei voitu\'t auki%%1$s</string>
+    <string name="toast_couldn_t_play">Ei voitu\'t pelataan%%1$s</string>
+    <string name="toast_library_pin">Kirjasto Pin:%%1$s</string>
+    <string name="toast_copied">Kopioi:%%1$s</string>
+    <string name="toast_sleep_timer_set_for_min">Lepotilaaika asetettu%%1$smin</string>
+    <string name="toast_lyrics_applied">Sovelletut sanat (%%1$s)</string>
+    <string name="toast_added_tracks_to_queue">Lisätty%%1$skappaleita jonoon</string>
+    <string name="toast_switched_feed_to">Vaihdettu syöte%%1$s</string>
+    <string name="toast_provider_updated_to">Tarjoaja päivitetty%%1$s</string>
+    <string name="toast_target_language_set_to">Kohdekieli asetettu%%1$s</string>
+    <string name="toast_translation_mode_set_to">Käännöstila asetettu%%1$s</string>
+    <string name="toast_added_source">Lisätty lähde:%%1$s</string>
+    <string name="toast_installed_extension_s">Asennettu%%1$slaajennukset</string>
+    <string name="toast_imported_songs">Tuotu\'%%1$s\'(%%2$skappaleet)</string>
+    <string name="toast_couldn_t_find_on_youtube_music">Ei voitu\'t\'%%1$s\'onYouTube Music</string>
+    <string name="toast_added_songs_to">Lisätty%%1$skappaleet%%2$s</string>
+    <string name="toast_joining">Liittyminen%%1$s...</string>
+    <string name="toast_added_to">Lisätty%%1$s</string>
+    <string name="toast_itune_v_for_android_tv">iTunev%%1$sAndroid TV:lle</string>
+    <string name="toast_backup_failed">Varmistus epäonnistui:%%1$s</string>
+    <string name="toast_restore_failed">Palautus epäonnistui:%%1$s</string>
+    <string name="settings_ishare_dynamic_island_standby" formatted="false">iShare, Dynamic Island &amp; StandBy</string>
+    <string name="settings_ishare" formatted="false">iShare</string>
+    <string name="settings_dynamic_island" formatted="false">Dynaaminen saari</string>
+    <string name="settings_floating_water_bubble_controller_outside_itune" formatted="false">Kelluva veden kupla ohjain ulkopuolellaiTune</string>
+    <string name="settings_always_on_display" formatted="false">Aina näytöllä</string>
+    <string name="settings_audio_engine_sound_effects" formatted="false">Äänitehosteet</string>
+    <string name="settings_dolby_atmos" formatted="false">Dolby Atmos</string>
+    <string name="settings_text_8948f8179a" formatted="false">8D-ääni</string>
+    <string name="settings_spatial_audio" formatted="false">Spatial Audio</string>
+    <string name="settings_equalizer_eq" formatted="false">Equalizer (EQ)</string>
+    <string name="settings_low_pass_filtering" formatted="false">Matalataakasuodatus</string>
+    <string name="settings_dj_studio_panel" formatted="false">DJ Studiopaneeli</string>
+    <string name="settings_audio_normalization" formatted="false">Äänen normalisointi</string>
+    <string name="settings_usb_bit_perfect_dac" formatted="false">USB Bit- Perfect DAC</string>
+    <string name="settings_pure_audio_bypass" formatted="false">Puhdasta ääniovia</string>
+    <string name="settings_signal_pipeline" formatted="false">Signaaliputki</string>
+    <string name="settings_audioengine_pillbadge_text_activeoutputname" formatted="false">${audioEngine.pillBadge.text} -&gt; $activeOutputName</string>
+    <string name="settings_audio_playback" formatted="false">Ääni- ja toisto</string>
+    <string name="settings_sources" formatted="false">Lähteet</string>
+    <string name="settings_manage_youtube_music_jiosaavn_installable_extens" formatted="false">HallitseYouTube Music,JioSaavn, asentaa laajennuksia,WebDAV,SMB, ja toiston prioriteetti</string>
+    <string name="settings_auto_skip_when_error_occurs" formatted="false">Ohita automaattisesti, kun virhe tapahtuu</string>
+    <string name="settings_move_to_the_next_queued_song_if_playback_fails" formatted="false">Siirry seuraavaan jonotettuun kappaleeseen, jos toisto epäonnistuu</string>
+    <string name="settings_download_quality" formatted="false">Lataa laatu</string>
+    <string name="settings_default_quality_used_by_song_download_actions" formatted="false">Kappaleen lataustoiminnoilla käytetty oletuslaatu</string>
+    <string name="settings_choose_the_default_audio_quality_for_downloads_a" formatted="false">Valitse oletusäänenlaatu latauksille sovelluksessa.</string>
+    <string name="settings_lossless_audio" formatted="false">Häviämätön ääni</string>
+    <string name="settings_upgrade_quality_of_cached_songs" formatted="false">Päivitä säilykkeiden laatu</string>
+    <string name="settings_streaming_quality" formatted="false">Virtauslaatu</string>
+    <string name="settings_select_your_preferred_streaming_audio_quality" formatted="false">Valitse haluamasi streaming äänen laatu.</string>
+    <string name="settings_pcm_output_format" formatted="false">PCM- tulostusmuoto</string>
+    <string name="settings_rebuilds_playback_at_the_current_position" formatted="false">Rakentaa soittoa nykyiseen asentoon</string>
+    <string name="settings_choose_the_pcm_format_requested_from_android_s_a" formatted="false">Valitse Androidilta pyydetty PCM-muoto\'audiolähtö. USB DAC voi muuntaa sen muodossa se tukee.</string>
+    <string name="settings_crossfade" formatted="false">Crossfade</string>
+    <string name="settings_overlap_the_fade_out_of_the_ending_track_with_th" formatted="false">Ylitä loppuraidan haalistuminen seuraavan alussa.</string>
+    <string name="settings_automix" formatted="false">AutoMix</string>
+    <string name="settings_afterglow" formatted="false">Jälke</string>
+    <string name="settings_apply_the_same_low_pass_equalizer_effect_during" formatted="false">Käytä samaa Low-Pass Equalizer -efektiä jokaisen kappaleen viimeisten sekuntien aikana. Afterglow taukoja AutoMix ja Crossfade käytössä.</string>
+    <string name="settings_permanent_shuffle" formatted="false">Pysyvä sekoita</string>
+    <string name="settings_keep_shuffle_permanently_locked_on_in_player" formatted="false">Pidä kahleet pysyvästi lukittuna pelaajaan</string>
+    <string name="settings_pause_at_volume_0" formatted="false">Tauko tilavuudessa 0</string>
+    <string name="settings_automatically_pause_playback_when_volume_reaches" formatted="false">Tauko automaattisesti, kun äänenvoimakkuus on nolla</string>
+    <string name="settings_volume_bar" formatted="false">Volyymipalkki</string>
+    <string name="settings_shown_on_the_state_volumebarside_lowercase_edge" formatted="false">Näytetään ${state.volumeBarSide.lowcase()} reuna kun painat äänenvoimakkuuspainikkeita</string>
+    <string name="settings_choose_which_edge_of_the_screen_the_in_app_volum" formatted="false">Valitse mikä reuna näytön in-app tilavuuspalkki näkyy.</string>
+    <string name="settings_content" formatted="false">Sisältö</string>
+    <string name="settings_default_content_language" formatted="false">Oletussisältökieli</string>
+    <string name="settings_language_for_moods_browse_search" formatted="false">Kieli mielialalle, selaa &amp; hakua</string>
+    <string name="settings_select_the_preferred_catalog_language_used_acros" formatted="false">Valitse haluamasi luettelokieli Selaa, Moods &amp; Tyylilajit, Soittolistat ja uudet julkaisut.</string>
+    <string name="settings_default_content_country" formatted="false">Oletussisältömaa</string>
+    <string name="settings_region_for_charts_playlists_new_releases" formatted="false">Alue kaavioita, soittolistoja ja uusia julkaisuja</string>
+    <string name="settings_choose_the_regional_storefront_used_for_newly_ad" formatted="false">Valitse aluekauppa, jota käytetään Newly Added -albumeihin, alueellisiin moodeihin ja soittolistoihin.</string>
+    <string name="settings_hide_explicit_content" formatted="false">Piilota eksplisiittinen sisältö</string>
+    <string name="settings_filter_explicit_songs_across_moods_browse_search" formatted="false">Suodata selvät kappaleet eri moodeille, selaa &amp; hakua</string>
+    <string name="settings_now_playing_liquid_glass" formatted="false">Nyt soitat &amp; nestemäistä lasia</string>
+    <string name="settings_splash_screen" formatted="false">Splash- näyttö</string>
+    <string name="settings_app_launch_brand_animation_fluid_title_reveal" formatted="false">App käynnistää brändi animaatio &amp; neste otsikko paljastaa</string>
+    <string name="settings_animated_cover_art" formatted="false">Animoitu kansikuva</string>
+    <string name="settings_spotify_canvas_apple_music_tidal_community_motio" formatted="false">SpotifyKangas, Apple Music, Tidal &amp; Community motion cover</string>
+    <string name="settings_spotify_canvas_setup" formatted="false">Spotify&amp; Kankaan asetukset</string>
+    <string name="settings_auto_hide_canvas_controls" formatted="false">Automaattinen piilotus</string>
+    <string name="settings_minimize_controls_after_5s_while_canvas_plays_ta" formatted="false">Minimoi ohjausten jälkeen 5s kun Canvas pelaa (nap Canvas toggle)</string>
+    <string name="settings_show_synced_lyrics_over_canvas" formatted="false">Näytä lyhennetyt sanat kankaan päällä</string>
+    <string name="settings_display_animated_synced_lyrics_above_the_song_na" formatted="false">Näytä animoidut sanat kappaleen nimen yläpuolella, kun Canvas-ohjaimet piilottavat</string>
+    <string name="settings_prioritize_spotify_canvas" formatted="false">PriorisoiSpotifyKangas</string>
+    <string name="settings_try_spotify_canvas_before_apple_music_tidal_comm" formatted="false">YritäSpotifyKangas ennen Apple Music, vuorovesi &amp; yhteisö</string>
+    <string name="settings_play_animated_cover_over_cellular" formatted="false">Pelaa animoitua kansi yli solu</string>
+    <string name="settings_allow_looping_canvas_videos_over_mobile_data" formatted="false">Salli silmukka Canvas videoita mobiilidata</string>
+    <string name="settings_player_type" formatted="false">Pelaajan tyyppi</string>
+    <string name="settings_player_style" formatted="false">Pelaajan tyyli</string>
+    <string name="settings_player_dynamic_coloring" formatted="false">Pelaajan dynaaminen väritys</string>
+    <string name="settings_full_screen_cover_art" formatted="false">Koko näytön kansikuva</string>
+    <string name="settings_corner_length" formatted="false">Kulman pituus</string>
+    <string name="settings_adjust_corner_radius_of_square_album_artwork" formatted="false">Säädä kulmasäde neliön levyn taideteos</string>
+    <string name="settings_hide_quality_tag" formatted="false">Piilota laatutagi</string>
+    <string name="settings_hide_volume_bar" formatted="false">Piilota äänenvoimakkuuspalkki</string>
+    <string name="settings_home_top_card_style" formatted="false">Etusivu Top Card Tyyli</string>
+    <string name="settings_liquid_glass_nav_mini_player" formatted="false">Liquid Glass Nav &amp; Minisoitin</string>
+    <string name="settings_glass_bar_and_mini_player_with_a_water_bubble_le" formatted="false">Lasitanko ja mini-soitin, jossa vesikupla linssi odottamassa</string>
+    <string name="settings_time_synced_lyrics" formatted="false">Aikasynkronoidut sanat</string>
+    <string name="settings_follow_word_and_line_lyrics_in_real_time" formatted="false">Seuraa sanaa ja rivin sanoja reaaliajassa</string>
+    <string name="settings_app_font" formatted="false">Sovelluksen kirjasin</string>
+    <string name="settings_change_app_typography_player_controls_retain_the" formatted="false">Muuta sovelluksen typografiaa; soittimen ohjaimet säilyttävät suunnitellun tyyppiface</string>
+    <string name="settings_choose_a_typeface_for_the_app_interface" formatted="false">Valitse sovelluksen käyttöliittymän tyyppi.</string>
+    <string name="settings_lyrics_providers" formatted="false">Sanatarjoajat</string>
+    <string name="settings_text_2707ccbc8e" formatted="false">11 lähdettä • Priorisoi ja vaihda varatilaus</string>
+    <string name="settings_liquid_glass_chrome" formatted="false">Nestemäinen lasikromi</string>
+    <string name="settings_refractive_translucent_headers_dock_cards" formatted="false">Reaktiiviset läpikuultavat otsikot ja laiturikortit</string>
+    <string name="settings_tactile_haptics" formatted="false">Tactile Haptics</string>
+    <string name="settings_subtle_pulse_feedback_across_player_controls" formatted="false">Hienovarainen pulssipalaute pelaajien ohjaimissa</string>
+    <string name="settings_downloads_storage" formatted="false">Lataukset ja tallennus</string>
+    <string name="settings_cellular_streaming" formatted="false">Soluvirtaus</string>
+    <string name="settings_audio_bandwidth_on_mobile_data" formatted="false">Äänikaista mobiilidatassa</string>
+    <string name="settings_control_audio_fidelity_when_streaming_away_from" formatted="false">Ohjaa äänen uskollisuutta, kun streaming pois Wi-Fi.</string>
+    <string name="settings_download_over_wi_fi" formatted="false">Lataa yli Wi-Fi</string>
+    <string name="settings_wait_for_wi_fi_before_automatic_downloads" formatted="false">Odota Wi-Fi ennen automaattisia latauksia</string>
+    <string name="settings_cache_songs_after_playback" formatted="false">Välimuistin kappaleet toiston jälkeen</string>
+    <string name="settings_save_a_song_to_offline_storage_after_it_finishes" formatted="false">Tallenna kappale offline-muistiin sen jälkeen, kun se on pelannut</string>
+    <string name="settings_cache_quality" formatted="false">Välimuistin laatu</string>
+    <string name="settings_lower_quality_saves_storage" formatted="false">Heikompi laatu säästää varastointia</string>
+    <string name="settings_choose_the_quality_of_songs_saved_after_playback" formatted="false">Valitse soiton jälkeen tallennettujen kappaleiden laatu. Koskee lauluja, jotka ovat tallessa tästä lähtien.</string>
+    <string name="settings_song_storage_limit" formatted="false">Kappaleiden säilytysraja</string>
+    <string name="settings_maximum_disk_storage_allocated_for_offline_audio" formatted="false">Maksimi levytallennus on varattu offline-äänivälimuistille ennen vanhempien soittamattomien kappaleiden häätämistä.</string>
+    <string name="settings_clear_cached_songs" formatted="false">Tyhjennä välimuistin kappaleet</string>
+    <string name="settings_musiccachemanager_cachedtracks_size_songs_musicc" formatted="false">${MusicCacheManager.cachedTracks.size} kappaleita • ${MusicCacheManager.formatStorageSize(MusicCacheManager.totalStorageBytes.longValue)}</string>
+    <string name="settings_automatic_downloads" formatted="false">Automaattiset lataukset</string>
+    <string name="settings_save_newly_liked_added_tracks_offline" formatted="false">Tallenna äskettäin tykätyt &amp; lisättyjä kappaleita offline</string>
+    <string name="settings_clear_app_buffer_cache" formatted="false">Tyhjennä App Puskurivälimuisti</string>
+    <string name="settings_remove_temporary_cover_art_network_buffers" formatted="false">Poista väliaikaiset kansikuva- ja verkkopuskurit</string>
+    <string name="settings_library_listening" formatted="false">Kirjasto ja kuuntelu</string>
+    <string name="settings_sync_library" formatted="false">Synkronoi kirjasto</string>
+    <string name="settings_keep_artists_playlists_albums_updated" formatted="false">Pidä artistit, soittolistat ja albumit ajan tasalla</string>
+    <string name="settings_listening_history" formatted="false">Historian kuuntelu</string>
+    <string name="settings_shape_personalized_mixes_recently_played" formatted="false">Muotoiltu henkilökohtainen Mixes &amp; äskettäin soitettu</string>
+    <string name="settings_keep_likes_on_this_device" formatted="false">Pidä tykkää tästä laitteesta</string>
+    <string name="settings_keep_liked_songs_in_itune_when_signed_out" formatted="false">Pidä kappaleetiTunekirjauduttaessa ulos</string>
+    <string name="settings_notifications_general" formatted="false">Ilmoitukset &amp; Yleiset</string>
+    <string name="settings_offline_mode" formatted="false">Offline- tila</string>
+    <string name="settings_require_a_downloaded_copy_to_start_playback" formatted="false">Vaadi ladattu kopio soiton aloittamiseksi</string>
+    <string name="settings_stop_music_on_task_clear" formatted="false">Seis!</string>
+    <string name="settings_stop_playback_when_itune_is_swiped_away_from_rec" formatted="false">Lopeta soitto, kuniTune-En tiedä.</string>
+    <string name="settings_auto_sleep_timer" formatted="false">Automaattinen uniaika</string>
+    <string name="settings_network_proxy" formatted="false">Verkkoproksi</string>
+    <string name="settings_profile_name" formatted="false">Profiilin nimi</string>
+    <string name="settings_customize_your_settings_profile_display_name" formatted="false">Muokkaa asetusten profiilin nimeä</string>
+    <string name="settings_news_from_dev" formatted="false">Uutiset deviltä</string>
+    <string name="settings_announcements_releases_changelog" formatted="false">Ilmoitukset, julkaisut ja muutosloki</string>
+    <string name="settings_general_about" formatted="false">Yleistä</string>
+    <string name="settings_home_screen_widget" formatted="false">KotinäyttöelementtiName</string>
+    <string name="settings_widget_customization" formatted="false">Widget- muokkaus</string>
+    <string name="settings_choose_a_size_preview_artwork_controls_and_widge" formatted="false">Valitse koko esikatselu, taide, ohjaimet ja widget tyyli</string>
+    <string name="settings_backup_restore" formatted="false">&amp; Palauta</string>
+    <string name="settings_automatic_daily_backup" formatted="false">Automaattinen päivittäinen varmuuskopio</string>
+    <string name="settings_encrypted_daily_backups_downloads_itune_backups" formatted="false">Salatut päivittäiset varmuuskopiotiTune/Varaukset</string>
+    <string name="settings_back_up_itune" formatted="false">PeruutaiTune</string>
+    <string name="settings_save_accounts_all_settings_audio_effects_library" formatted="false">Tallenna tilejä, kaikki asetukset, äänitehosteet, kirjastotiedot ja tilastot salattu</string>
+    <string name="settings_restore_from_backup" formatted="false">Palauta varmuuskopiosta</string>
+    <string name="settings_restore_settings_audio_effects_accounts_or_libra" formatted="false">Palauta asetukset, äänitehosteet, tilit tai kirjaston tiedot .itune</string>
+    <string name="settings_privacy" formatted="false">Yksityisyys</string>
+    <string name="settings_pause_search_history" formatted="false">Keskeytä hakuhistoria</string>
+    <string name="settings_do_not_save_new_search_queries_to_history" formatted="false">Älä tallenna uusia hakukyselyitä historiaan</string>
+    <string name="settings_clear_search_history" formatted="false">Tyhjennä hakuhistoria</string>
+    <string name="settings_remove_recent_queries_from_search" formatted="false">Poista viimeisimmät kyselyt hakusta</string>
+    <string name="settings_pause_listening_history" formatted="false">Keskeytä historian kuunteleminen</string>
+    <string name="settings_do_not_record_played_songs_or_update_recommendat" formatted="false">Älä nauhoita soitettuja kappaleita tai päivitä suosituksia</string>
+    <string name="settings_clear_listening_history" formatted="false">Tyhjennä historian kuuntelu</string>
+    <string name="settings_remove_playback_history_and_reset_taste_profile" formatted="false">Poista soittohistoria ja nollaa makuprofiili</string>
+    <string name="settings_disable_screenshot" formatted="false">Poista kuvakaappaus käytöstä</string>
+    <string name="settings_block_screenshots_and_screen_recording_across_ap" formatted="false">Estä kuvakaappaukset ja kuvatallennus sovelluksen kautta</string>
+    <string name="settings_best_available" formatted="false">Paras käytettävissä</string>
+    <string name="settings_use_the_highest_available_source_quality" formatted="false">Käytä korkeinta saatavilla olevaa lähteen laatua</string>
+    <string name="settings_maximum" formatted="false">Enintään</string>
+    <string name="settings_choose_the_highest_bitrate_stream" formatted="false">Valitse korkein bittinopeusvirta</string>
+    <string name="settings_high" formatted="false">Korkea</string>
+    <string name="settings_target_about_160_kbps" formatted="false">Kohde noin 160 kbps</string>
+    <string name="settings_standard" formatted="false">Standardi</string>
+    <string name="settings_target_about_128_kbps" formatted="false">Kohde noin 128 kbps</string>
+    <string name="settings_data_saver" formatted="false">Tiedontallentaja</string>
+    <string name="settings_target_about_64_kbps" formatted="false">Kohde noin 64 kbps</string>
+    <string name="settings_extreme" formatted="false">Äärimmäinen</string>
+    <string name="settings_maximum_fidelity_256_kbps" formatted="false">Suurin uskollisuus (256+ kbps)</string>
+    <string name="settings_high_b1a5954a" formatted="false">Korkea</string>
+    <string name="settings_high_quality_audio_160_kbps" formatted="false">Korkealaatuinen ääni (~160 kbps)</string>
+    <string name="settings_medium" formatted="false">Keskisuuri</string>
+    <string name="settings_standard_audio_quality_128_kbps" formatted="false">Äänen vakiolaatu (~128 kbps)</string>
+    <string name="settings_low" formatted="false">Matala</string>
+    <string name="settings_data_saver_audio_48_64_kbps" formatted="false">Tietojensäästäjä ääni (~48-64 kbps)</string>
+    <string name="settings_text_bc7f1ee919" formatted="false">16-bittinen PCM</string>
+    <string name="settings_standard_integer_pcm_output_broadly_compatible_w" formatted="false">Vakio kokonaisluku PCM lähtö; laajalti yhteensopiva USB Audio Class DACs</string>
+    <string name="settings_text_6697202e38" formatted="false">32-bittinen kelluva PCM</string>
+    <string name="settings_float_pcm_output_when_supported_by_android_and_t" formatted="false">Float PCM-ulostulo, kun sitä tukee Android ja liitetty äänitie</string>
+    <string name="settings_off" formatted="false">Pois</string>
+    <string name="settings_play_tracks_cleanly_back_to_back" formatted="false">Soita kappaleita siististi taaksepäin</string>
+    <string name="settings_text_6597740315" formatted="false">2 sekuntia</string>
+    <string name="settings_subtle_transition_overlap" formatted="false">Hienovarainen siirtyminen päällekkäin</string>
+    <string name="settings_text_7bd0ce5454" formatted="false">4 sekuntia</string>
+    <string name="settings_short_seamless_fade" formatted="false">Lyhyt saumaton haalistuma</string>
+    <string name="settings_text_56628a6fa5" formatted="false">6 sekuntia</string>
+    <string name="settings_balanced_dj_style_transition" formatted="false">Tasapainoinen DJ-tyylinen siirtymä</string>
+    <string name="settings_text_81e9ba46e0" formatted="false">8 sekuntia</string>
+    <string name="settings_smooth_extended_blend" formatted="false">Sileä laajennettu sekoitus</string>
+    <string name="settings_text_e0529daa1e" formatted="false">12 sek</string>
+    <string name="settings_maximum_continuous_mix_blend" formatted="false">Suurin jatkuva sekoitus</string>
+    <string name="settings_off_e3de5ab0" formatted="false">Pois</string>
+    <string name="settings_keep_normal_playback_effects_and_transitions" formatted="false">Säilytä normaalit toistovaikutukset ja siirtymät</string>
+    <string name="settings_text_6db610cca6" formatted="false">5 sekuntia</string>
+    <string name="settings_apply_low_pass_during_each_songs_final_5_seconds" formatted="false">Levitä Low-Pass kappaleiden aikana.</string>
+    <string name="settings_text_65ca1d0712" formatted="false">10 sekuntia</string>
+    <string name="settings_apply_low_pass_during_each_songs_final_10_second" formatted="false">Käytä Low-Pass-levyä jokaisen kappaleen aikana...</string>
+    <string name="settings_text_eb4354110e" formatted="false">15 sekuntia</string>
+    <string name="settings_apply_low_pass_during_each_songs_final_15_second" formatted="false">Käytä Low-Pass-levyä jokaisen kappaleen 15 sekunnin aikana</string>
+    <string name="settings_right" formatted="false">Selvä.</string>
+    <string name="settings_show_the_volume_bar_on_the_right_edge_default" formatted="false">Näytä äänenvoimakkuuspalkki oikealla reunalla (oletus)</string>
+    <string name="settings_left" formatted="false">Vasen</string>
+    <string name="settings_show_the_volume_bar_on_the_left_edge" formatted="false">Näytä äänenvoimakkuuspalkki vasemmalla reunalla</string>
+    <string name="settings_high_efficiency" formatted="false">Korkea hyötysuhde</string>
+    <string name="settings_use_minimal_cellular_data" formatted="false">Käytä minimaalisia solutietoja</string>
+    <string name="settings_high_quality" formatted="false">Korkea laatu</string>
+    <string name="settings_aac_256_kbps_balanced_mobile_playback" formatted="false">AAC 256 kbps tasapainotettu mobiilisoitto</string>
+    <string name="settings_lossless" formatted="false">Häviämätön</string>
+    <string name="settings_full_lossless_over_5g_lte_networks" formatted="false">Täysi tappioton yli 5G/LTE-verkkojen</string>
+    <string name="settings_off_e3de5ab0_x" formatted="false">Pois</string>
+    <string name="settings_allow_streaming_on_wi_fi_only" formatted="false">Salli streaming vain Wi-Fi</string>
+    <string name="settings_text_03a001f575" formatted="false">500 Mt</string>
+    <string name="settings_compact_cache_70_songs" formatted="false">Kompakti välimuisti (~70 kappaletta)</string>
+    <string name="settings_text_33015e637f" formatted="false">1 GB</string>
+    <string name="settings_moderate_cache_150_songs" formatted="false">Kohtalainen välimuisti (~150 kappaletta)</string>
+    <string name="settings_text_d3b403ba96" formatted="false">2 Gt</string>
+    <string name="settings_recommended_default_300_songs" formatted="false">Suositeltava oletus (~300 kappaletta)</string>
+    <string name="settings_text_227edb6ac4" formatted="false">5 GB</string>
+    <string name="settings_large_offline_collection_800_songs" formatted="false">Suuri offline-kokoelma (~800 kappaletta)</string>
+    <string name="settings_text_ca3389aabc" formatted="false">10 GB</string>
+    <string name="settings_very_large_library_1_600_songs" formatted="false">Erittäin suuri kirjasto (~1600 kappaletta)</string>
+    <string name="settings_unlimited" formatted="false">Rajoittamaton</string>
+    <string name="settings_never_evict_cached_songs" formatted="false">Ei koskaan häädetä välimuistilauluja</string>
+    <string name="settings_pipeline_output">%1$s→%2$s</string>
+    <string name="settings_volume_bar_side">Näytetään%1$sreuna kun painat äänenvoimakkuuspainikkeita</string>
+    <string name="settings_corner_radius_value">%1$ddp</string>
+    <string name="settings_active_lyrics_providers">%1$dAktiivinen</string>
+    <string name="settings_cached_song_count_size">%1$d•%2$s</string>
+    <string name="library_playlist_count_one">%1$dSoittolista</string>
+    <string name="library_playlist_count_many">%1$dSoittolistat</string>
+    <string name="library_album_count_one">%1$dLisätty levy</string>
+    <string name="library_album_count_many">%1$dLisätyt albumit</string>
+    <string name="remove_from_favorites">Poista suosikeista</string>
+    <string name="play_top_album">Soita huippulevy</string>
+    <string name="open_in_spotify">AvaaSpotify</string>
+    <string name="azerbaijani_language">Azərbaycan dili</string>
+    <string name="azerbaijani_interface">Käytä Azerbaidžanin rajapintaa</string>
+    <string name="bengali_language">বাংলা</string>
+    <string name="bengali_interface">Käytä Bengalin käyttöliittymää</string>
+    <string name="bulgarian_language">Български</string>
+    <string name="bulgarian_interface">Käytä Bulgarian rajapintaa</string>
+    <string name="catalan_language">Català</string>
+    <string name="catalan_interface">Käytä katalaanin liitäntää</string>
+    <string name="czech_language">Čeština</string>
+    <string name="czech_interface">Käytä Tšekin käyttöliittymää</string>
+    <string name="danish_language">Dansk</string>
+    <string name="danish_interface">Käytä Tanskan rajapintaa</string>
+    <string name="finnish_language">Suomi</string>
+    <string name="finnish_interface">Suomenkielinen käyttöliittymä</string>
+    <string name="greek_language">Ελληνικά</string>
+    <string name="greek_interface">Käytä kreikkalaista käyttöliittymää</string>
+    <string name="hebrew_language">עברית</string>
+    <string name="hebrew_interface">Käytä heprealaista käyttöliittymää</string>
+    <string name="hungarian_language">Magyar</string>
+    <string name="hungarian_interface">Käytä Unkarin rajapintaa</string>
+    <string name="indonesian_language">Bahasa Indonesia</string>
+    <string name="indonesian_interface">Käytä Indonesian liitäntää</string>
+    <string name="malay_language">Bahasa Melayu</string>
+    <string name="malay_interface">Käytä Malaiji-liitäntää</string>
+    <string name="norwegian_language">Norsk bokmål</string>
+    <string name="norwegian_interface">Käytä Norjan rajapintaa</string>
+    <string name="persian_language">فارسی</string>
+    <string name="persian_interface">Käytä persialaista käyttöliittymää</string>
+    <string name="polish_language">Polski</string>
+    <string name="polish_interface">Käytä puolalaista käyttöliittymää</string>
+    <string name="romanian_language">Română</string>
+    <string name="romanian_interface">Käytä Romanian rajapintaa</string>
+    <string name="slovak_language">Slovenčina</string>
+    <string name="slovak_interface">Käytä Slovakian rajapintaa</string>
+    <string name="thai_language">ไทย</string>
+    <string name="thai_interface">Käytä Thai-rajapintaa</string>
+    <string name="turkish_language">Türkçe</string>
+    <string name="turkish_interface">Käytä Turkin käyttöliittymää</string>
+    <string name="ukrainian_language">Українська</string>
+    <string name="ukrainian_interface">Käytä Ukrainan käyttöliittymä</string>
+    <string name="vietnamese_language">Tiếng Việt</string>
+    <string name="vietnamese_interface">Käytä vietnamilaista käyttöliittymää</string>
+    <string name="swahili_language">Kiswahili</string>
+    <string name="swahili_interface">Käytä Swahili-rajapintaa</string>
+    <string name="tagalog_language">Filipino</string>
+    <string name="tagalog_interface">Käytä filippiiniläistä käyttöliittymää</string>
+    <string name="developer_mode">Kehittäjätila</string>
+    <string name="developer_mode_description">Tallenna kaatumisen tiedot tälle laitteelle ja näytä ne, kun iTune avataan seuraavan kerran.</string>
+    <string name="crash_report_title">Kaatumisraportti</string>
+    <string name="crash_report_unavailable">Kaatumisen tietoja ei ole saatavilla.</string>
+    <string name="crash_action_failed">Toimintoa ei voitu suorittaa.</string>
+    <string name="real_time_logs">Reaaliaikainen loki</string>
+    <string name="real_time_logs_description">Tallenna sovelluksen diagnostiikkatiedot ja näytä ne kelluvassa ikkunassa.</string>
+</resources>

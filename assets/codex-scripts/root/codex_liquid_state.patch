@@ -1,0 +1,20 @@
+diff --git a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
+--- a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
++++ b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
+@@ -126,18 +126,12 @@ internal fun LiquidPlayerSurface(
+     val palette = colorPalette()
+     val title = mediaItem.mediaMetadata.title?.toString().orEmpty()
+     val artist = mediaItem.mediaMetadata.artist?.toString().orEmpty()
++    val album = mediaItem.mediaMetadata.albumTitle?.toString().orEmpty()
+     val artworkUrl = mediaItem.mediaMetadata.artworkUri?.toString().orEmpty()
+ 
+     val foreground = if (isCanvasVisible) Color.White else palette.text
+     val muted = foreground.copy(alpha = 0.6f)
+     val controlSurface = if (isCanvasVisible) Color.Black.copy(alpha = 0.58f) else palette.background2.copy(alpha = 0.86f)
+-
+-    var layoutStyle by rememberPreference(
+-        key = liquidPlayerLayoutStyleKey,
+-        defaultValue = PlayerLayoutStyle.Arc,
+-    )
+ 
+     // Same lyrics pipeline as the rest of the app (FuckSpotifyPlayerSurface):

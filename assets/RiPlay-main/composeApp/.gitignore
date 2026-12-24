@@ -1,0 +1,12 @@
+/build
+/release
+/lint-baseline.xml
+/accrescent
+/full
+/.gradle
+/_conveyor.conf
+/conveyor.conf
+/src/androidMain/res/raw/configuration.json
+/fdroid/
+/base/
+/foss/

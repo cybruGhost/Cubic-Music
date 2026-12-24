@@ -1,0 +1,61 @@
+diff --git a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
+--- a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
++++ b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
+@@ -182,41 +182,17 @@ internal fun LiquidPlayerSurface(
+         Column(
+             modifier = Modifier
+                 .fillMaxSize()
+-                .padding(horizontal = 18.dp)
+-                .padding(top = 6.dp, bottom = 2.dp),
++                .padding(top = 2.dp, bottom = 2.dp),
+             horizontalAlignment = Alignment.CenterHorizontally,
+         ) {
+-
+-            // Top row — crossfade pill on the left and the Liquid layout
+-            // toggle on the right. Player.kt is intentionally untouched,
+-            // so only controls backed by its existing callbacks are shown.
+-            Row(
+-                modifier = Modifier
+-                    .fillMaxWidth()
+-                    .height(36.dp),
+-                horizontalArrangement = Arrangement.SpaceBetween,
+-                verticalAlignment = Alignment.CenterVertically,
+-            ) {
+-                if (crossfadeEnabled) {
+-                    CrossfadeBadge(accent = palette.accent)
+-                } else {
+-                    Spacer(Modifier.width(1.dp))
+-                }
+-
+-                Row(verticalAlignment = Alignment.CenterVertically) {
+-                    LayoutStyleToggle(
+-                        tint = foreground,
+-                        background = controlSurface,
+-                        onToggle = {
+-                            layoutStyle = if (layoutStyle == PlayerLayoutStyle.Arc) {
+-                                PlayerLayoutStyle.Ring
+-                            } else {
+-                                PlayerLayoutStyle.Arc
+-                            }
+-                        },
+-                    )
+-                }
+-            }
++            RingPlayerHeader(
++                nowPlayingFrom = album,
++                foreground = foreground,
++                onDismiss = onDismiss,
++                onAppearance = onAppearance,
++            )
+ 
+-            // Artwork + radial seek — takes all remaining space, sized to
+-            // fit BOTH the available width and the available height so it
+-            // never forces the page to scroll.
+             Box(
+                 modifier = Modifier
+                     .weight(1f)
+-                    .fillMaxWidth(),
++                    .fillMaxWidth()
++                    .padding(horizontal = 24.dp),
+                 contentAlignment = Alignment.Center,
+             ) {

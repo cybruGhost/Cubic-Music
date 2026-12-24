@@ -68,6 +68,7 @@ import app.it.fast4x.rimusic.Database
 import app.it.fast4x.rimusic.colorPalette
 import app.it.fast4x.rimusic.enums.PlayerTimelineType
 import app.it.fast4x.rimusic.models.Info
+import app.it.fast4x.rimusic.service.modern.CrossfadeState
 import app.it.fast4x.rimusic.ui.components.SeekBarCustom
 import app.it.fast4x.rimusic.utils.asSong
 import app.it.fast4x.rimusic.utils.downloadSyncedLyrics
@@ -96,6 +97,7 @@ internal fun FuckSpotifyPlayerSurface(
     downloadState: Int,
     downloadProgress: Float,
     crossfadeEnabled: Boolean,
+    crossfadeState: CrossfadeState,
     artistInfos: List<Info>,
     onSeek: (Long) -> Unit,
     onPrevious: () -> Unit,
@@ -142,7 +144,6 @@ internal fun FuckSpotifyPlayerSurface(
             positionMs = positionMs,
         )
     }
-    val currentLyricLine = previewLines.firstOrNull { line -> line.isCurrent }?.text.orEmpty()
     val displayArtists = remember(artists, artistInfos, artist) {
         val databaseArtists = artists.associateBy { item -> item.id }
         val metadataArtists = artistInfos
@@ -202,7 +203,8 @@ internal fun FuckSpotifyPlayerSurface(
             )
     ) {
         val contentWidth = maxWidth.coerceAtMost(460.dp)
-        val artworkSize = (contentWidth - 40.dp).coerceAtMost(390.dp)
+        val compactLayout = maxHeight < 720.dp
+        val artworkSize = minOf(contentWidth - 40.dp, maxHeight * 0.43f, 390.dp)
         val canvasArtworkHeight = (maxHeight * 0.40f).coerceIn(220.dp, 350.dp)
 
         Column(
@@ -210,14 +212,13 @@ internal fun FuckSpotifyPlayerSurface(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(top = 8.dp, bottom = 40.dp),
+                .padding(top = 8.dp, bottom = if (compactLayout) 24.dp else 40.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             SpotifyPlayerHeader(
                 album = album,
                 source = playbackContext.source,
                 detail = playbackContext.detail,
-                isCanvasVisible = isCanvasVisible,
                 onDismiss = onDismiss,
                 onMore = onMore,
                 modifier = Modifier
@@ -225,18 +226,14 @@ internal fun FuckSpotifyPlayerSurface(
                     .fillMaxWidth(),
             )
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(if (compactLayout) 12.dp else 20.dp))
 
             if (isCanvasVisible) {
                 Spacer(Modifier.height(canvasArtworkHeight))
-            } else AnimatedContent(
-                targetState = artworkUrl,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "FuckSpotifyArtwork",
-            ) { displayedArtworkUrl ->
-                Image(
-                    painter = ImageCacheFactory.Painter(displayedArtworkUrl),
-                    contentDescription = null,
+            } else {
+                CrossfadeArtwork(
+                    currentArtworkUrl = artworkUrl,
+                    crossfadeState = crossfadeState,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(artworkSize)
@@ -248,34 +245,11 @@ internal fun FuckSpotifyPlayerSurface(
                             spotColor = Color.Black.copy(alpha = 0.5f),
                         )
                         .clip(RoundedCornerShape(8.dp))
-                        .background(Color.Black.copy(alpha = 0.22f))
+                        .background(Color.Black.copy(alpha = 0.22f)),
                 )
             }
 
-            Box(
-                modifier = Modifier
-                    .widthIn(max = contentWidth)
-                    .fillMaxWidth()
-                    .height(46.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                AnimatedContent(
-                    targetState = currentLyricLine,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                    label = "FuckSpotifyCurrentLyric",
-                ) { line ->
-                    Text(
-                        text = line,
-                        color = Color.White.copy(alpha = 0.94f),
-                        fontSize = 15.sp,
-                        lineHeight = 19.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        letterSpacing = 0.sp,
-                    )
-                }
-            }
+            Spacer(Modifier.height(if (compactLayout) 16.dp else 24.dp))
 
             Row(
                 modifier = Modifier
@@ -337,7 +311,7 @@ internal fun FuckSpotifyPlayerSurface(
                 )
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(if (compactLayout) 10.dp else 14.dp))
 
             FuckSpotifySeekBar(
                 mediaId = mediaItem.mediaId,
@@ -436,7 +410,7 @@ internal fun FuckSpotifyPlayerSurface(
                 )
             }
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(if (compactLayout) 12.dp else 20.dp))
 
             Row(
                 modifier = Modifier
@@ -477,7 +451,7 @@ internal fun FuckSpotifyPlayerSurface(
                 )
             }
 
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(if (compactLayout) 20.dp else 28.dp))
 
             SpotifyLyricsPreviewCard(
                 lines = previewLines,
@@ -519,12 +493,11 @@ private fun SpotifyPlayerHeader(
     album: String,
     source: String,
     detail: String,
-    isCanvasVisible: Boolean,
     onDismiss: () -> Unit,
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val sourceLabel = source.ifBlank { stringResource(R.string.now_playing) }
+    val sourceLabel = source.trim()
     val detailLabel = detail.ifBlank { album }
     Row(
         modifier = modifier,
@@ -539,16 +512,18 @@ private fun SpotifyPlayerHeader(
             modifier = Modifier.weight(1f),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(
-                text = sourceLabel.uppercase(),
-                color = Color.White.copy(alpha = 0.60f),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                letterSpacing = 1.2.sp,
-            )
+            if (sourceLabel.isNotBlank()) {
+                Text(
+                    text = sourceLabel.uppercase(),
+                    color = Color.White.copy(alpha = 0.60f),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    letterSpacing = 1.2.sp,
+                )
+            }
             if (detailLabel.isNotBlank()) {
-                Spacer(Modifier.height(2.dp))
+                if (sourceLabel.isNotBlank()) Spacer(Modifier.height(2.dp))
                 Text(
                     text = detailLabel,
                     color = Color.White,
@@ -561,25 +536,11 @@ private fun SpotifyPlayerHeader(
                 )
             }
         }
-        if (isCanvasVisible) {
-            Text(
-                text = "CANVAS",
-                color = Color.White,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color.White.copy(alpha = 0.14f))
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-            )
-        } else {
-            FuckSpotifyIconButton(
-                icon = R.drawable.ellipsis_vertical,
-                tint = Color.White,
-                onClick = onMore,
-            )
-        }
+        FuckSpotifyIconButton(
+            icon = R.drawable.ellipsis_vertical,
+            tint = Color.White,
+            onClick = onMore,
+        )
     }
 }
 

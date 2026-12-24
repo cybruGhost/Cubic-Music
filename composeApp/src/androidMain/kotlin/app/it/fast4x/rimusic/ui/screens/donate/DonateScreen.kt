@@ -61,12 +61,6 @@ fun DonateScreen(onBackClick: () -> Unit) {
     val appearance = LocalAppearance.current
     val colors = appearance.colorPalette
     val typography = appearance.typography
-    var showReportDialog by remember { mutableStateOf(false) }
-
-    if (showReportDialog) {
-        SupportReportDialog(onDismiss = { showReportDialog = false })
-    }
-
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -137,14 +131,14 @@ fun DonateScreen(onBackClick: () -> Unit) {
                 subtitle = stringResource(R.string.donate_fourthwall_subtitle),
                 detail = stringResource(R.string.donate_fourthwall_detail),
                 icon = { Icon(Icons.Outlined.CreditCard, null, tint = colors.accent) },
-                onClick = { uriHandler.openUri("https://cyberghost-shop.fourthwall.com") }
+                onClick = { uriHandler.openUri("https://ko-fi.com/noventra") }
             )
         }
 
         item {
             DonationMethod(
                 title = stringResource(R.string.donate_mpesa_title),
-                subtitle = stringResource(R.string.donate_mpesa_subtitle),
+                subtitle = "",
                 detail = stringResource(R.string.donate_mpesa_detail),
                 icon = { Icon(Icons.Outlined.Payments, null, tint = colors.accent) },
                 onClick = { uriHandler.openUri("https://support-pal-global.lovable.app/") }
@@ -157,7 +151,7 @@ fun DonateScreen(onBackClick: () -> Unit) {
                 subtitle = stringResource(R.string.donate_report_issue_subtitle),
                 detail = stringResource(R.string.donate_report_issue_detail),
                 icon = { Icon(Icons.Outlined.OpenInNew, null, tint = colors.accent) },
-                onClick = { showReportDialog = true }
+                onClick = { uriHandler.openUri("https://github.com/cybruGhost/Cubic-Music/issues/new/choose") }
             )
         }
 
@@ -405,7 +399,9 @@ private fun DonationMethod(
                 style = typography.m.copy(fontWeight = FontWeight.SemiBold),
                 color = colors.text
             )
-            Text(text = subtitle, style = typography.xs, color = colors.textSecondary)
+            if (subtitle.isNotBlank()) {
+                Text(text = subtitle, style = typography.xs, color = colors.textSecondary)
+            }
             Text(
                 text = detail,
                 style = typography.xxs,

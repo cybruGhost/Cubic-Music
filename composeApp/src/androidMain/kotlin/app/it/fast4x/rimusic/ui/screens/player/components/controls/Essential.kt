@@ -84,7 +84,6 @@ import app.it.fast4x.rimusic.utils.conditional
 import app.it.fast4x.rimusic.utils.effectRotationKey
 import app.it.fast4x.rimusic.utils.getLikeState
 import app.it.fast4x.rimusic.utils.getUnlikedIcon
-import app.it.fast4x.rimusic.utils.jumpPreviousKey
 import app.it.fast4x.rimusic.utils.playNext
 import app.it.fast4x.rimusic.utils.playPrevious
 import app.it.fast4x.rimusic.utils.playerBackgroundColorsKey
@@ -417,7 +416,6 @@ fun ControlsEssential(
 
     var queueLoopType by rememberPreference(queueLoopTypeKey, defaultValue = QueueLoopType.Default)
     val playerBackgroundColors by rememberPreference(playerBackgroundColorsKey,PlayerBackgroundColors.BlurredCoverColor)
-    var jumpPrevious by rememberPreference(jumpPreviousKey,"3")
     val currentMediaItem = binder.displayedMediaItem ?: binder.player.currentMediaItem
 
     Box {
@@ -457,11 +455,7 @@ fun ControlsEssential(
                 indication = ripple(bounded = false),
                 interactionSource = remember { MutableInteractionSource() },
                 onClick = {
-                    if (jumpPrevious == "") jumpPrevious = "0"
-                    if(!binder.player.hasPreviousMediaItem() || (jumpPrevious != "0" && binder.player.currentPosition > jumpPrevious.toInt()*1000)){
-                        binder.player.seekTo(0)
-                    }
-                    else binder.player.playPrevious()
+                    binder.playPreviousOrReplay()
                     if (effectRotationEnabled) isRotated = !isRotated
                 },
                 onLongClick = {}

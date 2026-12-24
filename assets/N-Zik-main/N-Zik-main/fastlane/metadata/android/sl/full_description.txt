@@ -1,0 +1,69 @@
+Večjezični YouTube Music frontend za Android, usmerjen v zmogljivost, izboljšave UI/UX, širitev funkcij in dolgoročno podporo.
+
+<b>N-Zik</b> je odprtokodni fork <a href="https://github.com/knighthat/Kreate">Kreate</a>.
+
+<b>Opomba:</b> N-Zik se je začel kot stranski projekt. Za bolj zrele alternative preverite <a href="https://github.com/MetrolistGroup/Metrolist">Metrolist</a>, <a href="https://github.com/vivizzz007/vivi-music">VIVI Music</a> ali <a href="https://github.com/fast4x/RiPlay">RiPlay</a>.
+
+<b>Uporaba AI:</b> Za kodo uporabljam generativno AI (prek <a href="https://github.com/bmad-code-org/BMAD-METHOD">BMAD Method</a>), pregledano in preizkušeno pred objavo.
+
+Ali ste priložnostni poslušalec ali audiofil, N-Zik vam daje popoln nadzor nad glasbo brez kompromisov pri zasebnosti.
+
+✨ <b>ZAKAJ N-ZIK?</b> Brez oglasov, predvajanje v ozadju, offline predpomnilnik, prilagodljiv vmesnik - vedno brezplačno.
+
+🎨 <b>Prilagodljiv vmesnik</b>
+- Jetpack Compose s preklopom na klasični način ViMusic
+- Teme: AMOLED, Deep Dark, Crisp Light + barvni poudarki
+- 3D Carousel Player, gradniki domačice, enotni predvajalnik in mini-player
+- Profili izvajalcev, Discovery in razpoloženja, zložljive glave domačice
+
+🎵 <b>Zvočna izkušnja</b>
+- Premium kakovost prek YouTube Music Premium, samodejno
+- Sinhronizirana besedila z urejanjem in prevodom v realnem času
+- Prepoznavanje skladb (kot Shazam), glasovno iskanje, vizualizator zvoka
+- Pro kontrole: hitrost, višina tona, normalizacija, crossfade, ojačitev zvoka in basov, reverberacija
+- Audio Bar z valovnim drsnikom za natančno navigacijo
+
+💾 <b>Brez povezave, metapodatki in zasebnost</b>
+- Pametno predpomnjenje in prenosi skladb in playlistov, z izbiro kakovosti prenosa
+- Izvoz prek FFmpeg z polnimi metapodatki (samo 64-bit)
+- Urejevalnik metapodatkov v aplikaciji (AAC/Opus, naslovnica)
+- Lokalna statistika in zgodovina poslušanja
+- Samodejno varnostno kopiranje z intervali in obdobjem hranjenja
+
+🔗 <b>Integracije</b>
+- Prijava v YouTube za priporočila in predvajanje videa ter eksperimentalni dvosmerni sync
+- Last.fm scrobbling z Now Playing in love/unlove
+- Uvid v izvajalce in albume prek MusicBrainz
+- Discord Rich Presence z naprednim načinom in predogledom v živo
+- Invidious integracija za alternativno YouTube pretakanje
+- Uvoz/izvoz playlistov: RiPlay, Spotify, YouTube Music, N-Zik
+
+👥 <b>Predvajajte skupaj</b>
+- Pridružite se ali gostite žive seje z drugimi prek kode ali povabilne povezave
+
+🗓️ <b>Rewind</b>
+- Letni in mesečni povzetki poslušanja s samodejnimi Rewind playlisti
+
+📱 <b>Predvajajte kjerkoli:</b> Android Auto, Automotive, TV in Tablets
+
+🛠️ <b>Funkcije za napredne uporabnike</b>
+- Več profilov: ločena baza in nastavitve na profil
+- Samodejno nadaljevanje ob povezavi Bluetooth, vztrajna vrsta, samodejno polnjenje
+- Pametna koš, skrite skladbe, nevšečki, starševski nadzor
+- Podpora proxy, prilagajanje kakovosti omrežja, izvoz dnevnika
+- Rescue Center, vzdrževalni zaslon, uvajanje, bližnjice
+- OTA posodobitve s GitHuba, časovnik za spanje, predvajanje v ozadju
+
+🛡️ 100% odprtokoden (FOSS). Ključna dovoljenja: INTERNET, RECORD_AUDIO (samo vizualizator), STORAGE (izvozi/backupi), FOREGROUND_SERVICE, NOTIFICATIONS, REQUEST_INSTALL_PACKAGES (OTA), BLUETOOTH, WAKE_LOCK.
+
+📦 <b>Razpoložljive različice</b>
+- Full/Beta: Popolna različica (64-bit)
+- Full32/Beta32: Brez FFmpeg (32/64-bit)
+- Minified: Lahka, za manj zmogljive naprave (64-bit)
+- Minified32: Lahka brez FFmpeg (32/64-bit)
+- FOSS: Brez samodejnega posodabljalnika, za F-Droid (64-bit)
+- Dev/Dev32: Razvojne različice, samo za testiranje
+
+Standardne različice so 64-bit (FFmpeg); različice "32" izpustijo FFmpeg za obe arhitekturi. Na F-Droidu je le FOSS.
+
+Od <b>januarja 2027</b> bo Google zahteval preverjanje identitete vseh razvijalcev. Kot FOSS se N-Zik temu upira. <a href="https://keepandroidopen.org">Več o tem</a> · <a href="https://www.change.org/p/stop-google-from-limiting-apk-file-usage/">Podpišite peticijo</a>

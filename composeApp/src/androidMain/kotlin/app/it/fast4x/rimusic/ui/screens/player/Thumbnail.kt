@@ -5,7 +5,9 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -15,12 +17,12 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
-import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,6 +41,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,6 +50,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,7 +80,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.kreate.android.R
 import app.it.fast4x.rimusic.Database
 import app.it.fast4x.rimusic.LocalPlayerServiceBinder
+import app.it.fast4x.rimusic.appContext
 import app.it.fast4x.rimusic.colorPalette
+import app.it.fast4x.rimusic.extensions.youtubelogin.YouTubeSessionStore
+import app.it.fast4x.rimusic.extensions.youtubelogin.YoutubeSession
 import app.it.fast4x.rimusic.enums.ThumbnailCoverType
 import app.it.fast4x.rimusic.enums.ThumbnailType
 import app.it.fast4x.rimusic.service.LoginRequiredException
@@ -95,8 +103,8 @@ import app.it.fast4x.rimusic.ui.styling.Dimensions
 import app.it.fast4x.rimusic.ui.styling.px
 import app.it.fast4x.rimusic.utils.DisposableListener
 import app.it.fast4x.rimusic.utils.ExternalUris
-import app.it.fast4x.rimusic.utils.OmadaSearchClient
-import app.it.fast4x.rimusic.utils.OmadaSearchResult
+import app.it.fast4x.rimusic.utils.InnertubeSearchClient
+import app.it.fast4x.rimusic.utils.InnertubeSearchResult
 import app.it.fast4x.rimusic.utils.buildThumbnailShareLink
 import app.it.fast4x.rimusic.utils.clickOnLyricsTextKey
 import app.it.fast4x.rimusic.utils.coverThumbnailAnimationKey
@@ -104,7 +112,6 @@ import app.it.fast4x.rimusic.utils.doubleShadowDrop
 import app.it.fast4x.rimusic.utils.shareThumbnailCard
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.platform.LocalConfiguration
 import app.it.fast4x.rimusic.utils.isLandscape
 import app.it.fast4x.rimusic.utils.rememberPreference
 import app.it.fast4x.rimusic.utils.playerVideoModeActiveKey
@@ -135,6 +142,7 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import kotlinx.coroutines.Job
 
 // Data class for comments with author thumbnails
@@ -168,98 +176,46 @@ private fun normalizedAuthorThumbnailUrl(url: String?): String? {
 // Data class for comment response with continuation
 data class CommentResponse(
     val comments: List<Comment>,
-    val continuation: String?
+    val continuation: String?,
+    val createCommentParams: String? = null,
+    val errorMessage: String? = null,
 )
 
 private const val YOUTUBEI_KEY = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX3"
+private const val YOUTUBE_WEB_CLIENT_VERSION = "2.20260213.00.00"
+private const val YOUTUBE_ORIGIN = "https://www.youtube.com"
 
-// Function to fetch comments with pagination support. Innertube is tried first, Omada stays as fallback.
-suspend fun fetchCommentsPage(videoId: String, continuation: String? = null): CommentResponse = withContext(Dispatchers.IO) {
-    runCatching { fetchInnertubeCommentsPage(videoId, continuation) }
-        .onFailure { Timber.w(it, "Innertube comments failed, falling back to Omada for %s", videoId) }
-        .getOrNull()
-        ?.takeIf { it.comments.isNotEmpty() }
-        ?.let { return@withContext it }
-
-    val comments = mutableListOf<Comment>()
-    var nextContinuation: String? = null
-    
-    try {
-        // Build URL for this page
-        val urlStr = if (continuation == null) {
-            "https://yt.omada.cafe/api/v1/comments/$videoId"
-        } else {
-            "https://yt.omada.cafe/api/v1/comments/$videoId?continuation=${URLEncoder.encode(continuation, "UTF-8")}"
-        }
-
-        val url = URL(urlStr)
-        val connection = url.openConnection() as HttpURLConnection
-        connection.requestMethod = "GET"
-        connection.connectTimeout = 10000
-        connection.readTimeout = 10000
-
-        if (connection.responseCode == HttpURLConnection.HTTP_OK) {
-            val reader = BufferedReader(InputStreamReader(connection.inputStream))
-            val response = reader.use { it.readText() }
-            val jsonResponse = JSONObject(response)
-
-            val commentsArray = jsonResponse.optJSONArray("comments")
-            if (commentsArray != null && commentsArray.length() > 0) {
-                for (i in 0 until commentsArray.length()) {
-                    val commentObj = commentsArray.getJSONObject(i)
-
-                    // Parse author thumbnails
-                    val thumbnailsArray = commentObj.optJSONArray("authorThumbnails")
-                    val authorThumbnails = mutableListOf<AuthorThumbnail>()
-                    if (thumbnailsArray != null) {
-                        for (j in 0 until thumbnailsArray.length()) {
-                            val thumbnailObj = thumbnailsArray.getJSONObject(j)
-                            authorThumbnails.add(
-                                AuthorThumbnail(
-                                    url = thumbnailObj.optString("url", ""),
-                                    width = thumbnailObj.optInt("width", 0),
-                                    height = thumbnailObj.optInt("height", 0)
-                                )
-                            )
-                        }
-                    }
-
-                    comments.add(
-                        Comment(
-                            id = commentObj.optString("commentId", ""),
-                            author = commentObj.optString("author", "Unknown"),
-                            content = commentObj.optString("content", ""),
-                            timestamp = commentObj.optString("publishedText", ""),
-                            likes = commentObj.optInt("likeCount", 0),
-                            authorThumbnails = authorThumbnails
-                        )
-                    )
-                }
+// Fetch comments directly from YouTube''s Innertube response.
+suspend fun fetchCommentsPage(videoId: String, continuation: String? = null): CommentResponse =
+    withContext(Dispatchers.IO) {
+        runCatching { fetchInnertubeCommentsPage(videoId, continuation) }
+            .onFailure { Timber.w(it, "Innertube comments failed for %s", videoId) }
+            .getOrElse {
+                CommentResponse(
+                    comments = emptyList(),
+                    continuation = continuation,
+                    errorMessage = "Comments are temporarily unavailable. Check your connection and retry.",
+                )
             }
-
-            // Grab continuation token for the next page
-            nextContinuation = if (jsonResponse.has("continuation")) {
-                jsonResponse.optString("continuation").takeIf { it.isNotBlank() }
-            } else null
-
-        } else {
-            Timber.e("Failed to fetch comments: HTTP ${connection.responseCode}")
-        }
-
-    } catch (e: Exception) {
-        Timber.e(e, "Error fetching comments")
     }
 
-    return@withContext CommentResponse(comments, nextContinuation)
-}
-
-private fun innertubeContextJson(): JSONObject = JSONObject()
+private fun innertubeContextJson(session: YoutubeSession? = null): JSONObject = JSONObject()
     .put("client", JSONObject()
         .put("clientName", "WEB")
-        .put("clientVersion", "2.20240605.01.00")
+        .put("clientVersion", YOUTUBE_WEB_CLIENT_VERSION)
         .put("hl", java.util.Locale.getDefault().language.ifBlank { "en" })
         .put("gl", java.util.Locale.getDefault().country.ifBlank { "US" })
+        .apply {
+            session?.visitorData
+                ?.takeIf(String::isNotBlank)
+                ?.let { put("visitorData", it) }
+        }
     )
+    .apply {
+        session?.dataSyncId
+            ?.takeIf(String::isNotBlank)
+            ?.let { put("user", JSONObject().put("onBehalfOfUser", it)) }
+    }
 
 private fun innertubeText(obj: JSONObject?): String =
     obj?.optString("simpleText")?.takeIf { it.isNotBlank() }
@@ -311,7 +267,39 @@ private fun parseInnertubeComment(renderer: JSONObject): Comment? {
     )
 }
 
-private fun collectInnertubeComments(node: Any?, comments: MutableList<Comment>, continuations: MutableList<String>) {
+private fun parseCommentEntity(payload: JSONObject): Comment? {
+    val properties = payload.optJSONObject("properties") ?: return null
+    val author = payload.optJSONObject("author")
+    val toolbar = payload.optJSONObject("toolbar")
+    val contentObject = properties.optJSONObject("content")
+    val content = contentObject?.optString("content")
+        ?.takeIf(String::isNotBlank)
+        ?: innertubeText(contentObject)
+    if (content.isNullOrBlank()) return null
+
+    val avatarUrl = normalizedAuthorThumbnailUrl(author?.optString("avatarThumbnailUrl"))
+    val likesText = listOf(
+        toolbar?.optString("likeCountNotliked"),
+        toolbar?.optString("likeCountLiked"),
+        toolbar?.optString("likeCountA11y"),
+    ).firstOrNull { !it.isNullOrBlank() }.orEmpty()
+    return Comment(
+        id = properties.optString("commentId")
+            .ifBlank { payload.optString("key") }
+            .ifBlank { content.hashCode().toString() },
+        author = author?.optString("displayName")?.ifBlank { "Unknown" } ?: "Unknown",
+        content = content,
+        timestamp = properties.optString("publishedTime"),
+        likes = parseCompactCount(likesText),
+        authorThumbnails = avatarUrl?.let { listOf(AuthorThumbnail(it, 88, 88)) }.orEmpty(),
+    )
+}
+
+private fun collectInnertubeComments(
+    node: Any?,
+    comments: MutableList<Comment>,
+    createCommentParams: MutableList<String>,
+) {
     when (node) {
         is JSONObject -> {
             node.optJSONObject("commentThreadRenderer")
@@ -324,49 +312,179 @@ private fun collectInnertubeComments(node: Any?, comments: MutableList<Comment>,
                 ?.let { parseInnertubeComment(it) }
                 ?.let { comments.add(it) }
 
-            node.optJSONObject("continuationCommand")?.optString("token")?.takeIf { it.isNotBlank() }?.let(continuations::add)
-            node.optJSONObject("nextContinuationData")?.optString("continuation")?.takeIf { it.isNotBlank() }?.let(continuations::add)
+            node.optJSONObject("commentEntityPayload")
+                ?.let(::parseCommentEntity)
+                ?.let(comments::add)
+
+            node.optJSONObject("createCommentEndpoint")
+                ?.optString("createCommentParams")
+                ?.takeIf(String::isNotBlank)
+                ?.let(createCommentParams::add)
+            node.optString("createCommentParams")
+                .takeIf(String::isNotBlank)
+                ?.let(createCommentParams::add)
 
             val keys = node.keys()
-            while (keys.hasNext()) collectInnertubeComments(node.opt(keys.next()), comments, continuations)
+            while (keys.hasNext()) {
+                collectInnertubeComments(node.opt(keys.next()), comments, createCommentParams)
+            }
         }
         is JSONArray -> {
-            for (i in 0 until node.length()) collectInnertubeComments(node.opt(i), comments, continuations)
+            for (i in 0 until node.length()) {
+                collectInnertubeComments(node.opt(i), comments, createCommentParams)
+            }
         }
     }
 }
 
+private fun collectCommentPageContinuations(
+    node: Any?,
+    continuations: MutableList<String>,
+    insideReplies: Boolean = false,
+) {
+    when (node) {
+        is JSONObject -> {
+            if (!insideReplies) {
+                node.optJSONObject("continuationItemRenderer")
+                    ?.optJSONObject("continuationEndpoint")
+                    ?.optJSONObject("continuationCommand")
+                    ?.optString("token")
+                    ?.takeIf(String::isNotBlank)
+                    ?.let(continuations::add)
+
+                node.optJSONObject("nextContinuationData")
+                    ?.optString("continuation")
+                    ?.takeIf(String::isNotBlank)
+                    ?.let(continuations::add)
+            }
+
+            val keys = node.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                collectCommentPageContinuations(
+                    node = node.opt(key),
+                    continuations = continuations,
+                    insideReplies = insideReplies || key == "commentRepliesRenderer",
+                )
+            }
+        }
+        is JSONArray -> {
+            for (i in 0 until node.length()) {
+                collectCommentPageContinuations(node.opt(i), continuations, insideReplies)
+            }
+        }
+    }
+}
+
+private fun youtubeAuthorization(cookie: String, origin: String): String {
+    val sapisid = Regex("""(?:^|;\s*)(?:SAPISID|__Secure-3PAPISID|__Secure-1PAPISID)=([^;]+)""")
+        .find(cookie)
+        ?.groupValues
+        ?.getOrNull(1)
+        .orEmpty()
+    require(sapisid.isNotBlank()) { "YouTube login is missing its SAPISID cookie" }
+    val timestamp = System.currentTimeMillis() / 1000L
+    val digest = MessageDigest.getInstance("SHA-1")
+        .digest("$timestamp $sapisid $origin".toByteArray(StandardCharsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+    return "SAPISIDHASH ${timestamp}_$digest"
+}
+
+private fun executeInnertubeCommentRequest(
+    path: String,
+    body: JSONObject,
+    session: YoutubeSession?,
+): JSONObject {
+    val connection = (URL("$YOUTUBE_ORIGIN/youtubei/v1/$path?key=$YOUTUBEI_KEY").openConnection() as HttpURLConnection).apply {
+        requestMethod = "POST"
+        connectTimeout = 8_000
+        readTimeout = 10_000
+        doOutput = true
+        setRequestProperty("Accept", "*/*")
+        setRequestProperty("Content-Type", "application/json")
+        setRequestProperty("Origin", YOUTUBE_ORIGIN)
+        setRequestProperty("Referer", "$YOUTUBE_ORIGIN/")
+        setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/147.0.0.0 Safari/537.36")
+        setRequestProperty("X-Origin", YOUTUBE_ORIGIN)
+        setRequestProperty("X-Youtube-Client-Name", "1")
+        setRequestProperty("X-Youtube-Client-Version", YOUTUBE_WEB_CLIENT_VERSION)
+        session?.takeIf { YouTubeSessionStore.hasAuthCookies(it.cookie) }?.let { activeSession ->
+            setRequestProperty("Cookie", activeSession.cookie)
+            setRequestProperty("Authorization", youtubeAuthorization(activeSession.cookie, YOUTUBE_ORIGIN))
+            setRequestProperty("X-Youtube-Bootstrap-Logged-In", "true")
+            setRequestProperty(
+                "X-Goog-AuthUser",
+                activeSession.authUser.takeIf { value ->
+                    value.isNotBlank() && value.all(Char::isDigit)
+                } ?: "0",
+            )
+            activeSession.pageId.takeIf(String::isNotBlank)?.let { setRequestProperty("X-Goog-PageId", it) }
+            activeSession.visitorData.takeIf(String::isNotBlank)?.let { setRequestProperty("X-Goog-Visitor-Id", it) }
+        }
+    }
+
+    return try {
+        connection.outputStream.use { it.write(body.toString().toByteArray(StandardCharsets.UTF_8)) }
+        if (connection.responseCode !in 200..299) {
+            error("Innertube comments HTTP ${connection.responseCode}")
+        }
+        val response = BufferedReader(InputStreamReader(connection.inputStream)).use { it.readText() }
+        JSONObject(response)
+    } finally {
+        connection.disconnect()
+    }
+}
+
 private fun fetchInnertubeCommentsPage(videoId: String, continuation: String?): CommentResponse {
-    val endpoint = if (continuation == null) "next" else "browse"
+    val session = YouTubeSessionStore.getCurrentSession(appContext())
+        ?.takeIf { YouTubeSessionStore.hasAuthCookies(it.cookie) }
     val body = JSONObject()
-        .put("context", innertubeContextJson())
+        .put("context", innertubeContextJson(session))
         .apply {
             if (continuation == null) put("videoId", videoId) else put("continuation", continuation)
         }
-        .toString()
-
-    val connection = (URL("https://www.youtube.com/youtubei/v1/$endpoint?key=$YOUTUBEI_KEY").openConnection() as HttpURLConnection).apply {
-        requestMethod = "POST"
-        connectTimeout = 8000
-        readTimeout = 8000
-        doOutput = true
-        setRequestProperty("Content-Type", "application/json")
-        setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
-    }
-
-    connection.outputStream.use { it.write(body.toByteArray(StandardCharsets.UTF_8)) }
-    if (connection.responseCode !in 200..299) error("Innertube comments HTTP ${connection.responseCode}")
-
-    val response = BufferedReader(InputStreamReader(connection.inputStream)).use { it.readText() }
+    val response = executeInnertubeCommentRequest("next", body, session)
     val comments = mutableListOf<Comment>()
+    val createCommentParams = mutableListOf<String>()
     val continuations = mutableListOf<String>()
-    collectInnertubeComments(JSONObject(response), comments, continuations)
+    collectInnertubeComments(response, comments, createCommentParams)
+    collectCommentPageContinuations(response, continuations)
     val uniqueComments = comments.distinctBy { it.id }
     val nextContinuation = continuations.firstOrNull { it != continuation }
     if (continuation == null && uniqueComments.isEmpty() && nextContinuation != null) {
-        return fetchInnertubeCommentsPage(videoId, nextContinuation)
+        val firstCommentsPage = fetchInnertubeCommentsPage(videoId, nextContinuation)
+        return firstCommentsPage.copy(
+            createCommentParams = firstCommentsPage.createCommentParams
+                ?: createCommentParams.firstOrNull(),
+        )
     }
-    return CommentResponse(uniqueComments, nextContinuation)
+    return CommentResponse(
+        comments = uniqueComments,
+        continuation = nextContinuation,
+        createCommentParams = createCommentParams.firstOrNull(),
+    )
+}
+
+private suspend fun submitYouTubeComment(
+    createCommentParams: String,
+    text: String,
+): Result<Comment?> = withContext(Dispatchers.IO) {
+    runCatching {
+        val session = YouTubeSessionStore.getCurrentSession(appContext())
+            ?.takeIf { YouTubeSessionStore.hasAuthCookies(it.cookie) }
+            ?: error("Sign in to YouTube before posting a comment")
+        val response = executeInnertubeCommentRequest(
+            path = "comment/create_comment",
+            body = JSONObject()
+                .put("context", innertubeContextJson(session))
+                .put("createCommentParams", createCommentParams)
+                .put("commentText", text.trim()),
+            session = session,
+        )
+        val comments = mutableListOf<Comment>()
+        collectInnertubeComments(response, comments, mutableListOf())
+        comments.firstOrNull()
+    }.onFailure { Timber.w(it, "Could not submit YouTube comment") }
 }
 
 @Composable
@@ -386,7 +504,18 @@ fun CommentsOverlay(
     var currentContinuation by remember { mutableStateOf<String?>(null) }
     var hasMoreComments by remember { mutableStateOf(true) }
     var isLoadingMore by remember { mutableStateOf(false) }
+    var createCommentParams by remember(videoId) { mutableStateOf<String?>(null) }
+    var commentDraft by remember(videoId) { mutableStateOf("") }
+    var submitError by remember(videoId) { mutableStateOf<String?>(null) }
+    var isSubmitting by remember { mutableStateOf(false) }
+    var composerExpanded by remember(videoId) { mutableStateOf(false) }
+    var refreshVersion by remember(videoId) { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
+    val canUseCommentAccount = remember(isVisible, videoId) {
+        YouTubeSessionStore.hasAuthCookies(
+            YouTubeSessionStore.getCurrentSession(appContext())?.cookie
+        )
+    }
 
     // Pause rotation when user interacts with comments
     val isUserInteracting = selectedCommentId != null || expandedComments.isNotEmpty()
@@ -406,7 +535,7 @@ fun CommentsOverlay(
     }
     
     // Load comments when overlay becomes visible
-    LaunchedEffect(videoId, isVisible) {
+    LaunchedEffect(videoId, isVisible, refreshVersion) {
         if (!isVisible) {
             return@LaunchedEffect
         }
@@ -418,22 +547,24 @@ fun CommentsOverlay(
         currentContinuation = null
         hasMoreComments = true
         isLoadingMore = false
+        createCommentParams = null
+        submitError = null
+        composerExpanded = false
 
-        if (comments.isEmpty()) {
-            isLoading = true
-            errorMessage = null
-            val response = fetchCommentsPage(videoId)
-            if (response.comments.isNotEmpty()) {
-                comments = response.comments
-                currentContinuation = response.continuation
-                hasMoreComments = response.continuation != null
-                currentIndex = 0
-                launchRotation()
-            } else {
-                errorMessage = "No comments available"
-            }
-            isLoading = false
+        isLoading = true
+        errorMessage = null
+        val response = fetchCommentsPage(videoId)
+        createCommentParams = response.createCommentParams
+        currentContinuation = response.continuation
+        hasMoreComments = response.continuation != null
+        if (response.comments.isNotEmpty()) {
+            comments = response.comments
+            currentIndex = 0
+            launchRotation()
+        } else if (response.errorMessage != null) {
+            errorMessage = response.errorMessage
         }
+        isLoading = false
     }
     
     // Handle rotation when visibility or interaction changes
@@ -461,51 +592,61 @@ fun CommentsOverlay(
                 val oldCount = comments.size
                 val response = fetchCommentsPage(videoId, currentContinuation)
                 if (response.comments.isNotEmpty()) {
-                    comments = comments + response.comments
+                    comments = (comments + response.comments).distinctBy(Comment::id)
                     currentContinuation = response.continuation
                     hasMoreComments = response.continuation != null
+                    createCommentParams = response.createCommentParams ?: createCommentParams
                     if (advanceToNewPage) {
                         currentIndex = oldCount.coerceAtMost(comments.lastIndex)
                     }
-                } else {
+                } else if (response.errorMessage == null) {
                     hasMoreComments = false
+                } else {
+                    submitError = response.errorMessage
                 }
                 isLoadingMore = false
             }
         }
     }
     
-    // Dark overlay for better readability
-    AnimatedVisibility(
-        visible = isVisible,
-        enter = fadeIn(animationSpec = tween(500)),
-        exit = fadeOut(animationSpec = tween(500))
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Black.copy(alpha = 0.8f),
-                            Color.Black.copy(alpha = 0.6f)
+    // Keep comments on the artwork; adapt the card and composer to its actual size.
+    if (isVisible) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val compact = maxHeight < 340.dp
+            val inset = if (compact) 4.dp else 12.dp
+            val showCommentComposer = canUseCommentAccount &&
+                !createCommentParams.isNullOrBlank() && errorMessage == null
+            val showFullComposer = showCommentComposer && (!compact || composerExpanded)
+            val composerReserve = when {
+                !showCommentComposer -> 0.dp
+                showFullComposer -> if (compact) 96.dp else 140.dp
+                else -> 40.dp
+            }
+            val cardMaxHeight = (maxHeight - composerReserve - inset - inset).coerceAtLeast(64.dp)
+            Box(Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Black.copy(alpha = 0.8f),
+                                    Color.Black.copy(alpha = 0.6f),
+                                )
+                            )
                         )
-                    )
+                        .clickable(onClick = onDismiss)
                 )
-                .clickable(onClick = onDismiss)
-        )
-    }
-    
-    AnimatedVisibility(
-        visible = isVisible,
-        enter = fadeIn(animationSpec = tween(700)),
-        exit = fadeOut(animationSpec = tween(500))
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(12.dp)
-        ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(inset)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(bottom = composerReserve)
+                    ) {
             if (isLoading) {
                 CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center),
@@ -523,11 +664,14 @@ fun CommentsOverlay(
                         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
                     )
                     Text(
-                        text = "@cyberghost",
+                        text = "The player is still available while comments recover.",
                         color = Color.White.copy(alpha = 0.7f),
                         fontSize = 14.sp,
                         modifier = Modifier.padding(top = 8.dp)
                     )
+                    TextButton(onClick = { refreshVersion++ }) {
+                        Text(text = "Retry", color = Color(0xFFB69CFF))
+                    }
                 }
             } else if (comments.isEmpty()) {
                 Column(
@@ -557,12 +701,15 @@ fun CommentsOverlay(
                     Column(
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .fillMaxWidth(0.95f) // Increased width for better visibility
-                            .padding(16.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .fillMaxWidth(0.95f)
+                            .heightIn(max = cardMaxHeight)
+                            .verticalScroll(rememberScrollState())
+                            .padding(if (compact) 4.dp else 12.dp)
+                            .shadow(12.dp, RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(20.dp))
                             .background(
-                                if (isSelected) Color(0xFF8A2BE2).copy(alpha = 0.3f)
-                                else Color.Transparent
+                                if (isSelected) Color(0xFF302442)
+                                else Color(0xFF1B1921)
                             )
                             .clickable {
                                 selectedCommentId = currentComment.id
@@ -786,6 +933,106 @@ fun CommentsOverlay(
                     }
                 }
             }
+                    }
+
+            if (showCommentComposer && !showFullComposer) {
+                TextButton(
+                    onClick = { composerExpanded = true },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.Black.copy(alpha = 0.82f)),
+                ) {
+                    Text("Add a comment", color = Color(0xFFB69CFF))
+                }
+            }
+
+            if (showFullComposer) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.Black.copy(alpha = 0.78f))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = commentDraft,
+                        onValueChange = { commentDraft = it.take(10_000) },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !isSubmitting,
+                        maxLines = if (compact) 1 else 3,
+                        placeholder = { Text("Add a comment", color = Color.White.copy(alpha = 0.65f)) },
+                        trailingIcon = {
+                            TextButton(
+                                enabled = commentDraft.isNotBlank() && !isSubmitting,
+                                onClick = {
+                                    val params = createCommentParams
+                                    val pendingText = commentDraft.trim()
+                                    if (params != null && pendingText.isNotBlank()) scope.launch {
+                                        isSubmitting = true
+                                        submitError = null
+                                        submitYouTubeComment(params, pendingText)
+                                            .onSuccess { postedComment ->
+                                                commentDraft = ""
+                                                composerExpanded = false
+                                                val refreshed = fetchCommentsPage(videoId)
+                                                if (refreshed.errorMessage == null) {
+                                                    comments = (
+                                                        listOfNotNull(postedComment) +
+                                                            refreshed.comments +
+                                                            comments
+                                                        ).distinctBy(Comment::id)
+                                                    currentContinuation = refreshed.continuation
+                                                    hasMoreComments = refreshed.continuation != null
+                                                    createCommentParams = refreshed.createCommentParams
+                                                        ?: createCommentParams
+                                                } else if (postedComment != null) {
+                                                    comments = (listOf(postedComment) + comments)
+                                                        .distinctBy(Comment::id)
+                                                }
+                                                currentIndex = 0
+                                                errorMessage = null
+                                            }
+                                            .onFailure { error ->
+                                                submitError = error.message
+                                                    ?: "Comment could not be posted. Please retry."
+                                            }
+                                        isSubmitting = false
+                                    }
+                                },
+                            ) {
+                                if (isSubmitting) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = Color(0xFFB69CFF),
+                                    )
+                                } else {
+                                    Text("Post", color = Color(0xFFB69CFF))
+                                }
+                            }
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            focusedBorderColor = Color(0xFF8A2BE2),
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.35f),
+                            cursorColor = Color(0xFFB69CFF),
+                        ),
+                    )
+                    submitError?.let { message ->
+                        Text(
+                            text = message,
+                            color = Color(0xFFFFB4AB),
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+            }
+                }
+            }
         }
     }
 }
@@ -901,6 +1148,7 @@ fun Thumbnail(
     val binder = LocalPlayerServiceBinder.current
     val player = binder?.player ?: return
     val displayedPlayerState = rememberDisplayedPlayerState(binder)
+    val crossfadeState by binder.service.crossfadeState.collectAsState()
 
     val (thumbnailSizeDp, thumbnailSizePx) = Dimensions.thumbnails.player.song.let {
         it to (it - 64.dp).px
@@ -1030,32 +1278,43 @@ fun Thumbnail(
     AnimatedContent(
         targetState = displayedMediaItem,
         transitionSpec = {
-            val duration = 500
-            val slideDirection = if (targetState.mediaId > initialState.mediaId)
-                AnimatedContentTransitionScope.SlideDirection.Left
-            else AnimatedContentTransitionScope.SlideDirection.Right
+            // CrossfadeArtwork already owns the outgoing/incoming cover hand-off. Running the
+            // normal slide/scale transition at the same time briefly moves both covers and can
+            // expose the old artwork again around HANDOFF.
+            if (crossfadeState.isActive) {
+                ContentTransform(
+                    targetContentEnter = EnterTransition.None,
+                    initialContentExit = ExitTransition.None,
+                    sizeTransform = SizeTransform(clip = false),
+                )
+            } else {
+                val duration = 500
+                val slideDirection = if (targetState.mediaId > initialState.mediaId)
+                    AnimatedContentTransitionScope.SlideDirection.Left
+                else AnimatedContentTransitionScope.SlideDirection.Right
 
-            ContentTransform(
-                targetContentEnter = slideIntoContainer(
-                    towards = slideDirection,
-                    animationSpec = tween(duration)
-                ) + fadeIn(
-                    animationSpec = tween(duration)
-                ) + scaleIn(
-                    initialScale = 0.85f,
-                    animationSpec = tween(duration)
-                ),
-                initialContentExit = slideOutOfContainer(
-                    towards = slideDirection,
-                    animationSpec = tween(duration)
-                ) + fadeOut(
-                    animationSpec = tween(duration)
-                ) + scaleOut(
-                    targetScale = 0.85f,
-                    animationSpec = tween(duration)
-                ),
-                sizeTransform = SizeTransform(clip = false)
-            )
+                ContentTransform(
+                    targetContentEnter = slideIntoContainer(
+                        towards = slideDirection,
+                        animationSpec = tween(duration)
+                    ) + fadeIn(
+                        animationSpec = tween(duration)
+                    ) + scaleIn(
+                        initialScale = 0.85f,
+                        animationSpec = tween(duration)
+                    ),
+                    initialContentExit = slideOutOfContainer(
+                        towards = slideDirection,
+                        animationSpec = tween(duration)
+                    ) + fadeOut(
+                        animationSpec = tween(duration)
+                    ) + scaleOut(
+                        targetScale = 0.85f,
+                        animationSpec = tween(duration)
+                    ),
+                    sizeTransform = SizeTransform(clip = false)
+                )
+            }
         },
         contentAlignment = Alignment.Center, label = ""
     ) { currentDisplayedMediaItem: MediaItem ->
@@ -1111,9 +1370,9 @@ fun Thumbnail(
                                 type = coverThumbnailAnimation
                             )
                         else
-                            Image (
-                                painter = coverPainter,
-                                contentDescription = null,
+                            CrossfadeArtwork(
+                                currentArtworkUrl = resolvedArtworkUrl.orEmpty(),
+                                crossfadeState = crossfadeState,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .combinedClickable(
@@ -1127,7 +1386,7 @@ fun Thumbnail(
                                     )
                                     .fillMaxSize()
                                     .clip(thumbnailShape())
-                                    .graphicsLayer { alpha = thumbnailAlpha }
+                                    .graphicsLayer { alpha = thumbnailAlpha },
                             )
 
                     } else {
@@ -1201,7 +1460,8 @@ fun Thumbnail(
                 )
 
                 if (showlyricsthumbnail)
-                    Lyrics(
+                    key(currentDisplayedMediaItem.mediaId, currentDisplayedMediaItem.mediaMetadata.title, currentDisplayedMediaItem.mediaMetadata.artist) {
+                        Lyrics(
                         mediaId = currentDisplayedMediaItem.mediaId,
                         isDisplayed = isShowingLyrics && error == null && !showComments,
                         onDismiss = {
@@ -1213,7 +1473,8 @@ fun Thumbnail(
                         durationProvider = player::getDuration,
                         isLandscape = isLandscape,
                         clickLyricsText = clickLyricsText,
-                    )
+                        )
+                    }
 
                 StatsForNerds(
                     mediaId = currentDisplayedMediaItem.mediaId,
@@ -1269,7 +1530,7 @@ private fun ThumbnailShareDialog(
     var thumbnailUrl by remember(mediaItem.mediaId) { mutableStateOf(currentThumbnailUrl.orEmpty()) }
     var loadingAlternative by remember { mutableStateOf(false) }
     var creatingShare by remember { mutableStateOf(false) }
-    var alternatives by remember(mediaItem.mediaId) { mutableStateOf<List<OmadaSearchResult>>(emptyList()) }
+    var alternatives by remember(mediaItem.mediaId) { mutableStateOf<List<InnertubeSearchResult>>(emptyList()) }
     val scope = rememberCoroutineScope()
     val title = mediaItem.mediaMetadata.title?.toString().orEmpty()
     val artist = mediaItem.mediaMetadata.artist?.toString().orEmpty()
@@ -1434,13 +1695,13 @@ private fun ThumbnailShareDialog(
                 )
                 Spacer(Modifier.height(8.dp))
                 ThumbnailShareAction(
-                    text = if (loadingAlternative) stringResource(R.string.thumbnail_share_finding) else stringResource(R.string.thumbnail_share_try_omada),
+                    text = if (loadingAlternative) stringResource(R.string.thumbnail_share_finding) else stringResource(R.string.thumbnail_share_try_alt_art),
                     enabled = !loadingAlternative,
                     onClick = {
                         scope.launch {
                             loadingAlternative = true
                             val query = listOf(title, artist).filter { it.isNotBlank() }.joinToString(" ")
-                            val found = OmadaSearchClient.search(query, type = "video")
+                            val found = InnertubeSearchClient.search(query, type = "video")
                                 .getOrNull()
                                 .orEmpty()
                                 .filter { it.thumbnailUrl?.isNotBlank() == true }

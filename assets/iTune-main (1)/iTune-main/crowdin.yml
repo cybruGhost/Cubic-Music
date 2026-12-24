@@ -1,0 +1,11 @@
+project_id: 952237
+api_token_env: CROWDIN_PERSONAL_TOKEN
+base_path: .
+preserve_hierarchy: true
+
+# Syncs whichever target languages are enabled in the Crowdin project (using one variant per
+# two-letter code, matching app/src/main/res/values-%two_letters_code%/strings.xml).
+files:
+  - source: /app/src/main/res/values/strings.xml
+    type: android
+    translation: /app/src/main/res/values-%two_letters_code%/strings.xml

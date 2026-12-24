@@ -1,0 +1,21 @@
+{
+  "name": "stash-tidal-relay",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "node scripts/deploy.mjs",
+    "dev": "wrangler dev",
+    "test": "node --test",
+    "tidal:login": "node scripts/device-login.mjs",
+    "db:create": "wrangler d1 create stash-tidal-relay",
+    "db:migrate": "wrangler d1 migrations apply stash-tidal-relay --remote"
+  },
+  "devDependencies": {
+    "wrangler": "^4.147.0"
+  },
+  "overrides": {
+    "miniflare": {
+      "undici": "^7.30.1"
+    }
+  }
+}

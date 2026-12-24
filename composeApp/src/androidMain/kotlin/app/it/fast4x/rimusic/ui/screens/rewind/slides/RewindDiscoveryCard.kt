@@ -173,7 +173,7 @@ fun RewindDiscoveryCard(
                     ) {
                         DiscoveryMetric("ARTISTS", data.totalUniqueArtists, RewindPurple, Modifier.weight(1f))
                         DiscoveryMetric("ALBUMS", data.totalUniqueAlbums, RewindPink, Modifier.weight(1f))
-                        DiscoveryMetric("PLAYLISTS", data.totalUniquePlaylists, RewindOrange, Modifier.weight(1f))
+                        DiscoveryMetric("LISTENING DAYS", data.daysWithMusic, RewindOrange, Modifier.weight(1f))
                     }
                 }
             }

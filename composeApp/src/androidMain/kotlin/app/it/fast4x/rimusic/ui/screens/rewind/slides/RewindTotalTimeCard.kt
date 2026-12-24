@@ -84,9 +84,7 @@ fun RewindTotalTimeCard(
                         .weight(1f),
                     contentAlignment = Alignment.Center
                 ) {
-                    Canvas(Modifier.size(discSize + 34.dp)) {
-                        drawCircle(RewindLime.copy(alpha = 0.90f))
-                    }
+                    RewindSoundHalo(active, Modifier.size(discSize + 46.dp))
 
                     RewindReveal(active, 420, scaleFrom = 0.64f) {
                         Box(

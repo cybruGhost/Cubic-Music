@@ -50,12 +50,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.paint
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -777,54 +779,76 @@ fun MoodAndGenreCard(
     mood: Innertube.Mood.Item,
     onClick: () -> Unit
 ) {
-    var thumbnailRoundness by rememberPreference(
-        thumbnailRoundnessKey,
-        ThumbnailRoundness.Heavy
-    )
-
-    val moodColor by remember { derivedStateOf { Color(mood.stripeColor) } }
-    val imageResource = remember(mood.title) { MoodImages.getImageResource(mood.title) }
+    val moodColor = remember(mood.stripeColor) { Color(mood.stripeColor or 0xFF000000L) }
+    val titleColor = remember(moodColor) {
+        if (moodColor.luminance() > 0.52f) Color.Black else Color.White
+    }
+    val imageResource = remember(mood.title) { MoodImages.getImageResourceOrNull(mood.title) }
+    val shape = RoundedCornerShape(16.dp)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(shape)
             .background(
                 Brush.linearGradient(
                     listOf(
-                        colorPalette().background1,
-                        moodColor.copy(alpha = 0.22f)
+                        moodColor.browseLighten(0.24f),
+                        moodColor,
+                        moodColor.browseDarken(0.18f),
                     )
                 )
             )
             .border(
                 width = 1.dp,
-                color = colorPalette().textDisabled.copy(alpha = 0.12f),
-                shape = RoundedCornerShape(8.dp)
+                color = Color.White.copy(alpha = 0.16f),
+                shape = shape
             )
             .clickable { onClick() }
     ) {
-        Image(
-            painter = painterResource(id = imageResource),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
+        MoodCardArtwork(
+            title = mood.title,
+            imageResource = imageResource,
+            foreground = titleColor,
             modifier = Modifier
-                .size(52.dp)
+                .size(72.dp)
                 .align(Alignment.BottomEnd)
-                .padding(end = 6.dp, bottom = 6.dp)
+                .graphicsLayer {
+                    rotationZ = 14f
+                    translationX = 7.dp.toPx()
+                    translationY = 5.dp.toPx()
+                    shadowElevation = 8.dp.toPx()
+                    this.shape = RoundedCornerShape(12.dp)
+                    clip = true
+                }
         )
 
         Text(
             text = mood.title,
-            style = typography().xs.semiBold.copy(color = colorPalette().text, fontSize = 13.sp),
+            style = typography().xs.semiBold.copy(color = titleColor, fontSize = 14.sp),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(10.dp)
+                .fillMaxWidth(0.66f)
+                .padding(14.dp)
         )
     }
 }
+
+private fun Color.browseDarken(amount: Float) = Color(
+    red = red * (1f - amount),
+    green = green * (1f - amount),
+    blue = blue * (1f - amount),
+    alpha = alpha,
+)
+
+private fun Color.browseLighten(amount: Float) = Color(
+    red = red + (1f - red) * amount,
+    green = green + (1f - green) * amount,
+    blue = blue + (1f - blue) * amount,
+    alpha = alpha,
+)
 
 @Composable
 fun ModernSearchSuggestionItem(

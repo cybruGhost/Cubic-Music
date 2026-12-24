@@ -2,6 +2,8 @@ package app.it.fast4x.rimusic.ui.screens.home
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.webkit.CookieManager
@@ -79,12 +81,8 @@ import app.it.fast4x.rimusic.utils.homeScreenTabIndexKey
 import app.it.fast4x.rimusic.utils.indexNavigationTabKey
 import app.it.fast4x.rimusic.utils.preferences
 import app.it.fast4x.rimusic.utils.rememberPreference
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import app.kreate.android.me.knighthat.utils.Toaster
-import kotlin.system.exitProcess
 import android.net.ConnectivityManager
 import android.webkit.DownloadListener
 import android.webkit.URLUtil
@@ -93,7 +91,6 @@ import android.os.Environment
 import java.io.File
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import android.content.Context
 
 @ExperimentalMaterial3Api
 @ExperimentalTextApi
@@ -258,7 +255,20 @@ fun HomeScreen(
 
     // Exit app when user uses back
     val context = LocalContext.current
+    val hostActivity = remember(context) {
+        var current: Context? = context
+        while (current != null && current !is Activity) {
+            current = (current as? ContextWrapper)?.baseContext
+        }
+        current as? Activity
+    }
     var confirmCount by remember { mutableIntStateOf(0) }
+    LaunchedEffect(confirmCount) {
+        if (confirmCount > 0) {
+            delay(5000L)
+            confirmCount = 0
+        }
+    }
     BackHandler {
         if (NavRoutes.home.isNotHere(navController)) {
             if (navController.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED)
@@ -269,14 +279,8 @@ fun HomeScreen(
         if (confirmCount == 0) {
             Toaster.i(R.string.press_once_again_to_exit)
             confirmCount++
-            CoroutineScope(Dispatchers.Default).launch {
-                delay(5000L)
-                confirmCount = 0
-            }
         } else {
-            val activity = context as? Activity
-            activity?.finishAffinity()
-            exitProcess(0)
+            hostActivity?.finishAndRemoveTask()
         }
     }
 }

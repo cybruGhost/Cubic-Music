@@ -39,6 +39,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -99,6 +100,7 @@ import app.it.fast4x.rimusic.ui.screens.settings.isYouTubeLoggedIn
 import app.it.fast4x.rimusic.ui.styling.Dimensions
 import app.it.fast4x.rimusic.ui.styling.px
 import app.it.fast4x.rimusic.utils.asMediaItem
+import app.it.fast4x.rimusic.utils.BlockedArtists
 import app.it.fast4x.rimusic.utils.disableScrollingTextKey
 import app.it.fast4x.rimusic.utils.forcePlayAtIndex
 import app.it.fast4x.rimusic.utils.loadedDataKey
@@ -419,6 +421,8 @@ fun HomePage(
     val windowInsets = LocalPlayerAwareWindowInsets.current
     val context = LocalContext.current
     val refreshScope = rememberCoroutineScope()
+    val blockedArtists by BlockedArtists.entries.collectAsState()
+    val blockedSongs by BlockedArtists.songs.collectAsState()
 
     var homePageResult by persist<Result<List<YtmHomeSection>?>>("home/home/sessionFeedResult")
     var ytmPlaylistsResult by persist<Result<List<YtmPlaylist>?>>("home/home/ytmPlaylistsResult")
@@ -507,6 +511,7 @@ fun HomePage(
     }
 
     var refreshing by remember { mutableStateOf(false) }
+    var becauseRefreshGeneration by remember { mutableStateOf(0) }
     var lastManualRefreshMs by remember { mutableStateOf(0L) }
     fun refresh() {
         if (refreshing || appRunningInBackground) return
@@ -517,6 +522,7 @@ fun HomePage(
         refreshScope.launch(Dispatchers.IO) {
             if (appRunningInBackground) return@launch
             refreshing = true
+            becauseRefreshGeneration++
             loadData()
             delay(500)
             refreshing = false
@@ -534,6 +540,7 @@ fun HomePage(
     val endInsetDp = windowInsets.only(WindowInsetsSides.End).asPaddingValues().calculateRightPadding(LayoutDirection.Ltr)
     var expandedSections by remember { mutableStateOf(setOf<String>()) }
     val playlistRail = ytmPlaylistsResult?.getOrNull().orEmpty()
+    val becauseYouListenedShelves = rememberBecauseYouListenedShelves(becauseRefreshGeneration)
 
     fun openPlaylistLibraryTab() {
         context.preferences.edit { putInt(homeScreenTabIndexKey, 4) }
@@ -621,12 +628,56 @@ fun HomePage(
                     if (sections == null) {
                         NotLoggedInCard()
                     } else {
-                        val displaySections = sections
+                        val filteredSections = sections.map { section ->
+                            section.copy(items = section.items.filterNot { item ->
+                                BlockedArtists.blocksHomeItem(
+                                    type = item.type,
+                                    title = item.title,
+                                    artistsText = item.artistsText.ifBlank { item.subtitle },
+                                    songId = item.videoId.ifBlank { item.id },
+                                    artistId = item.artistId.ifBlank { item.browseId },
+                                    artistIds = item.artistIds,
+                                    artistSnapshot = blockedArtists,
+                                    songSnapshot = blockedSongs,
+                                )
+                            })
+                        }
+                        val displaySections = filteredSections
                             .filter { section -> isAcceptedSection(section.title) && section.items.isNotEmpty() }
-                            .ifEmpty { sections.filter { it.items.isNotEmpty() } }
+                            .ifEmpty { filteredSections.filter { it.items.isNotEmpty() } }
+                        val relatedAlbums = displaySections.filter { section ->
+                            val title = section.title.lowercase()
+                            "related album" in title || "albums for you" in title
+                        }
+                        val otherSections = displaySections - relatedAlbums.toSet()
+                        val playlistIndex = otherSections.indexOfFirst { section ->
+                            "playlist" in section.title.lowercase()
+                        }.takeIf { it >= 0 } ?: otherSections.size
+                        val orderedSections = otherSections.take(playlistIndex) +
+                            relatedAlbums + otherSections.drop(playlistIndex)
+                        val becauseIndex = playlistIndex + relatedAlbums.size
+                        val becauseShelfContent: @Composable () -> Unit = {
+                            becauseYouListenedShelves.forEach { shelf ->
+                                BecauseYouListenedShelfRow(shelf = shelf, navController = navController) { selected ->
+                                    refreshScope.launch {
+                                        val queue = shelf.songs
+                                            .filterNot { BlockedArtists.blocksSong(it) }
+                                            .map { it.asMediaItem }
+                                        val index = queue.indexOfFirst { it.mediaId == selected.id }
+                                            .takeIf { it >= 0 } ?: 0
+                                        if (queue.isNotEmpty()) {
+                                            binder?.stopRadio()
+                                            binder?.player?.forcePlayAtIndex(queue, index)
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(14.dp))
+                            }
+                        }
 
                         Column(modifier = Modifier.alpha(contentAlpha)) {
-                            displaySections.forEach { section ->
+                            orderedSections.forEachIndexed { sectionIndex, section ->
+                                if (sectionIndex == becauseIndex) becauseShelfContent()
                                 val style = homeSectionStyle(section.title, section.items)
                                 val sectionKey = buildString {
                                     append(section.title.trim())
@@ -802,6 +853,7 @@ fun HomePage(
                                     }
                                 }
                             }
+                            if (becauseIndex == orderedSections.size) becauseShelfContent()
                             YtmPlaylistsFooter(
                                 playlists = playlistRail,
                                 onPlaylistClick = onPlaylistClick,

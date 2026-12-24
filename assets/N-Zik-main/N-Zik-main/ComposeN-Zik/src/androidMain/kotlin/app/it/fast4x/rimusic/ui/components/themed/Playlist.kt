@@ -1,0 +1,130 @@
+package app.it.fast4x.rimusic.ui.components.themed
+
+import app.n_zik.android.core.database.*
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.n_zik.android.R
+import app.n_zik.android.core.coil.ImageCacheFactory
+import app.n_zik.android.colorPalette
+import app.n_zik.android.core.database.Database
+
+import app.it.fast4x.rimusic.cleanPrefix
+import app.it.fast4x.rimusic.models.Playlist
+import app.it.fast4x.rimusic.ui.items.PlaylistItem
+import app.n_zik.android.core.coil.thumbnail
+import app.n_zik.android.utils.coroutines.NzikDispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import androidx.compose.ui.res.stringResource
+
+@Composable
+fun Playlist(
+    playlist: Playlist,
+    songCount: Int,
+    thumbnailSizePx: Int,
+    thumbnailSizeDp: Dp,
+    modifier: Modifier = Modifier,
+    alternative: Boolean = false,
+    showName: Boolean = true,
+    disableScrollingText: Boolean,
+    thumbnailUrl: String? = null,
+) {
+    val thumbnails by remember {
+        Database.songPlaylistMapTable
+                .sortSongsByPlayTime( playlist.id )
+                .distinctUntilChanged()
+                .map { list ->
+                    list.takeLast( 4 ).map {
+                        it.thumbnailUrl.thumbnail( thumbnailSizePx / 2 )
+                    }
+                }
+    }.collectAsStateWithLifecycle(emptyList(), context = NzikDispatchers.DATA)
+
+    PlaylistItem(
+        thumbnailContent = {
+            if (thumbnailUrl != null) {
+                ImageCacheFactory.AsyncImage(
+                    thumbnailUrl = thumbnailUrl.thumbnail(thumbnailSizePx),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            } else if (thumbnails.toSet().size == 1) {
+                ImageCacheFactory.AsyncImage(
+                    thumbnailUrl = thumbnails.first().thumbnail(thumbnailSizePx),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    //modifier = it KOTLIN 2
+                )
+            } else {
+                Box(
+                    modifier = Modifier // KOTLIN 2
+                        .fillMaxSize()
+                ) {
+                    listOf(
+                        Alignment.TopStart,
+                        Alignment.TopEnd,
+                        Alignment.BottomStart,
+                        Alignment.BottomEnd
+                    ).forEachIndexed { index, alignment ->
+                        ImageCacheFactory.AsyncImage(
+                            thumbnailUrl = thumbnails.getOrNull(index),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .align(alignment)
+                                .size(thumbnailSizeDp / 2)
+                        )
+                    }
+                }
+            }
+            if (playlist.isYoutubePlaylist && !playlist.isEditable){
+                Image(
+                    painter = painterResource(R.drawable.locked),
+                    colorFilter = ColorFilter.tint(Color.Red),
+                    modifier = Modifier
+                        .padding(all = 5.dp)
+                        .background(colorPalette().text, CircleShape)
+                        .padding(all = 5.dp)
+                        .size(18.dp)
+                        .align(Alignment.BottomStart),
+                    contentDescription = stringResource(R.string.cd_background_image),
+                    contentScale = ContentScale.Fit
+                )
+            }
+        },
+        songCount = songCount,
+        name = cleanPrefix(playlist.name),
+        channelName = null,
+        thumbnailSizeDp = thumbnailSizeDp,
+        modifier = modifier,
+        alternative = alternative,
+        showName = showName,
+        disableScrollingText = disableScrollingText,
+        browseId = playlist.browseId,
+        isYoutubePlaylist = playlist.isYoutubePlaylist,
+        isEditable = playlist.isEditable
+    )
+}
+
+

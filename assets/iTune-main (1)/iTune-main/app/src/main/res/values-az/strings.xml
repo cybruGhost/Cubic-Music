@@ -1,0 +1,1176 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">iTune</string>
+    <string name="cancel">Ləğv et</string>
+    <string name="save">Yadda saxla</string>
+    <string name="close">Bağla</string>
+    <string name="done">Hazır</string>
+    <string name="back">Geri</string>
+    <string name="play">Oynat</string>
+    <string name="shuffle">Qarışdır</string>
+    <string name="retry">Yenidən cəhd et</string>
+    <string name="try_again">Oxunub</string>
+    <string name="more">Daha çox</string>
+    <string name="less">Daha az</string>
+    <string name="share">Paylaş</string>
+    <string name="show_all">Hamısını göstər</string>
+    <string name="top_songs">Top mahnılar</string>
+    <string name="suggested">Sorğu</string>
+    <string name="subscribers">%1$s»</string>
+    <string name="monthly_listeners">%1$saylıq dinlər</string>
+    <string name="signed_by">Qeydiyyat%1$s</string>
+    <string name="about_artist">Haqqımızda</string>
+    <string name="about_album">Haqqında</string>
+    <string name="recent_album">Recent</string>
+    <string name="recent_ep">Sonuncu</string>
+    <string name="recent_single">Sonuncu</string>
+    <string name="subscribe">Abunə ol</string>
+    <string name="unsubscribe">Abunəliyi ləğv et</string>
+    <string name="add_to_library">Kitabxanaya əlavə et</string>
+    <string name="remove_from_library">Kitabxana</string>
+    <string name="add_to_playlist">Kateqoriyalar</string>
+    <string name="remove_from_playlist">Bu oyunçulardan qeydiyyat</string>
+    <string name="play_next">Yeniyetmə</string>
+    <string name="add_to_queue">Qalereya</string>
+    <string name="start_radio">radiodan başlayır</string>
+    <string name="open">Açıq</string>
+    <string name="open_album">Qeydiyyat</string>
+    <string name="open_artist">Axtarış</string>
+    <string name="open_playlist">Açıq oyun</string>
+    <string name="song_info">Kateqoriya</string>
+    <string name="song_info_album">Album</string>
+    <string name="song_info_release_date">Tarix</string>
+    <string name="song_info_views">Oyuncaqlar / baxışlar</string>
+    <string name="song_info_likes">Axtarış</string>
+    <string name="song_info_comments">Comments</string>
+    <string name="song_info_unavailable">mövcud deyil</string>
+    <string name="song_info_error">Əgər məlumat yüklü deyil.</string>
+    <string name="song_info_retry">Retry</string>
+    <string name="like">Kimi</string>
+    <string name="dislike">Daxil ol</string>
+    <string name="download">Yüklə</string>
+    <string name="download_all">Bütün hüquqlar</string>
+    <string name="downloaded">Qeydiyyat</string>
+    <string name="downloading">Qeydiyyat</string>
+    <string name="download_notification_title">Qeydiyyat</string>
+    <string name="delete_download">Delete download</string>
+    <string name="delete_download_confirmation">Qeydiyyat%1$s"Bu cihazdan?" Baxmaq üçün.</string>
+    <string name="delete">Sil</string>
+    <string name="queued">Bakı</string>
+    <string name="saved_to_downloads">Yükləmək üçün istifadə edin</string>
+    <string name="search_this_list">Axtarış bu siyahısı</string>
+    <string name="clear_search">Qeydiyyat</string>
+    <string name="close_search">Axtarış</string>
+    <string name="nothing_matches">Burada heç bir şey "%1$s»</string>
+    <string name="sort_songs">Kateqoriyalar</string>
+    <string name="artist">Kateqoriya</string>
+    <string name="album">album</string>
+    <string name="playlist">Kateqoriya</string>
+    <string name="folder">kateqoriya</string>
+    <string name="songs">Songs</string>
+    <string name="song_count">%1$dKateqoriya</string>
+    <plurals name="track_count_plural">
+        <item quantity="one">%1$dtrack</item>
+        <item quantity="other">%1$dtracks</item>
+    </plurals>
+    <plurals name="minute_count">
+        <item quantity="one">%1$dminute</item>
+        <item quantity="other">%1$daxtarış</item>
+    </plurals>
+    <string name="one_hour">1 saat</string>
+    <string name="hours_minutes_short">%1$dhaqqında%2$dm</string>
+    <string name="minutes_short">%1$dmin</string>
+    <string name="pin">Qalereya</string>
+    <string name="unpin">Qeydiyyat</string>
+    <string name="tile_identify_music">Musiqi</string>
+    <string name="tile_identify_music_desc">Sizdə oynayan mahnıları tanıyıriTune</string>
+    <string name="widget_itune_description">İdmaniTuneev ekran playback</string>
+    <string name="app_language">Tətbiq dili</string>
+    <string name="app_language_subtitle">menyular, düymlər və mesajlar üçün dil</string>
+    <string name="app_language_description">Dil seçməkiTuneinterfeys.</string>
+    <string name="system_default_language">Qeydiyyat</string>
+    <string name="follow_device_language">Cihaz dilini izləyin</string>
+    <string name="english_language">English</string>
+    <string name="english_interface">İngilis interfeys</string>
+    <string name="hindi_language">हिन्दी</string>
+    <string name="hindi_interface">इंटरफ़ेस के लिए का</string>
+    <string name="hindi_interface_language">Hindi interfeys dili</string>
+    <string name="spanish_language">Español</string>
+    <string name="spanish_interface">Spanish interfeys istifadə edin</string>
+    <string name="french_language">Français</string>
+    <string name="french_interface">Fransız interfeysini istifadə edin</string>
+    <string name="dutch_language">Nederlands</string>
+    <string name="dutch_interface">Hollandiya interfeysini istifadə edin</string>
+    <string name="russian_language">Русский</string>
+    <string name="russian_interface">Rusiya interfeysini istifadə edin</string>
+    <string name="urdu_language">اردو</string>
+    <string name="urdu_interface">Urdu interfeysini istifadə edin</string>
+    <string name="chinese_language">中文</string>
+    <string name="chinese_interface">Çin interfeysini istifadə edin</string>
+    <string name="german_language">Deutsch</string>
+    <string name="german_interface">Alman interfeysini istifadə edin</string>
+    <string name="portuguese_language">Português</string>
+    <string name="portuguese_interface">İngilis interfeysini istifadə edin</string>
+    <string name="italian_language">Italiano</string>
+    <string name="italian_interface">İtalyan interfeysini istifadə edin</string>
+    <string name="japanese_language">日本語</string>
+    <string name="korean_language">한국어</string>
+    <string name="korean_interface">인터페이스</string>
+    <string name="swedish_language">Svenska</string>
+    <string name="swedish_interface">Qalereya</string>
+    <string name="arabic_language">العربية</string>
+    <string name="arabic_interface">الواجهة العربية</string>
+    <string name="japanese_interface">Yaponiya interfeysini istifadə edin</string>
+    <string name="favorite_artist">Qeydiyyat</string>
+    <string name="remove_favorite_artist">Sevimli artistlərdən qeydiyyat</string>
+    <string name="add_to_favorite_artists">Sevdiyiniz mövzular</string>
+    <string name="removed_from_artists">Artists</string>
+    <string name="added_to_artists">Artists əlavə etdi</string>
+    <string name="play_top_songs">Top musiqi</string>
+    <string name="play_album">Oxunub</string>
+    <string name="play_playlist">Playlist</string>
+    <string name="create_new_playlist">Yeni Playlist</string>
+    <string name="create_playlist">Playlist</string>
+    <string name="radio">Radio</string>
+    <string name="search">Axtar</string>
+    <string name="share_playlist_link">Playlist Link</string>
+    <string name="copy_share_link">Kopyalama Linki</string>
+    <string name="rename_playlist">Rename Playlist</string>
+    <string name="delete_playlist">Delete Playlist</string>
+    <string name="share_link_copied">Yadda saxla</string>
+    <string name="playlist_removed">Playlist çıxış</string>
+    <string name="playlist_no_longer_available">Bu oyunçular artıq mövcud deyil.</string>
+    <string name="empty_playlist">Daxil ol</string>
+    <string name="filter_playlists">Filiallar...</string>
+    <string name="filter_albums">Filter ...</string>
+    <string name="favorite">Seçki</string>
+    <string name="tap_to_start_listening">dinləmək başlamaq</string>
+    <string name="time_zero" formatted="false">0:00</string>
+    <string name="previous">Previous</string>
+    <string name="play_or_pause">Yadda saxla</string>
+    <string name="next">Next</string>
+    <string name="repeat">Repeat</string>
+    <string name="open_title_options">Açıq%1$sSeçki</string>
+    <string name="reset_page_title">Ümumi%1$s</string>
+    <string name="remove_device">Qeydiyyat%1$s</string>
+    <string name="profile_name">%1$sprofile</string>
+    <string name="download_option">Qeydiyyat%1$s</string>
+    <string name="open_entry_options">Açıq%1$sSeçki</string>
+    <string name="avatar_number">Axtar%1$s</string>
+    <string name="options_for_track">Seçki%1$s</string>
+    <string name="preparing">Hazırlıq...</string>
+    <string name="share_image">Share</string>
+    <string name="speed_pitch_locked">Speed &amp; qazanmaq</string>
+    <string name="independent_bpm_tempo_key_pitch">Xüsusi BPM tempo və əsas meydan</string>
+    <string name="spatial_reflections_delay">Spatial reflektorlar (%1$dm</string>
+    <string name="on">Onlayn</string>
+    <string name="off">Qeydiyyat</string>
+    <string name="dynamic_island_active">Dinamik Island aktiv</string>
+    <string name="dynamic_island_description">Daxil oliTuneoynamaq</string>
+    <string name="preparing_download">yükləyin...</string>
+    <string name="listening_for_music">Musiqi dinləyir...</string>
+    <string name="hold_phone_near_sound_source">sound  sound  sound  Hold</string>
+    <string name="unable_to_recognize_audio">audio tanımaq</string>
+    <string name="song_identified">Kateqoriya</string>
+    <string name="play_in_itune">OyuncaqiTune</string>
+    <string name="view_details">Axtarış</string>
+    <string name="no_match_found">Qeydiyyat</string>
+    <string name="recognition_retry_message">mahnı müəyyən edə bilər. Yeni cavab etmək üçün tapın.</string>
+    <string name="microphone_permission_needed">Mikrofon izni lazımdır</string>
+    <string name="microphone_permission_help">mikrofonun daxil olmasına imkan verməkiTunemusiqi müəyyən edə bilər.</string>
+    <string name="recognition_failed">Tanınmış qeyd</string>
+    <string name="tap_install_to_continue">Daxil ol</string>
+    <string name="detail_artist">Axtar</string>
+    <string name="detail_album">Album</string>
+    <string name="set_default_ringtone_target">Qeydiyyat%1$sBakı</string>
+    <string name="added_ringtone_target">Qeydiyyat%1$s. Sound ayarlarında seçin.</string>
+    <string name="last_fm_connected_as">Last.fmqarşı%1$s</string>
+    <string name="discord_connected_as">Daxil ol%1$s</string>
+    <string name="tv_encrypted_backup_saved">Yadda saxla%1$dHaqqımızda</string>
+    <string name="sign_in_verification_failed">Qeydiyyatdan keçin</string>
+    <string name="could_not_rename_playlist">Oyuncaqları adlandırmaqYouTube Music</string>
+    <string name="could_not_create_playlist">Oyunçular yaratmaq</string>
+    <string name="daily_encrypted_backup_enabled">Daily şifreli backup proqramı</string>
+    <string name="cookie_login_failed">Cookie giriş uğursuz</string>
+    <string name="could_not_open_last_fm">AçıqLast.fm</string>
+    <string name="last_fm_sign_in_failed">Last.fmqeyd olunub</string>
+    <string name="discord_sign_in_failed">Daxil ol</string>
+    <string name="could_not_open_android_installer">Android-in yüksək açıq deyil</string>
+    <string name="added_title_to_queue">»%1$s”</string>
+    <string name="automatic_backup_disabled">Avtomatik komponent</string>
+    <string name="download_failed">Pulsuz</string>
+    <string name="youtube_music">YouTube Music</string>
+    <string name="install">Qeydiyyat</string>
+    <string name="ui_text_9ef6a80f91" formatted="false">1</string>
+    <string name="ui_text_c6a3564f1d" formatted="false">%+.1f</string>
+    <string name="ui_accounts" formatted="false">+ Hesabatlar</string>
+    <string name="ui_text_4d4026c0de" formatted="false">+0.0</string>
+    <string name="ui_text_88c8b670f9" formatted="false">+5.0</string>
+    <string name="ui_text_3bc15c8aae" formatted="false">-</string>
+    <string name="ui_text_7be28ad40e" formatted="false">-5.0</string>
+    <string name="ui_text_a6dee6102d" formatted="false">11 Dekabr</string>
+    <string name="ui_text_1a19c52178" formatted="false">Qalereya</string>
+    <string name="ui_text_0d472b5ab0" formatted="false">Qeydiyyat</string>
+    <string name="ui_text_4e37ece023" formatted="false">15ms counter-ear gecikmiş aşağı-pass mix</string>
+    <string name="ui_text_76b322ac42" formatted="false">2X Fast Speed</string>
+    <string name="ui_text_505c74ed85" formatted="false">3D Ping-Pong Bounce</string>
+    <string name="ui_text_db9b8df506" formatted="false">6 iyun</string>
+    <string name="ui_text_2812537f20" formatted="false">6 İyun</string>
+    <string name="ui_text_5e3274dc1e" formatted="false">8080</string>
+    <string name="ui_text_05a79f06cf" formatted="false">Bakı</string>
+    <string name="ui_a_full_picture_with_top_songs_artists_albums_and_habit" formatted="false">Top mahnıları, musiqilər və uşaqlarla dolu bir şəkil.</string>
+    <string name="ui_a_new_version_is_ready" formatted="false">Yeni versiya hazır</string>
+    <string name="ui_account" formatted="false">Hesabat</string>
+    <string name="ui_account_options" formatted="false">Hesabatlar</string>
+    <string name="ui_accounts_d7cfa423" formatted="false">Axtarış</string>
+    <string name="ui_acoustic_head_shadow_crossfeed" formatted="false">Aoustic Head-Shadow Cross Feed</string>
+    <string name="ui_activate" formatted="false">Activate</string>
+    <string name="ui_active" formatted="false">Qeydiyyat</string>
+    <string name="ui_active_days" formatted="false">Qeydiyyat</string>
+    <string name="ui_active_profile" formatted="false">Daxil ol</string>
+    <string name="ui_activity_by_day" formatted="false">Dayanaq</string>
+    <string name="ui_add_account" formatted="false">Hesabat</string>
+    <string name="ui_add_custom_http_addon_servers_speaking_manifest_json_s" formatted="false">Yadda saxla</string>
+    <string name="ui_add_future_songs_automatically" formatted="false">Əvvəlki mahnılar avtomatik</string>
+    <string name="ui_add_streaming_source" formatted="false">Daxil ol</string>
+    <string name="ui_add_to_playlist" formatted="false">Oyun siyahısı</string>
+    <string name="ui_added_playlists" formatted="false">Added Playlists</string>
+    <string name="ui_adjust_the_corner_edge_of_square_album_artwork" formatted="false">kvadrat kolleksiyası kağız kağızı.</string>
+    <string name="ui_advanced_cookie_login" formatted="false">Daxili Cookie Giriş</string>
+    <string name="ui_advanced_login" formatted="false">ADVANCED LOGIN</string>
+    <string name="ui_advanced_login_3fde9a4d" formatted="false">Qeydiyyat</string>
+    <string name="ui_ai_engine" formatted="false">E-poçt</string>
+    <string name="ui_ai_provider" formatted="false">AI</string>
+    <string name="ui_albums" formatted="false">Avtobus</string>
+    <string name="ui_all_news" formatted="false">Bütün hüquqlar</string>
+    <string name="ui_allow_downloads" formatted="false">Yadda saxla</string>
+    <string name="ui_allow_microphone" formatted="false">Microphone</string>
+    <string name="ui_allow_microphone_access" formatted="false">mikrofon giriş</string>
+    <string name="ui_alternates_reflections_l_r" formatted="false">Alter  reflection &gt; &gt; &gt;</string>
+    <string name="ui_always_on_display" formatted="false">haqqında</string>
+    <string name="ui_am" formatted="false">Axtarış</string>
+    <string name="ui_api_base_url" formatted="false">Yadda saxla</string>
+    <string name="ui_artist" formatted="false">Axtar</string>
+    <string name="ui_artist_name" formatted="false">Artist adı</string>
+    <string name="ui_artists" formatted="false">Axtarış</string>
+    <string name="ui_artists_songs_albums_playlists" formatted="false">Artists, Songs, Albums, Playlists...</string>
+    <string name="ui_artists_songs_lyrics_more" formatted="false">Artists, mahnılar, sərgi və daha çox</string>
+    <string name="ui_at_least_8_characters" formatted="false">En az 8 simvol</string>
+    <string name="ui_auto_sleep_timer" formatted="false">Avtomatik Sleep Timer</string>
+    <string name="ui_auto_activation_timeout" formatted="false">Oxunub:</string>
+    <string name="ui_avatar" formatted="false">Axtar</string>
+    <string name="ui_back_up_itune_aes_256" formatted="false">OxunubiTune(AES-256)</string>
+    <string name="ui_backup_password" formatted="false">Yadda saxla</string>
+    <string name="ui_bluetooth_device_access" formatted="false">BluetoothCihaz Erişimi</string>
+    <string name="ui_browse" formatted="false">Bakı</string>
+    <string name="ui_browse_by_country" formatted="false">Bakı</string>
+    <string name="ui_browse_extensions" formatted="false">Daxil ol</string>
+    <string name="ui_browse_live_online_radio" formatted="false">Canlı Online Radio</string>
+    <string name="ui_cannot_delete_only_account" formatted="false">Yalnız hesabı silməyin</string>
+    <string name="ui_canvas_providers_lookup_order" formatted="false">Qeydiyyatdan keçirt »</string>
+    <string name="ui_captcha_guidance" formatted="false">CAPTCHA</string>
+    <string name="ui_cast_wireless_devices" formatted="false">CAST &amp; WIRELESS DEVICES</string>
+    <string name="ui_choose_audio_playback_streaming_sources_lossless_tiers" formatted="false">audio playback axtarış məhsulları seçin, pulsuz tirs, və düşmə əvvəlli</string>
+    <string name="ui_choose_avatar" formatted="false">Qeydiyyat</string>
+    <string name="ui_choose_charts_region" formatted="false">Qalereya</string>
+    <string name="ui_choose_how_itune_appears_on_your_home_screen_resize_th" formatted="false">Necə seçiniTuneEv Screen görünür. Sizin starter-dan widget növü.</string>
+    <string name="ui_choose_your_profile_to_continue" formatted="false">Profilinizi davam et</string>
+    <string name="ui_choose_youtube_channel" formatted="false">SeçkiYouTubeChannel</string>
+    <string name="ui_clear" formatted="false">Tarix</string>
+    <string name="ui_clear_use_default" formatted="false">Clear və istifadə et</string>
+    <string name="ui_clear_all" formatted="false">Qeydiyyat</string>
+    <string name="ui_confirm" formatted="false">Qeydiyyat</string>
+    <string name="ui_confirm_password" formatted="false">Qeydiyyat</string>
+    <string name="ui_connect_discord" formatted="false">Daxil ol</string>
+    <string name="ui_connect_last_fm" formatted="false">E-poçtLast.fm</string>
+    <string name="ui_connect_your_spotify_account_to_enable_canvas_looping" formatted="false">E-poçtSpotifyQeydiyyat video səyahəti və sinifikasiyası imkan verməkSpotifyKitabxana</string>
+    <string name="ui_connect_youtube_music_with_session_cookies" formatted="false">E-poçtYouTube Musicseans cookies</string>
+    <string name="ui_connect" formatted="false">›</string>
+    <string name="ui_connecting_spotify" formatted="false">QeydiyyatSpotify...</string>
+    <string name="ui_connecting_youtube_music" formatted="false">QeydiyyatYouTube Music...</string>
+    <string name="ui_continue" formatted="false">Oxunub</string>
+    <string name="ui_continue_in_browser_instead" formatted="false">Bundan əlavə browserda davam et</string>
+    <string name="ui_continue_with_google" formatted="false">Google</string>
+    <string name="ui_continue_with_spotify" formatted="false">OxunubSpotify</string>
+    <string name="ui_cookie_credentials_are_stored_in_itunes_encrypted_acco" formatted="false">Cookie məlumatları saxlanılıriTuneşifreli hesablama və ilə kontrolYouTube MusicOnlar qeyd edilir.</string>
+    <string name="ui_copy_song_name" formatted="false">Kopyalama Song Adı</string>
+    <string name="ui_copy_text" formatted="false">Elanlar</string>
+    <string name="ui_copyright_2026_itune_project_this_software_is_provided" formatted="false">Yadda saxlaiTuneProject. Bu proqram təhlükəsiz verilir. Siz reduksiya edə bilər və aşağıda göstərilmiş GNU GPL şərtləri altında dəyişdirə bilərsiniz.</string>
+    <string name="ui_corner_length" formatted="false">Daxil ol</string>
+    <string name="ui_could_not_render_replay_image" formatted="false">Replay image edə bilər</string>
+    <string name="ui_couldn_t_load_music_right_now_pull_down_to_try_again" formatted="false">Avtomobil\'İndi t yük musiqi. Yeniləmək üçün aşağı saxlayın.</string>
+    <string name="ui_create" formatted="false">Create</string>
+    <string name="ui_create_add" formatted="false">Qeydiyyat</string>
+    <string name="ui_current_account" formatted="false">Qeydiyyat</string>
+    <string name="ui_custom_instructions" formatted="false">CUSTOM INSTRUCTIONS</string>
+    <string name="ui_custom_repository_index_or_url" formatted="false">CUSTOM REPOSITORY INDEX OR URL</string>
+    <string name="ui_customize_your_home_screen_player" formatted="false">Ev Screen player xüsusiyyət</string>
+    <string name="ui_customize_your_itune_card" formatted="false">XüsusilikiTunecard</string>
+    <string name="ui_d" formatted="false">Qalereya</string>
+    <string name="ui_delete_account" formatted="false">Delete Hesabı</string>
+    <string name="ui_delete_account_9bce384b" formatted="false">Delete Hesabı</string>
+    <string name="ui_developer_announcements" formatted="false">Proqramlar</string>
+    <string name="ui_disconnect" formatted="false">Qarabağ</string>
+    <string name="ui_disconnect_discord" formatted="false">Disconnect Discord</string>
+    <string name="ui_discord_rich_presence" formatted="false">Qeydiyyat</string>
+    <string name="ui_dismiss" formatted="false">Qeyd</string>
+    <string name="ui_display_full_screen" formatted="false">Qalereya</string>
+    <string name="ui_display_animated_synced_lyrics_above_the_song_title_wh" formatted="false">Qarabağ kontrolləri gizli deyil zaman mahnı başlığın üzərində nümayiş edilib</string>
+    <string name="ui_display_name" formatted="false">Ekran Adı</string>
+    <string name="ui_dj_bipolar_club_filter" formatted="false">Yoxlamaq</string>
+    <string name="ui_downloaded_cached" formatted="false">Downloaded &amp; Cached</string>
+    <string name="ui_dp" formatted="false">d</string>
+    <string name="ui_dynamic_island" formatted="false">Dinamik Ada</string>
+    <string name="ui_e" formatted="false">E</string>
+    <string name="ui_e_g_127_0_0_1" formatted="false">e.g. 127.0.0.1</string>
+    <string name="ui_e_g_translate_into_poetic_hinglish_with_rhymes" formatted="false">e.g. rhymes ilə şairik hinglish daxil</string>
+    <string name="ui_enable_auto_sleep" formatted="false">Avtomobil Sleep</string>
+    <string name="ui_enable_proxy" formatted="false">Qeydiyyat</string>
+    <string name="ui_enabling_spotify_canvas_playlists" formatted="false">AxtarışSpotifyQalereya</string>
+    <string name="ui_encryption_password_min_8_chars" formatted="false">Encryption şəkil (min 8 chars)</string>
+    <string name="ui_end_of_current_track" formatted="false">cari track</string>
+    <string name="ui_enter_a_new_name_for_this_account" formatted="false">Bu hesaba üçün yeni adı daxil edin.</string>
+    <string name="ui_enter_an_http_addon_manifest_url_a_quickjs_module_inde" formatted="false">bir HTTP addon göstərir URL, QuickJS modul indeksi, və ya bir Tidal səvəl sonpoint.</string>
+    <string name="ui_enter_the_password_used_when_your_itune_backup_was_cre" formatted="false">Sizin zaman istifadə edilən şəkil daxil edin.itunebackup yaradılıb.</string>
+    <string name="ui_enter_your_name" formatted="false">Adınızı daxil edin</string>
+    <string name="ui_enter_your_name_to_personalize_itune" formatted="false">Adınızı ziyarət ediniTune</string>
+    <string name="ui_every_rhythm_late_night_anthem_and_melody_you_lived_wi" formatted="false">Hər qiymət, gecə athem, və siz ilə yaşayış melody - bir səyahət toplanmışdır.</string>
+    <string name="ui_everything" formatted="false">Hər şey</string>
+    <string name="ui_explore_categories" formatted="false">Kateqoriyalar</string>
+    <string name="ui_exporting_audio" formatted="false">İqtisadiyyat...</string>
+    <string name="ui_extracting_a_short_audio_fingerprint" formatted="false">qısa bir audio parmak izi</string>
+    <string name="ui_favorite_stations" formatted="false">Qeydiyyat</string>
+    <string name="ui_favorites" formatted="false">Bakı</string>
+    <string name="ui_featured_hit" formatted="false">Seçki</string>
+    <string name="ui_featured_playlists" formatted="false">Featured Playlists</string>
+    <string name="ui_fetching_audio_qualities" formatted="false">Fet ...</string>
+    <string name="ui_fetching_live_catalog" formatted="false">Fetching canlı kataloq ...</string>
+    <string name="ui_finding_a_better_stream" formatted="false">Daha yaxşı axtarış</string>
+    <string name="ui_full_view" formatted="false">Bakı</string>
+    <string name="ui_g" formatted="false">Qalereya</string>
+    <string name="ui_genre" formatted="false">GENRE</string>
+    <string name="ui_genres_styles" formatted="false">Kateqoriyalar</string>
+    <string name="ui_github_repository" formatted="false">GoHub Repository</string>
+    <string name="ui_github_repository_open_source" formatted="false">Oxunub:</string>
+    <string name="ui_gnu_gpl_v3_0_or_later" formatted="false">GNU GPL v3.0 və ya sonra</string>
+    <string name="ui_gnu_gpl_v3_0_or_later_copyright_2026_itune_project" formatted="false">GNU GPL v3.0 və ya sonra · Copyright © 2026iTuneProject</string>
+    <string name="ui_grant" formatted="false">Elan</string>
+    <string name="ui_grant_to_show_earbuds_name_live_battery" formatted="false">Yadda saxla</string>
+    <string name="ui_hardware_loudnessenhancer_up_to_18_db" formatted="false">Hardware LoudnessEnhancer</string>
+    <string name="ui_hides_android_status_bar_and_navigation_bar_for_seamle" formatted="false">sorunsuz saf OLED qara üçün Android status bar və naviqa bar.</string>
+    <string name="ui_history" formatted="false">Tarix</string>
+    <string name="ui_host" formatted="false">Avtomobil</string>
+    <string name="ui_host_a_session" formatted="false">HOST A SESSION</string>
+    <string name="ui_host_controls_playback" formatted="false">Host kontrol playback</string>
+    <string name="ui_how_to_get_your_cookies" formatted="false">Sizin cookies almaq necə</string>
+    <string name="ui_hq" formatted="false">Qalereya</string>
+    <string name="ui_https_example_com_index_json" formatted="false">https://example.com/index.json</string>
+    <string name="ui_https_example_com_manifest_json" formatted="false">https://example.com/manifest.json</string>
+    <string name="ui_https_open_spotify_com_playlist" formatted="false">https://open.spotify.com/playlist/…</string>
+    <string name="ui_identified_with_shazam" formatted="false">Shazam</string>
+    <string name="ui_identify_music_playing_around_you" formatted="false">Sizin haqqında musiqi oyun</string>
+    <string name="ui_immersion" formatted="false">Qeydiyyat</string>
+    <string name="ui_immersive_mode_full_screen" formatted="false">Immersive Modu (Full Screen)</string>
+    <string name="ui_import" formatted="false">Axtarış</string>
+    <string name="ui_import_public_private_playlists_auto_sync" formatted="false">Avtomobil-sentrasiya</string>
+    <string name="ui_import_spotify_playlist" formatted="false">AxtarışSpotifyOyuncaq</string>
+    <string name="ui_in_use" formatted="false">Daxil ol</string>
+    <string name="ui_in_app_guidance_when_audio_providers_challenge_anti_bo" formatted="false">audio təchizatçıların anti-bot müalicəsi zamanı giriş</string>
+    <string name="ui_install_pre_added_mornye_community_extensions_or_scan" formatted="false">Pre-added Mornye ictimai uzatmalar və ya xüsusi bir depozit indeksini tarar.</string>
+    <string name="ui_installed" formatted="false">Qeydiyyat</string>
+    <string name="ui_interactive_dot_curve" formatted="false">Dot Curve</string>
+    <string name="ui_irecognition" formatted="false">Qeydiyyat</string>
+    <string name="ui_ireconization" formatted="false">i</string>
+    <string name="ui_ireconization_listens_for_a_few_seconds_to_create_a_mu" formatted="false">iReconization bir neçə saniyə izi yaratmaq üçün bir neçə saniye dinləyir. Audio qeyd deyil.</string>
+    <string name="ui_ishare" formatted="false">i</string>
+    <string name="ui_itune_license" formatted="false">iTuneLisenziya</string>
+    <string name="ui_itune_music" formatted="false">iTuneMusiqi</string>
+    <string name="ui_itune_queries_lyrics_in_the_exact_precedence_below_if" formatted="false">iTuneAşağıdakı əvvəlki sözlər. Ən yüksək aktiv təchizatçı heç bir simptom varsa,iTuneDaxili bir nömrə geri düşür.</string>
+    <string name="ui_itune_queries_sources_in_the_order_shown_drag_installe" formatted="false">iTuneXüsusi xidmətlər. Playback əvvəlliyini uyğunlaşdırmaq üçün quraşdırılmış uzatmalar və təchizatçılar.</string>
+    <string name="ui_itune_time_travel" formatted="false">iTuneVaxt</string>
+    <string name="ui_jet_flanger_swoosh" formatted="false">Qalereya</string>
+    <string name="ui_join" formatted="false">Qeydiyyat</string>
+    <string name="ui_keep_screen_on" formatted="false">Ekran haqqında</string>
+    <string name="ui_l" formatted="false">L</string>
+    <string name="ui_lan_port" formatted="false">LAN Port</string>
+    <string name="ui_language_preference_optional_e_g_hindi_punjabi" formatted="false">Dil seçimi (optional, e.g. Hindi, Punjabi ...)</string>
+    <string name="ui_last_fm_scrobbling" formatted="false">Last.fmÇoxluq</string>
+    <string name="ui_layout" formatted="false">Qeydiyyat</string>
+    <string name="ui_leave_empty_to_use_default_endpoint_for_this_provider" formatted="false">Bu təchizatçı üçün default endpoint istifadə etmək üçün boş çıxış verin.</string>
+    <string name="ui_lfo_swept_jet_phase_modulation" formatted="false">LFO jet faza modul</string>
+    <string name="ui_library" formatted="false">Kitabxana</string>
+    <string name="ui_license" formatted="false">Lisenziya</string>
+    <string name="ui_liked_songs" formatted="false">Axtarış</string>
+    <string name="ui_likes_added_while_signed_in_are_saved_both_locally_and" formatted="false">İmzalanır zaman əlavə olunmuş kimi yerli və haqqındaYouTube MusicƏgər onlar imzadan sonra Kitabxanada qaldırırlar.</string>
+    <string name="ui_listening_patterns" formatted="false">PATTERNS</string>
+    <string name="ui_listening_to_the_shared_audio" formatted="false">Paylaşılan audio dinləyin ...</string>
+    <string name="ui_live" formatted="false">Qeydiyyat</string>
+    <string name="ui_live_radio_stations" formatted="false">Live Radio Stations</string>
+    <string name="ui_loading_announcements" formatted="false">Loading ...</string>
+    <string name="ui_loading_artists_playlists_history" formatted="false">Kateqoriyalar, oyunçular və tarixi</string>
+    <string name="ui_lossless" formatted="false">Qeydiyyat</string>
+    <string name="ui_lossless_audio_preference" formatted="false">Pulsuz Audio Seçki</string>
+    <string name="ui_lyrics" formatted="false">Lyrics</string>
+    <string name="ui_lyrics_not_available_for_this_song" formatted="false">Bu mahnı üçün mövcud deyil</string>
+    <string name="ui_lyrics_providers" formatted="false">Kateqoriyalar</string>
+    <string name="ui_lyrics_translated_successfully" formatted="false">Kateqoriyalar uğurla hazırlanmışdır!</string>
+    <string name="ui_master_amplifier_boost" formatted="false">Master Amplifier Boost</string>
+    <string name="ui_member_since" formatted="false">Axtarış</string>
+    <string name="ui_memoji_style" formatted="false">Memoji &amp; Style</string>
+    <string name="ui_minutes_listened" formatted="false">MINUTES LISTENED</string>
+    <string name="ui_mirror_vol" formatted="false">Axtarış</string>
+    <string name="ui_model" formatted="false">Qeydiyyat</string>
+    <string name="ui_model_68c2cc7f" formatted="false">Model</string>
+    <string name="ui_moods_activities" formatted="false">Qalereya</string>
+    <string name="ui_moods_moments" formatted="false">Qeydiyyat</string>
+    <string name="ui_music_by_genre" formatted="false">Qeydiyyat</string>
+    <string name="ui_music_language_preference" formatted="false">Musiqi dil</string>
+    <string name="ui_music_services" formatted="false">Xidmətləri</string>
+    <string name="ui_name" formatted="false">Ad Soyad</string>
+    <string name="ui_nearby_wi_fi_hosts" formatted="false">NEARBY WI-FI HOSTS</string>
+    <string name="ui_network_proxy" formatted="false">Qeydiyyat</string>
+    <string name="ui_new" formatted="false">Yeniyetmə</string>
+    <string name="ui_new_playlist" formatted="false">Yeni Playlist</string>
+    <string name="ui_new_releases" formatted="false">Yeni Releases</string>
+    <string name="ui_news_from_dev" formatted="false">Xüsusiyyətlər</string>
+    <string name="ui_next_up" formatted="false">Oxunub</string>
+    <string name="ui_no_albums_found" formatted="false">Böyük Britaniya</string>
+    <string name="ui_no_artist_information_available" formatted="false">Heç bir artist məlumat mövcuddur</string>
+    <string name="ui_no_artists_found" formatted="false">Böyük Britaniyalar</string>
+    <string name="ui_no_artists_in_your_library_yet" formatted="false">Qeydiyyatında mövzular</string>
+    <string name="ui_no_playlists_found" formatted="false">Heç bir oyunçu</string>
+    <string name="ui_no_results_on_spotify" formatted="false">Heç bir şeySpotify</string>
+    <string name="ui_no_saved_albums_in_your_library" formatted="false">Qeydiyyatdan keçdi</string>
+    <string name="ui_no_songs_found" formatted="false">No</string>
+    <string name="ui_no_songs_found_in_this_release" formatted="false">Bu yayımda tapılmış mahnılar</string>
+    <string name="ui_no_songs_found_in_this_section" formatted="false">Bu bölgə tapılmış mahnılar</string>
+    <string name="ui_no_user_playlists_found_create_one_in_library" formatted="false">Heç bir istifadəçi oyunçuları tapdı. Kitabxanada bir yaradın!</string>
+    <string name="ui_not_enough_listening_yet" formatted="false">İndi dinləyir</string>
+    <string name="ui_now_playing" formatted="false">Daxil ol</string>
+    <string name="ui_now_playing_1c388f14" formatted="false">İndi oynayır</string>
+    <string name="ui_on_heavy_repeat" formatted="false">HEAVY REPEAT</string>
+    <string name="ui_options" formatted="false">Qeydiyyat</string>
+    <string name="ui_or_enter_sp_dc_cookie" formatted="false">Yadda saxla</string>
+    <string name="ui_orbit_intensity_speed" formatted="false">Orbit Intensity &amp; Speed</string>
+    <string name="ui_pair_join_a_device" formatted="false">PAIR &amp; JOIN A DEVICE</string>
+    <string name="ui_password_optional" formatted="false">Yadda saxla</string>
+    <string name="ui_passwords_dont_match" formatted="false">Qeydiyyat</string>
+    <string name="ui_paste_sp_dc_token_here" formatted="false">Paste sp dc token here...</string>
+    <string name="ui_paste_your_api_key_here" formatted="false">Sizin API əsas burada</string>
+    <string name="ui_play_in_itune" formatted="false">OyuncaqiTune</string>
+    <string name="ui_play_next" formatted="false">Qeydiyyat</string>
+    <string name="ui_play_on_buds_phone_speaker_aux_at_the_same_time" formatted="false">eyni zamanda buds &amp; telefon spikeri/AUX oynayır</string>
+    <string name="ui_playlist_name" formatted="false">Playlist Adı</string>
+    <string name="ui_playlist_name_544f7553" formatted="false">Playlist adı</string>
+    <string name="ui_playlist_spotify" formatted="false">Playlist •Spotify</string>
+    <string name="ui_playlists" formatted="false">Oyunçular</string>
+    <string name="ui_plays" formatted="false">Oyuncaq</string>
+    <string name="ui_pm" formatted="false">Bakı</string>
+    <string name="ui_port" formatted="false">Port</string>
+    <string name="ui_pre_added_extensions" formatted="false">E-poçt ünvanı</string>
+    <string name="ui_prefer_bit_perfect_flac_alac_up_to_24_bit_192_khz_when" formatted="false">24bit / 192 kHz qədər bit-müsəlif FLAC /ALAC</string>
+    <string name="ui_preparing_audio_preview" formatted="false">audio  audio</string>
+    <string name="ui_prevents_device_display_from_turning_off_while_always" formatted="false">Her zaman Ekran aktiv deyil zaman istifadə cihaz ekran qarşısını almaq.</string>
+    <string name="ui_preview" formatted="false">Qalereya</string>
+    <string name="ui_preview_f1fbb2b4" formatted="false">Qeydiyyat</string>
+    <string name="ui_preview_always_on_display" formatted="false">Qeydiyyat</string>
+    <string name="ui_profile" formatted="false">Axtarış</string>
+    <string name="ui_profiles_in_backup" formatted="false">E-poçt ünvanı</string>
+    <string name="ui_prompt_type" formatted="false">PROMPT TYPE</string>
+    <string name="ui_provider_priority_fallback_order" formatted="false">PROVIDER PRIORITY (FALLBACK ORDER)</string>
+    <string name="ui_queue" formatted="false">Bakı</string>
+    <string name="ui_queue_is_empty" formatted="false">Axtarış</string>
+    <string name="ui_queued_tracks_to_play_next" formatted="false">Next oynamaq üçün proqramlar</string>
+    <string name="ui_radio" formatted="false">Radio</string>
+    <string name="ui_read_more" formatted="false">Oxunub</string>
+    <string name="ui_real_time_syllable_and_line_scrolling_with_live_audio" formatted="false">Canlı audio ilə Real-time simvol və line çıxış</string>
+    <string name="ui_recent_searches" formatted="false">Son axtarış</string>
+    <string name="ui_recently_added" formatted="false">Son tarix</string>
+    <string name="ui_recurring_sleep_schedule_auto_pauses_playback" formatted="false">· avtomatik stoplar playback</string>
+    <string name="ui_remote_music_library" formatted="false">Uşaq Musiqi Kitabxanası</string>
+    <string name="ui_remove" formatted="false">Qeydiyyat</string>
+    <string name="ui_rename" formatted="false">Ad Soyad</string>
+    <string name="ui_rename_account" formatted="false">Ad Soyad</string>
+    <string name="ui_replay" formatted="false">Qeydiyyat</string>
+    <string name="ui_replay_c0f85d66" formatted="false">Re</string>
+    <string name="ui_require_bit_perfect_lossless_output" formatted="false">Bit-Perfect Sığışsız Çıxış</string>
+    <string name="ui_reset" formatted="false">Ümumi</string>
+    <string name="ui_reset_provider_order_defaults" formatted="false">İstehsalçıların təhlükəsizliyi</string>
+    <string name="ui_reset_to_default_url" formatted="false">E-poçt ünvanı</string>
+    <string name="ui_restore_default_sources" formatted="false">E-poçt ünvanı</string>
+    <string name="ui_restore_itune_backup" formatted="false">YuxarıiTuneE-poçt</string>
+    <string name="ui_restores_jiosaavn_and_youtube_music_in_the_default_ord" formatted="false">YuxarıJioSaavnandYouTube Musicdefault sifariş.JioSaavnbaşlayır vəYouTube Musicbaşlayır.</string>
+    <string name="ui_restores_lrc_lib_kugou_and_simpmusic_as_top_preferred" formatted="false">LRC Lib, KuGou və SimpMusic bütün 11 məhsulları tərəfindən dəstəkləyir.</string>
+    <string name="ui_resume" formatted="false">Daxil ol</string>
+    <string name="ui_rhythm_by_hour" formatted="false">Saatlar</string>
+    <string name="ui_room_permissions" formatted="false">ROOM PERMISSIONS</string>
+    <string name="ui_route_app_network_traffic_via_http_or_socks_proxy" formatted="false">HTTP və ya Winstrol proxy vasitəsi ilə avtomobil avtobusu</string>
+    <string name="ui_save_proxy" formatted="false">Proxy</string>
+    <string name="ui_save_schedule" formatted="false">Daxil ol</string>
+    <string name="ui_save_to_gallery" formatted="false">Bakıda saxla</string>
+    <string name="ui_save_token" formatted="false">Yadda saxla</string>
+    <string name="ui_saved_to_your_library" formatted="false">Qeydiyyatdan keçin!</string>
+    <string name="ui_saved_using_android_keystore_backup_files_use_pbkdf2_h" formatted="false">Android Keystore istifadə edin. PBKDF2-HMAC-SHA256 (10,000 səviyyə) və AES-256-GCM istifadə edir.</string>
+    <string name="ui_saves_to_downloads_itune_backups" formatted="false">Downloads /itune/</string>
+    <string name="ui_say_a_song_artist_album_or_lyrics" formatted="false">Bir mahnı, artist, albom və ya sözlər</string>
+    <string name="ui_search" formatted="false">Axtarış</string>
+    <string name="ui_search_identify" formatted="false">Axtarış</string>
+    <string name="ui_search_announcements" formatted="false">Axtarış...</string>
+    <string name="ui_search_country" formatted="false">Axtarış...</string>
+    <string name="ui_search_for_songs_artists_albums_and_playlists" formatted="false">Kateqoriyalar, musiqi, səhifələr və oyunçular üçün axtarış</string>
+    <string name="ui_search_languages" formatted="false">Axtarış dili...</string>
+    <string name="ui_search_or_type_a_model_id" formatted="false">Axtarış və növü model idman</string>
+    <string name="ui_search_songs_artists_albums_or_playlists" formatted="false">Axtarış mahnıları, mahnılar, və ya oyunçular</string>
+    <string name="ui_searching_lyrics" formatted="false">Axtarış...</string>
+    <string name="ui_searching_spotify" formatted="false">AxtarışSpotify...</string>
+    <string name="ui_secondary_mirror_sink" formatted="false">Böyük Britaniya</string>
+    <string name="ui_select_a_profile_avatar_to_personalize_your_itune_expe" formatted="false">Bir profil avatar seçin özünüzü kişiselleştirmekiTunebütün ekranlarda təcrübə.</string>
+    <string name="ui_select_language" formatted="false">Qalereya</string>
+    <string name="ui_select_the_default_prompt_template_for_lyrics_translat" formatted="false">səhifə üçün default poçt şablon seçin.</string>
+    <string name="ui_select_the_engine_to_use_for_line_by_line_lyrics_trans" formatted="false">Line-by-line sözlərinə istifadə etmək üçün motor seçin.</string>
+    <string name="ui_select_the_target_language_for_lyrics_translation" formatted="false">səhifə çeviricisi üçün qəbul dili seçin.</string>
+    <string name="ui_server_host_ip" formatted="false">Yadda saxla</string>
+    <string name="ui_server_url_manifest" formatted="false">Yadda saxla</string>
+    <string name="ui_settings_appearance" formatted="false">Baxış</string>
+    <string name="ui_share_lyrics" formatted="false">Share  Share</string>
+    <string name="ui_share_my_replay" formatted="false">My Replay</string>
+    <string name="ui_share_replay" formatted="false">Yadda saxla</string>
+    <string name="ui_share_this_story" formatted="false">Bu səhifə</string>
+    <string name="ui_share_your_time_travel" formatted="false">Sizin vaxtınızı daxil edin</string>
+    <string name="ui_show_synced_lyrics_over_canvas" formatted="false">Qeydiyyatdan keçdi</string>
+    <string name="ui_sign_in_to_music_youtube_com_in_a_desktop_browser_open" formatted="false">Musiqi qeydiyyatı.youtube.com masaüstü browser. Open Developer Tools → Proqram → Cookies, sonra imzalanmış-in sessiyalarını kopyalayın. Sizin şəxs kimi bu qiymətlərin alınması.</string>
+    <string name="ui_sign_in_with_your_last_fm_account" formatted="false">QeydiyyatLast.fmaccount</string>
+    <string name="ui_sign_out_all_accounts" formatted="false">Qeydiyyatdan keç</string>
+    <string name="ui_simultaneous_dual_output" formatted="false">Simultane Dual Çıxış</string>
+    <string name="ui_skip_sign_in" formatted="false">Daxil ol</string>
+    <string name="ui_slide_forward_for_faster_lyrics_backward_for_slower_au" formatted="false">daha sürətli sözlər üçün · yavaş üçün geri · Audio unaffected</string>
+    <string name="ui_snap_0" formatted="false">Snap</string>
+    <string name="ui_soundstage_width" formatted="false">Sound  Width</string>
+    <string name="ui_sources" formatted="false">Source</string>
+    <string name="ui_spatial_audio_essentials" formatted="false">Spatial Audio &amp; Essentials</string>
+    <string name="ui_spotify_canvas" formatted="false">SpotifyQalereya</string>
+    <string name="ui_spotify_account" formatted="false">SpotifyHesabat</string>
+    <string name="ui_spotify_canvas_apple_music_tidal_community_motion_cove" formatted="false">SpotifyQalereya, Apple Musiqi, Tidal &amp; Community haqqında</string>
+    <string name="ui_spotify_is_currently_connected_motion_artwork_canvas_a" formatted="false">SpotifyŞu anda bağlıdır. Domen adı qeydiyyatdan keçirtSpotifyKateqoriya sinksiyası tətbiq olunur.</string>
+    <string name="ui_spotify_search_failed_try_again" formatted="false">Spotifyaxtarış başarısız oldu. Yeniləyin.</string>
+    <string name="ui_station" formatted="false">Station</string>
+    <string name="ui_stereo_echo_delay" formatted="false">Stereo Echo &amp; Gecikmə</string>
+    <string name="ui_stores_this_link_and_auto_adds_any_new_songs_on_app_op" formatted="false">Bu linki və avtomobil-adds haqqında app açıq yeni mahnılar tapın</string>
+    <string name="ui_stream_your_bit_perfect_lossless_library_directly_from" formatted="false">.  from  from  from  from</string>
+    <string name="ui_streaming_sources" formatted="false">Qeydiyyat</string>
+    <string name="ui_style" formatted="false">Qalereya</string>
+    <string name="ui_suggestions" formatted="false">Proqramlar</string>
+    <string name="ui_switch" formatted="false">Qeydiyyat</string>
+    <string name="ui_tap_avatar_to_customize" formatted="false">Qalereya</string>
+    <string name="ui_tap_left_or_right_to_browse_hold_to_pause" formatted="false">Daxil olmaq üçün sol və ya sağ</string>
+    <string name="ui_tap_to_immediately_activate_always_on_display_now" formatted="false">İndi Ekranda həyata keçirmək</string>
+    <string name="ui_tap_to_select_country_city_fm_broadcasts" formatted="false">Country &amp; City FM yayımları seçin</string>
+    <string name="ui_target_language" formatted="false">Tarix</string>
+    <string name="ui_target_language_ec8afa0d" formatted="false">Qadın</string>
+    <string name="ui_test" formatted="false">Test</string>
+    <string name="ui_test_proxy_connection" formatted="false">Kompüter Komissiyası</string>
+    <string name="ui_testing_proxy" formatted="false">Kompüter faylları</string>
+    <string name="ui_that_s_your_story" formatted="false">Oxunub\'Qeydiyyat</string>
+    <string name="ui_this_account" formatted="false">Bu hesabat</string>
+    <string name="ui_this_playlist_is_empty_add_songs_from_player_or_search" formatted="false">Bu oyunçular boşdur. Oyunçu və ya axtarış mahnıları daxil edin!</string>
+    <string name="ui_time_travel" formatted="false">Tarix</string>
+    <string name="ui_time_travel_88c82a47" formatted="false">Vaxt</string>
+    <string name="ui_time_travel_wrap" formatted="false">Ünvan:</string>
+    <string name="ui_time_synced_lyrics" formatted="false">Vaxt-Synced  Lyrics</string>
+    <string name="ui_top_picks" formatted="false">Qeydiyyat</string>
+    <string name="ui_top_result" formatted="false">Top</string>
+    <string name="ui_top_song" formatted="false">Top Song</string>
+    <string name="ui_top_songs" formatted="false">Top</string>
+    <string name="ui_top_streamed" formatted="false">Qeydiyyat</string>
+    <string name="ui_total_listening_time" formatted="false">Ümumi dinləyici vaxt</string>
+    <string name="ui_total_time" formatted="false">Ümumi vaxt</string>
+    <string name="ui_translate_actual_lines" formatted="false">Xüsusi xüsusiyyətlər</string>
+    <string name="ui_translate_lyrics_on_demand_for_any_song_from_the_playe" formatted="false">Oyunçu menecerinin hər hansı bir mahnı üçün məlumat sözləri (... &gt;  Lyrics &gt; Translate). Vaxt\'Xüsusi xüsusiyyətlər\'off, çevirilər orijinal məhsulun altında subtitles kimi görünür.</string>
+    <string name="ui_translate_the_following_song_lyrics_lines_to_english_p" formatted="false">İngilis dilinə aşağıdakı mahnı sərgilərini çevirmək. şairik axtarış saxlayın.</string>
+    <string name="ui_translating_lyrics" formatted="false">Translating...</string>
+    <string name="ui_translation_mode" formatted="false">Translation  Translation</string>
+    <string name="ui_translation_prompt" formatted="false">Prompt</string>
+    <string name="ui_trending_artists" formatted="false">Trend  Trend</string>
+    <string name="ui_turn_off_timer" formatted="false">Qeydiyyat</string>
+    <string name="ui_update_the_name_shown_on_your_apple_id_profile_card_in" formatted="false">Ayarlarda Apple ID profil kartında göstərilən adı yeniləyin.</string>
+    <string name="ui_username_optional" formatted="false">İstifadəçi adı (Optional)</string>
+    <string name="ui_view" formatted="false">Bakı</string>
+    <string name="ui_view_on_shazam" formatted="false">Shazam</string>
+    <string name="ui_vinyl_turntable_link" formatted="false">Daxil ol</string>
+    <string name="ui_whats_new" formatted="false">WHAT</string>
+    <string name="ui_when_music_is_playing_always_on_display_turns_on_if_no" formatted="false">Musiqi oynayır zaman, hər zaman Ekranda seçilmiş vaxt üçün ekranda bir dokunuş meydana gəlir. app daxili yalnız aktivləyir.</string>
+    <string name="ui_who_is_listening" formatted="false">Kim dinləyir?</string>
+    <string name="ui_widget" formatted="false">Qeydiyyat</string>
+    <string name="ui_you" formatted="false">Siz</string>
+    <string name="ui_your_1_artist" formatted="false">Your #1 Artist</string>
+    <string name="ui_your_api_key_is_stored_securely_on_device_and_never_sh" formatted="false">Sizin API əsas cihaz təhlükəsiz saxlamaq və heç bir zaman paylaşmaq.</string>
+    <string name="ui_your_discord_session_token_is_stored_encrypted_on_this" formatted="false">Your Discord session token bu cihazda şifrelənir və yalnız Rich Presence üçün istifadə olunur.</string>
+    <string name="ui_your_favourite_song" formatted="false">Favourite Song</string>
+    <string name="ui_your_library_playlists_and_settings_will_be_encrypted" formatted="false">Sizin kitabxana, oyunçular və parametrlər ən azı 8 simvol şəkil ilə şifreli olacaq.</string>
+    <string name="ui_your_listening_experience" formatted="false">LIS</string>
+    <string name="ui_your_listening_pattern" formatted="false">Dinləyici model</string>
+    <string name="ui_your_listening_persona" formatted="false">LISTENING PERSONA</string>
+    <string name="ui_your_music_replay_statistics" formatted="false">Musiqi Replay &amp; Statistika</string>
+    <string name="ui_your_musical_anchor" formatted="false">Haqqımızda</string>
+    <string name="ui_your_name" formatted="false">Ad Soyad</string>
+    <string name="ui_your_password_is_sent_to_last_fm_only_to_create_a_sess" formatted="false">Qeydiyyatdan keçinLast.fmYalnız bir seans yaratmaq.iTunesaxlamaq deyil.</string>
+    <string name="ui_your_playlists" formatted="false">Ümumi</string>
+    <string name="ui_your_playlists_b2cd0ef2" formatted="false">Sizin Playlists</string>
+    <string name="ui_your_sonic_peak" formatted="false">Sizin Sonic Peak</string>
+    <string name="ui_your_spotify_playlists" formatted="false">SizinSpotifyOyunçular</string>
+    <string name="ui_your_spotify_playlists_public_private" formatted="false">SizinSpotifyOyunçular (İctimai və Xüsusi)</string>
+    <string name="ui_youtube_music_google" formatted="false">YOUTUBE MUSICQeydiyyat</string>
+    <string name="ui_youtube_music_session_cookies" formatted="false">YouTube Musicsession  cookies</string>
+    <string name="ui_text_1fdf0d90c3" formatted="false">·</string>
+    <string name="ui_text_a118c40635" formatted="false">━━━ ━━━━━</string>
+    <string name="ui_album_artwork" formatted="false">Album</string>
+    <string name="ui_itune_waves" formatted="false">iTuneWave</string>
+    <string name="ui_previous" formatted="false">Previous</string>
+    <string name="ui_next" formatted="false">Next</string>
+    <string name="ui_audio_output" formatted="false">Qeydiyyat</string>
+    <string name="ui_low_volume" formatted="false">Çıxış</string>
+    <string name="ui_high_volume" formatted="false">Yüksək</string>
+    <string name="ui_filter" formatted="false">Filter</string>
+    <string name="ui_refresh" formatted="false">Axtarış</string>
+    <string name="ui_options_6bf5da9c" formatted="false">Seçki</string>
+    <string name="ui_user_profile_avatar" formatted="false">Daxil ol</string>
+    <string name="ui_news" formatted="false">News</string>
+    <string name="ui_no_song_playing" formatted="false">Oyuncaq</string>
+    <string name="ui_next_track" formatted="false">Next Track</string>
+    <string name="ui_see_all_songs" formatted="false">Bütün mahnılar baxın</string>
+    <string name="ui_favorite_radio" formatted="false">Seçki Radio</string>
+    <string name="ui_live_65c821a5" formatted="false">Canlı</string>
+    <string name="ui_itune_brand_waves" formatted="false">iTuneMarka Waves</string>
+    <string name="ui_refresh_network" formatted="false">Axtarış</string>
+    <string name="ui_edit_display_name" formatted="false">Proqram adı</string>
+    <string name="ui_remove_from_queue" formatted="false">Qeydiyyatdan keç</string>
+    <string name="ui_search_new_releases" formatted="false">Axtarış Yeni Releases</string>
+    <string name="ui_refresh_new_releases" formatted="false">Yeni Releases</string>
+    <string name="ui_refresh_downloads" formatted="false">Daxil ol</string>
+    <string name="ui_clear_cache" formatted="false">Qeydiyyat</string>
+    <string name="ui_sort" formatted="false">Bakı</string>
+    <string name="ui_see_all_new_releases" formatted="false">Bütün Yeni Releases baxın</string>
+    <string name="ui_identify" formatted="false">Identify</string>
+    <string name="ui_spotify" formatted="false">Spotify</string>
+    <string name="ui_import_playlist" formatted="false">Avtomobil</string>
+    <string name="ui_create_playlist" formatted="false">Playlist</string>
+    <string name="ui_liked" formatted="false">Like</string>
+    <string name="ui_paste" formatted="false">Elan</string>
+    <string name="ui_checked" formatted="false">Bakı</string>
+    <string name="ui_google_account_playlist" formatted="false">Yadda saxla</string>
+    <string name="ui_spotify_playlist" formatted="false">SpotifyOyuncaq</string>
+    <string name="ui_local_playlist" formatted="false">Yerli Playlist</string>
+    <string name="ui_back_to_audio_engine" formatted="false">Audio Engine üçün geri</string>
+    <string name="ui_bluetooth_settings" formatted="false">BluetoothSettings</string>
+    <string name="ui_scan_output_devices" formatted="false">Scan Çıxış Cihazları</string>
+    <string name="ui_simultaneous_dual_audio" formatted="false">Simultane Dual Audio</string>
+    <string name="ui_selected" formatted="false">Seçki</string>
+    <string name="ui_copy" formatted="false">Elan</string>
+    <string name="ui_copy_link" formatted="false">Copy</string>
+    <string name="ui_upgrade_quality" formatted="false">Üstünlük</string>
+    <string name="ui_fm_radio" formatted="false">FM Radio</string>
+    <string name="ui_next_station" formatted="false">Next Station</string>
+    <string name="ui_minimize" formatted="false">Pulsuz</string>
+    <string name="ui_favorite" formatted="false">Seçki</string>
+    <string name="ui_more_options" formatted="false">Daha çox seçim</string>
+    <string name="ui_previous_station" formatted="false">Previous Station</string>
+    <string name="ui_sleep_timer" formatted="false">Yataq vaxtı</string>
+    <string name="ui_audio_output_devices" formatted="false">Audio Çıxış Cihazları</string>
+    <string name="ui_station_list" formatted="false">Station »</string>
+    <string name="ui_volume" formatted="false">Volume</string>
+    <string name="ui_open_lyrics" formatted="false">Açıq sözlər</string>
+    <string name="ui_mute_volume" formatted="false">Qalereya</string>
+    <string name="ui_max_volume" formatted="false">Qadın</string>
+    <string name="ui_endless_queue" formatted="false">Qeydiyyat</string>
+    <string name="ui_repeat" formatted="false">Repeat</string>
+    <string name="ui_refresh_stations" formatted="false">Avtomobil</string>
+    <string name="ui_favorite_station" formatted="false">Seçki</string>
+    <string name="ui_close_ireconization" formatted="false">Ətraflı iReconization</string>
+    <string name="ui_cancel_voice_search" formatted="false">Voice Axtar</string>
+    <string name="ui_microphone" formatted="false">Micro</string>
+    <string name="ui_more_options_86c0a35e" formatted="false">Daha çox seçim</string>
+    <string name="ui_voice_search" formatted="false">Axtarış</string>
+    <string name="ui_saved" formatted="false">Daxil ol</string>
+    <string name="ui_fill_search_query" formatted="false">Axtarış sorğusu</string>
+    <string name="ui_remove_from_history" formatted="false">Qeydiyyatdan keç</string>
+    <string name="ui_itune_icon" formatted="false">iTuneicon</string>
+    <string name="ui_artwork_preview" formatted="false">Artwork Preview</string>
+    <string name="ui_decrease" formatted="false">Daxil ol</string>
+    <string name="ui_increase" formatted="false">Endirim</string>
+    <string name="ui_open_link" formatted="false">Açıq Link</string>
+    <string name="ui_reset_geometry" formatted="false">Geometry</string>
+    <string name="ui_reorder_provider" formatted="false">İstehsalçı</string>
+    <string name="ui_save_name" formatted="false">Ad Soyad</string>
+    <string name="ui_editable_name" formatted="false">Ad Soyad</string>
+    <string name="ui_google" formatted="false">Google</string>
+    <string name="ui_remove_account" formatted="false">Hesab</string>
+    <string name="ui_reorder_source_priority" formatted="false">Reorder mövcudluğu</string>
+    <string name="ui_refresh_playlists" formatted="false">Daxil ol</string>
+    <string name="ui_replay_poster" formatted="false">Replay Poster</string>
+    <string name="ui_settings" formatted="false">Settings</string>
+    <string name="ui_artist_radio" formatted="false">Artist Radio</string>
+    <string name="ui_play_all" formatted="false">Bütün hüquqlar</string>
+    <string name="ui_delete_playlist" formatted="false">Delete Playlist</string>
+    <string name="ui_endless_queue_b15dc536" formatted="false">Kateqoriya</string>
+    <string name="ui_artist_info" formatted="false">Axtarış</string>
+    <string name="ui_enabled" formatted="false">Qeydiyyat</string>
+    <string name="ui_search_icon" formatted="false">Axtarış</string>
+    <string name="ui_region">Region:%1$s</string>
+    <string name="ui_connected_devices">E-poçt ünvanı%1$s)</string>
+    <string name="ui_up_next">Qeydiyyat%1$s)</string>
+    <string name="ui_text_da5c3629fd">%1$s›</string>
+    <string name="ui_active_7c6a4064">%1$s•%2$saxtarış</string>
+    <string name="ui_no_new_available_right_now">Yenilik%1$smövcuddur</string>
+    <string name="ui_tracks">%1$sDaxil ol%2$s</string>
+    <string name="ui_songs">%1$ssongs%2$s•%3$s</string>
+    <string name="ui_text_c75f125c6f">%1$s•%2$s</string>
+    <string name="ui_text_0726b053ba">%1$s%2$s</string>
+    <string name="ui_text_620b6e059c">•%1$s</string>
+    <string name="ui_track_s_couldn_t_be_matched">%1$strack(s)\'t:</string>
+    <string name="ui_text_a3edb2b714">•%1$s-%2$s</string>
+    <string name="ui_d_eeda119e">%1$sQalereya</string>
+    <string name="ui_text_fc9db15ab9">%1$s%%</string>
+    <string name="ui_db">+%1$sdB</string>
+    <string name="ui_connected">%1$sconnected</string>
+    <string name="ui_open_web_player">Açıq Web Player%1$s)</string>
+    <string name="ui_text_c79f71243f">%1$s</string>
+    <string name="ui_country">Ümumi:%1$s(%2$s)</string>
+    <string name="ui_city_state">City / Dövlət:%1$s</string>
+    <string name="ui_codec_bitrate">Kodc / Bitrate:%1$s</string>
+    <string name="ui_language">Dil:%1$s</string>
+    <string name="ui_tags">Kateqoriya:%1$s</string>
+    <string name="ui_stream">Axtarış:%1$s</string>
+    <string name="ui_api_key_not_configured_for_please_set_it_in_settin">API Key konfiqurasiya%1$s. Please set it in Settings &gt;  Lyrics.</string>
+    <string name="ui_s_clip">%1$ss</string>
+    <string name="ui_loading_more_fm_stations_loaded">Daha çox FM stansiyaları yükləyin (%1$sqeydiyyat</string>
+    <string name="ui_found">%1$sfound</string>
+    <string name="ui_version">Proqram%1$s(%2$s)</string>
+    <string name="ui_of_active">%1$sof%2$sQeydiyyat</string>
+    <string name="ui_text_adebc50ade">Qeydiyyat%1$s</string>
+    <string name="ui_api_key">%1$sAPI Keyf</string>
+    <string name="ui_channel">Kanal:%1$s</string>
+    <string name="ui_sync_issue">Xüsusiyyət:%1$s</string>
+    <string name="ui_enter">Bakı%1$s</string>
+    <string name="ui_are_you_sure_you_want_to_delete_all_data_playlists">Siz səhifə etmək istəyirsiniz "%1$s"? Bütün məlumatlar, oyunçular, sevimlilər, tarix və bu hesabda parametrlər daimi silinir.</string>
+    <string name="ui_peak">Uşaq:%1$s</string>
+    <string name="ui_welcome">Qeydiyyat%1$s</string>
+    <string name="ui_songs_played">%1$sKateqoriyalar</string>
+    <string name="ui_around">haqqında%1$s</string>
+    <string name="ui_when_the_world_gets_busy_you_tune_in_most_on_s_aro">Dünya mövcud olduqda, ən çox uyğun%1$ss%2$s.</string>
+    <string name="ui_itune_time_travel_575a110d">iTuneVaxt Travel •%1$s</string>
+    <string name="ui_text_c1aacd9629">%1$s·%2$s</string>
+    <string name="ui_your_biggest_day_was">Sizin ən böyük gün idi%1$s.</string>
+    <string name="ui_listening_recap">%1$syuxarı</string>
+    <string name="ui_busiest_day">Busiest gün:%1$s</string>
+    <string name="ui_peak_hour_00">Peak saat:%1$sBakı</string>
+    <string name="ui_loading">Bakı%1$s...</string>
+    <string name="ui_about">Haqqında%1$s</string>
+    <string name="ui_songs_9b614dc8">%1$sKateqoriya</string>
+    <string name="ui_current_offset_ms">Daxil ol%1$sm</string>
+    <string name="ui_connected_session">Daxil ol%1$s</string>
+    <string name="ui_k">%1$sk</string>
+    <string name="ui_top_result_c5e5adab">TOP RESULT •%1$s</string>
+    <string name="toast_song_not_found_in_itune">Kateqoriya tapmaqiTune</string>
+    <string name="toast_playback_failed_try_again">Playback başarısız, yeniyetmə</string>
+    <string name="toast_auto_sleep_timer_active_playback_paused">Auto Sleep Timer aktiv · Playback stopd</string>
+    <string name="toast_offline_mode_this_song_is_not_downloaded">Offline rejimi: Bu mahnı yükləmir</string>
+    <string name="toast_offline_mode_cannot_upgrade_quality">Offline rejimi: keyfiyyət artırmaq</string>
+    <string name="toast_upgrading_quality">Qeydiyyat</string>
+    <string name="toast_no_lossless_streaming_sources_enabled_in_sources">Sources-da təhlükəsiz axtarış mövzuları</string>
+    <string name="toast_no_higher_quality_stream_found_across_enabled_sour">Xüsusi məhsullar arasında tapılmış daha yüksək keyfiyyətli axtarış</string>
+    <string name="toast_shuffle_is_locked_by_permanent_shuffle_in_settings">Shuffle Ayarlarda Daimi Shuffle ilə dəyişikdir</string>
+    <string name="toast_microphone_permission_is_needed_to_identify_music">Micro  Micro  Micro</string>
+    <string name="toast_display_over_other_apps_permission_is_required_for">Tanınma popup üçün digər apps saxlamaq lazımdır</string>
+    <string name="toast_playback_failed">Playback başarısız</string>
+    <string name="toast_complete_google_sign_in_first">Tam Google imza-in ilk</string>
+    <string name="toast_waiting_for_youtube_music_session">BakıYouTube Musicsession</string>
+    <string name="toast_couldn_t_load_tracks">Avtomobil\'yük parçaları</string>
+    <string name="toast_copied_to_clipboard">clip</string>
+    <string name="toast_profile_avatar_updated">E-poçt ünvanı</string>
+    <string name="toast_no_tracks_found">No track tapıldı</string>
+    <string name="toast_google_account_connected">Google hesabı bağlı</string>
+    <string name="toast_link_copied">Link</string>
+    <string name="toast_could_not_open_browser">Açıq browser</string>
+    <string name="toast_enter_a_port_between_1024_and_65535">1024 və 65535 arasında limana daxil ol</string>
+    <string name="toast_cached_music_cleared">Seçilmiş musiqi</string>
+    <string name="toast_no_tracks_available_to_add">No track mövcuddur</string>
+    <string name="toast_enter_a_playlist_name">Kateqoriya adı</string>
+    <string name="toast_system_sound_panel_opened">Sistem səhifə paneli açıldı</string>
+    <string name="toast_download_started_check_notification">Download başladı · Check bildiriş</string>
+    <string name="toast_playback_will_stop_after_current_track">Playback cari track sonra duracaq</string>
+    <string name="toast_sleep_timer_turned_off">Sleep vaxtı off</string>
+    <string name="toast_stream_url_copied">URL kopyalanan</string>
+    <string name="toast_couldn_t_create_lyrics_card">Avtomobil\'t kart</string>
+    <string name="toast_restored_online_lyrics">Download onlayn sözlər</string>
+    <string name="toast_lyrics_saved">Kateqoriyalar</string>
+    <string name="toast_translation_cleared">Translation</string>
+    <string name="toast_please_set_your_api_key_in_settings_lyrics_first">Sizin API Key seçin Ayarlar &gt; Kateqoriya</string>
+    <string name="toast_no_lyrics_found_for_this_song">Bu mahnı üçün tapmaq</string>
+    <string name="toast_could_not_create_audio_clip">audio klip yaratmaq</string>
+    <string name="toast_snippet_saved_to_music_itune_snippets">Snippet musiqi /iTuneAxtar</string>
+    <string name="toast_playing_next">Oyuncaq</string>
+    <string name="toast_added_to_queue">Qalereya</string>
+    <string name="toast_download_started_check_notifications">Yüklə başladı · Check-in bildirişləri</string>
+    <string name="toast_couldn_t_find_this_song_on_youtube_music">Avtomobil\'bu mahnı tapınYouTube Music</string>
+    <string name="toast_couldn_t_start_mix">Avtomobil\'t start mix</string>
+    <string name="toast_couldn_t_find_tracks_on_youtube_music">Avtomobil\'t tapmaqYouTube Music</string>
+    <string name="toast_could_not_encrypt_the_password_securely_automatic">Qeydiyyatdan keçmək mümkün deyil. Avtomatik backup dəyişmədi.</string>
+    <string name="toast_storage_permission_is_needed_to_save_backups_in_do">Downloads üçün backups saxlamaq lazımdır</string>
+    <string name="toast_choose_an_itune_backup_file">.itunebackup</string>
+    <string name="toast_audio_artwork_cache_cleared">Audio və sənaye önbellek</string>
+    <string name="toast_could_not_open_github">GitHub açıq deyil</string>
+    <string name="toast_profile_name_updated">Profil adı yenilənir</string>
+    <string name="toast_search_history_cleared">Axtarış tarixi</string>
+    <string name="toast_listening_history_cleared">Daxili tarix</string>
+    <string name="toast_cached_songs_cleared">Avtomobil</string>
+    <string name="toast_open_system_settings_to_grant_display_over_other_a">Digər apps üzərində Ekran versiyası</string>
+    <string name="toast_dynamic_island_geometry_reset">Dinamik Island geometrisi sıfırlandı</string>
+    <string name="toast_geometry_reset">Geometry sıfır</string>
+    <string name="toast_lyrics_providers_reset_to_defaults">Lyrics  providers</string>
+    <string name="toast_api_key_saved">API Key qeyd</string>
+    <string name="toast_base_url_updated">Ümumi URL yenilənir</string>
+    <string name="toast_translation_prompt_updated">Təhsil proqramı</string>
+    <string name="toast_equalizer_reset_to_flat">Flat üçün xüsusiyyət</string>
+    <string name="toast_dj_console_reset">DJ Konsolu sıfırlandı</string>
+    <string name="toast_name_saved">Ad Soyad</string>
+    <string name="toast_syncing_youtube_music_library">AxtarışYouTube MusicKitabxana</string>
+    <string name="toast_signed_out_local_likes_preserved">Qeydiyyat</string>
+    <string name="toast_signed_out_of_all_google_accounts">Bütün Google hesabları qeydiyyatı</string>
+    <string name="toast_discord_disconnected">Daxil ol</string>
+    <string name="toast_enter_a_valid_signed_in_youtube_music_cookie_sapis">Daxil olYouTube MusicQablaşdırma (SAPISID və bir seans cookie)</string>
+    <string name="toast_youtube_music_account_connected">YouTube Musicaccount</string>
+    <string name="toast_account_renamed">Domen adı qeydiyyatı</string>
+    <string name="toast_account_deleted">Tarix</string>
+    <string name="toast_cannot_delete_your_only_account">Yalnız hesabınızı silməyin</string>
+    <string name="toast_sources_restored_to_defaults">İnformasiyalar</string>
+    <string name="toast_spotify_disconnected">Spotifydisconnect</string>
+    <string name="toast_spotify_sp_dc_token_saved">Spotifyc dc token qeyd</string>
+    <string name="toast_spotify_connected">Spotify connected!</string>
+    <string name="toast_complete_spotify_sign_in_first">TarixSpotifyilk</string>
+    <string name="toast_saved_to_gallery">Oxunub:</string>
+    <string name="toast_allow_itune_to_install_updates_to_continue">QeydiyyatiTuneSertifikatlaşdırma</string>
+    <string name="toast_downloaded_update_apk_is_unavailable">İndirilmiş yeniləmə APK qeyd edilməz</string>
+    <string name="toast_added_to_queue_next">Sıradakı sıraya daxil ol</string>
+    <string name="toast_link_copied_to_clipboard">klipboard kopyalanan</string>
+    <string name="toast_song_link_copied_to_clipboard">Song linki klipboard kopyalanan</string>
+    <string name="toast_left_ishare_session">Sol iShare Session</string>
+    <string name="toast_ishare_lan_host_started">iShare LAN Host başladı!</string>
+    <string name="toast_scanning_lan_for_sessions">İşlər üçün Scanning LAN ...</string>
+    <string name="toast_cache_cleared">Qeydiyyat</string>
+    <string name="toast_signed_out_successfully">Qeydiyyatdan keçin</string>
+    <string name="toast_passwords_must_match_and_have_at_least_8_character">Sertifikatlar uyğun olmalıdır və ən azı 8 simvol var</string>
+    <string name="toast_no_backup_file_found_in_storage">No backup faylları saxla</string>
+    <string name="toast_library_settings_restored">Kitabxana və Ayarlar quraşdırılmışdır!</string>
+    <string name="toast_enter_your_backup_password">Daxil ol</string>
+    <string name="toast_syncing_spotify_library">AxtarışSpotifyKitabxana</string>
+    <string name="toast_spotify_connected_f5a7d96a">Spotify Connected!</string>
+    <string name="toast_please_enter_a_valid_sp_dc_cookie">Qeydiyyatdan keçmək</string>
+    <string name="toast_playing">Oyuncaq%%1$s...</string>
+    <string name="toast_upgraded_to_lossless_kbps">Çıxmaq •%%1$sk</string>
+    <string name="toast_playing_next_0f0c851c">Oyuncaq%%1$sÜnvan</string>
+    <string name="toast_added_to_queue_88e96c25">Ekspert%%1$sQalereya</string>
+    <string name="toast_playing_cb1fb3de">Oyuncaq%%1$s...</string>
+    <string name="toast_playing_next_e0082d95">Playing:%%1$s</string>
+    <string name="toast_couldn_t_load">Avtomobil\'Yüksək%%1$s</string>
+    <string name="toast_opening">Açıq%%1$s...</string>
+    <string name="toast_couldn_t_open">Avtomobil\'açıq%%1$s</string>
+    <string name="toast_couldn_t_play">Avtomobil\'oyun%%1$s</string>
+    <string name="toast_library_pin">Kitabxana Pin:%%1$s</string>
+    <string name="toast_copied">Kateqoriya:%%1$s</string>
+    <string name="toast_sleep_timer_set_for_min">Yataq vaxtı%%1$smin</string>
+    <string name="toast_lyrics_applied">Lyrics ( Lyrics)%%1$s)</string>
+    <string name="toast_added_tracks_to_queue">Ekspert%%1$sqarışıq</string>
+    <string name="toast_switched_feed_to">Qeydiyyatdan keçmək%%1$s</string>
+    <string name="toast_provider_updated_to">Kompüter yeniləndirilmişdir%%1$s</string>
+    <string name="toast_target_language_set_to">Ətraflı dil set%%1$s</string>
+    <string name="toast_translation_mode_set_to">Müəlliflik rejimi%%1$s</string>
+    <string name="toast_added_source">Added:%%1$s</string>
+    <string name="toast_installed_extension_s">Qeydiyyat%%1$suzatma(s)</string>
+    <string name="toast_imported_songs">Avtomobil\'%%1$s\'(%%2$smusiqi</string>
+    <string name="toast_couldn_t_find_on_youtube_music">Avtomobil\'tapmaq\'%%1$s\'haqqındaYouTube Music</string>
+    <string name="toast_added_songs_to">Ekspert%%1$smahnılar%%2$s</string>
+    <string name="toast_joining">Qeydiyyat%%1$s...</string>
+    <string name="toast_added_to">Qeydiyyat%%1$s</string>
+    <string name="toast_itune_v_for_android_tv">iTunev%%1$sAndroid TV</string>
+    <string name="toast_backup_failed">Yadda saxla%%1$s</string>
+    <string name="toast_restore_failed">Qablaşdırmaq:%%1$s</string>
+    <string name="settings_ishare_dynamic_island_standby" formatted="false">iShare, Dynamic Island &amp; StandBy</string>
+    <string name="settings_ishare" formatted="false">i</string>
+    <string name="settings_dynamic_island" formatted="false">Dinamik Ada</string>
+    <string name="settings_floating_water_bubble_controller_outside_itune" formatted="false">Daxili su-bubble meneceriiTune</string>
+    <string name="settings_always_on_display" formatted="false">haqqında</string>
+    <string name="settings_audio_engine_sound_effects" formatted="false">Audio Engine &amp; Sound Effects</string>
+    <string name="settings_dolby_atmos" formatted="false">Dolby Atmos</string>
+    <string name="settings_text_8948f8179a" formatted="false">8D Audio</string>
+    <string name="settings_spatial_audio" formatted="false">Qeydiyyat</string>
+    <string name="settings_equalizer_eq" formatted="false">Equal (EQ)</string>
+    <string name="settings_low_pass_filtering" formatted="false">Aşağı-Pass Filtering</string>
+    <string name="settings_dj_studio_panel" formatted="false">DJ Studio Panel</string>
+    <string name="settings_audio_normalization" formatted="false">Audio Normallaşdırma</string>
+    <string name="settings_usb_bit_perfect_dac" formatted="false">USB Bit-Perfect DAC</string>
+    <string name="settings_pure_audio_bypass" formatted="false">Axtarış</string>
+    <string name="settings_signal_pipeline" formatted="false">Signal</string>
+    <string name="settings_audioengine_pillbadge_text_activeoutputname" formatted="false">${audioEngine.pillBadge.text} -&gt; $activeOutputName</string>
+    <string name="settings_audio_playback" formatted="false">Audio &amp; Playback</string>
+    <string name="settings_sources" formatted="false">Source</string>
+    <string name="settings_manage_youtube_music_jiosaavn_installable_extens" formatted="false">QeydiyyatYouTube Music,JioSaavnƏtraflı uzatmalar,WebDAV,SMBvə oyuncaq əvvəllik</string>
+    <string name="settings_auto_skip_when_error_occurs" formatted="false">Axtar</string>
+    <string name="settings_move_to_the_next_queued_song_if_playback_fails" formatted="false">Playback başarısız varsa bir sıralı mahnıya gedir</string>
+    <string name="settings_download_quality" formatted="false">Qeydiyyat</string>
+    <string name="settings_default_quality_used_by_song_download_actions" formatted="false">Kateqoriya yükləndirici keyfiyyət</string>
+    <string name="settings_choose_the_default_audio_quality_for_downloads_a" formatted="false">Proqramlar üçün default audio keyfiyyət seçin.</string>
+    <string name="settings_lossless_audio" formatted="false">Pulsuz Audio</string>
+    <string name="settings_upgrade_quality_of_cached_songs" formatted="false">Cached mahnılarının keyfiyyəti</string>
+    <string name="settings_streaming_quality" formatted="false">Axtarış</string>
+    <string name="settings_select_your_preferred_streaming_audio_quality" formatted="false">Seçilmiş streaming audio keyfiyyət seçin.</string>
+    <string name="settings_pcm_output_format" formatted="false">PCM Çıxış Format</string>
+    <string name="settings_rebuilds_playback_at_the_current_position" formatted="false">cari mövzuda rebuilds playback</string>
+    <string name="settings_choose_the_pcm_format_requested_from_android_s_a" formatted="false">Android istədiyi PCM formatını seçin\'s audio çıxış. USB DAC dəstəkləyir bir formata çevirə bilər.</string>
+    <string name="settings_crossfade" formatted="false">Bakı</string>
+    <string name="settings_overlap_the_fade_out_of_the_ending_track_with_th" formatted="false">Birbaşa başlanğıcla son track sol-out.</string>
+    <string name="settings_automix" formatted="false">Avtomatik</string>
+    <string name="settings_afterglow" formatted="false">Yuxarı</string>
+    <string name="settings_apply_the_same_low_pass_equalizer_effect_during" formatted="false">Hər bir mahnı seçilmiş son saniyə zamanı eyni Aşağı-Pass Equalizer effektiv. Əvvəldən sonra AutoMix və Crossfade</string>
+    <string name="settings_permanent_shuffle" formatted="false">Daxili Shuffle</string>
+    <string name="settings_keep_shuffle_permanently_locked_on_in_player" formatted="false">Oyunçular üzərində saxlamaq</string>
+    <string name="settings_pause_at_volume_0" formatted="false">Volume 0</string>
+    <string name="settings_automatically_pause_playback_when_volume_reaches" formatted="false">həmçinin sıfıra çatdıqda avtomatik araşdırma playback</string>
+    <string name="settings_volume_bar" formatted="false">Daxil ol</string>
+    <string name="settings_shown_on_the_state_volumebarside_lowercase_edge" formatted="false">{state.volumeBarSide.lowercase()} sürət düyməsini basında</string>
+    <string name="settings_choose_which_edge_of_the_screen_the_in_app_volum" formatted="false">Ekranın qarşısını almaq üçün ekranda görünür.</string>
+    <string name="settings_content" formatted="false">Content</string>
+    <string name="settings_default_content_language" formatted="false">Proqramlar</string>
+    <string name="settings_language_for_moods_browse_search" formatted="false">Moods üçün dil, Gözəl və axtarış</string>
+    <string name="settings_select_the_preferred_catalog_language_used_acros" formatted="false">Gözəl istifadə olunan kataloq dili seçin, Moods &amp; Genres, Playlists, və Yeni Releases.</string>
+    <string name="settings_default_content_country" formatted="false">Ətraflı</string>
+    <string name="settings_region_for_charts_playlists_new_releases" formatted="false">Kartlar, Playlists &amp; Yeni Releases üçün Region</string>
+    <string name="settings_choose_the_regional_storefront_used_for_newly_ad" formatted="false">Yeni əlavə rənglər üçün istifadə olunan regional mağazafront seçin, regional Moods, və Featured Playlists.</string>
+    <string name="settings_hide_explicit_content" formatted="false">Qeydiyyat</string>
+    <string name="settings_filter_explicit_songs_across_moods_browse_search" formatted="false">Moods, Gözəl və Axtar</string>
+    <string name="settings_now_playing_liquid_glass" formatted="false">İndi oynayır və maye Glass</string>
+    <string name="settings_splash_screen" formatted="false">Avtomobil</string>
+    <string name="settings_app_launch_brand_animation_fluid_title_reveal" formatted="false">App marka axtarış və maye ünvanı</string>
+    <string name="settings_animated_cover_art" formatted="false">Axtarış</string>
+    <string name="settings_spotify_canvas_apple_music_tidal_community_motio" formatted="false">SpotifyQalereya, Apple Musiqi, Tidal &amp; Community haqqında</string>
+    <string name="settings_spotify_canvas_setup" formatted="false">SpotifyQalereya</string>
+    <string name="settings_auto_hide_canvas_controls" formatted="false">Avtomobil-Hide Canvas Controls</string>
+    <string name="settings_minimize_controls_after_5s_while_canvas_plays_ta" formatted="false">5s-dən sonra avtobus oynayır (tap Canvas toggle)</string>
+    <string name="settings_show_synced_lyrics_over_canvas" formatted="false">Qeydiyyatdan keçdi</string>
+    <string name="settings_display_animated_synced_lyrics_above_the_song_na" formatted="false">Qeydlər gizləndiyi zaman mahnı adı üzərində nümayiş edirik</string>
+    <string name="settings_prioritize_spotify_canvas" formatted="false">TarixSpotifyQeydiyyat</string>
+    <string name="settings_try_spotify_canvas_before_apple_music_tidal_comm" formatted="false">AxtarışSpotifyApple Musiqi, Tidal və İctimai</string>
+    <string name="settings_play_animated_cover_over_cellular" formatted="false">Play Animated Cover Over Cellular</string>
+    <string name="settings_allow_looping_canvas_videos_over_mobile_data" formatted="false">Mobil məlumat üzərində Qalereya video</string>
+    <string name="settings_player_type" formatted="false">Oyunçu növü</string>
+    <string name="settings_player_style" formatted="false">Oyuncaq</string>
+    <string name="settings_player_dynamic_coloring" formatted="false">Yadda saxla</string>
+    <string name="settings_full_screen_cover_art" formatted="false">Tam ekran örtük</string>
+    <string name="settings_corner_length" formatted="false">Daxil ol</string>
+    <string name="settings_adjust_corner_radius_of_square_album_artwork" formatted="false">Kataloq musiqi kolleksiyası</string>
+    <string name="settings_hide_quality_tag" formatted="false">Yadda saxla</string>
+    <string name="settings_hide_volume_bar" formatted="false">Qalereya</string>
+    <string name="settings_home_top_card_style" formatted="false">Home Top Card Style</string>
+    <string name="settings_liquid_glass_nav_mini_player" formatted="false">Liquid  Liquid  Liquid  Liquid</string>
+    <string name="settings_glass_bar_and_mini_player_with_a_water_bubble_le" formatted="false">Glass bar və mini oyunçu, tutmaq üçün su-bubble lens ilə</string>
+    <string name="settings_time_synced_lyrics" formatted="false">Vaxt-Synced  Lyrics</string>
+    <string name="settings_follow_word_and_line_lyrics_in_real_time" formatted="false">Real vaxtda söz və xüsusiyyət nümayişlərini izləyin</string>
+    <string name="settings_app_font" formatted="false">Axtarış</string>
+    <string name="settings_change_app_typography_player_controls_retain_the" formatted="false">app tipografiyasını dəstəkləyir; oyunçular təhlükəsiz nömrələrinə uyğunlaşdırır</string>
+    <string name="settings_choose_a_typeface_for_the_app_interface" formatted="false">app interfeys üçün bir növ seçin.</string>
+    <string name="settings_lyrics_providers" formatted="false">Kateqoriyalar</string>
+    <string name="settings_text_2707ccbc8e" formatted="false">11 məhsullar • Əvvəllik və toggle fallback sifariş</string>
+    <string name="settings_liquid_glass_chrome" formatted="false">Liquid  Liquid</string>
+    <string name="settings_refractive_translucent_headers_dock_cards" formatted="false">Refractive translucent səviyyəsi və port kartları</string>
+    <string name="settings_tactile_haptics" formatted="false">Qeydiyyat</string>
+    <string name="settings_subtle_pulse_feedback_across_player_controls" formatted="false">Oyunçular üçün Subtle nazarət</string>
+    <string name="settings_downloads_storage" formatted="false">Downloads &amp; Storage</string>
+    <string name="settings_cellular_streaming" formatted="false">Qalereya</string>
+    <string name="settings_audio_bandwidth_on_mobile_data" formatted="false">Mobil məlumatlarda Audio bantı</string>
+    <string name="settings_control_audio_fidelity_when_streaming_away_from" formatted="false">Wi-Fi-Fi-dən çıxış zaman səviyyə audio əməkdaşlığı.</string>
+    <string name="settings_download_over_wi_fi" formatted="false">Wi-Fi dəstək</string>
+    <string name="settings_wait_for_wi_fi_before_automatic_downloads" formatted="false">avtomatik downloads əvvəl Wi-Fi üçün baxın</string>
+    <string name="settings_cache_songs_after_playback" formatted="false">Playback sonra Cache Songs</string>
+    <string name="settings_save_a_song_to_offline_storage_after_it_finishes" formatted="false">Oyun oynayan sonra offline saxlama üçün bir mahnı saxlayın</string>
+    <string name="settings_cache_quality" formatted="false">Avtomatik</string>
+    <string name="settings_lower_quality_saves_storage" formatted="false">Aşağı keyfiyyət saxlamaq</string>
+    <string name="settings_choose_the_quality_of_songs_saved_after_playback" formatted="false">playback tams sonra qeyd olunan mahnıları keyfiyyət seçin. İndi dəstəkləndirilmiş mahnılar üçün Applies.</string>
+    <string name="settings_song_storage_limit" formatted="false">Kateqoriya</string>
+    <string name="settings_maximum_disk_storage_allocated_for_offline_audio" formatted="false">Yaşlı oyuncaqlı mahnılardan əvvəl offline audio önbellek üçün ayrılan maksimum disk saxlanılır.</string>
+    <string name="settings_clear_cached_songs" formatted="false">Qızıl Qızlar</string>
+    <string name="settings_musiccachemanager_cachedtracks_size_songs_musicc" formatted="false">${MusicCacheManager.cachedTracks.size} mahnılar • ${MusicCacheManager.formatStorageSize (MusicCacheManager. totalStorageBytes.longValue)</string>
+    <string name="settings_automatic_downloads" formatted="false">Avtomatik Downloads</string>
+    <string name="settings_save_newly_liked_added_tracks_offline" formatted="false">Yeni sevilən və əlavə parçalar offline</string>
+    <string name="settings_clear_app_buffer_cache" formatted="false">Clear App Buffer Cache</string>
+    <string name="settings_remove_temporary_cover_art_network_buffers" formatted="false">Daxili örtük məhsulları</string>
+    <string name="settings_library_listening" formatted="false">Kitabxana</string>
+    <string name="settings_sync_library" formatted="false">Qeydiyyat</string>
+    <string name="settings_keep_artists_playlists_albums_updated" formatted="false">Mövzular, oyunçular və proqramlar yenilənir</string>
+    <string name="settings_listening_history" formatted="false">Tarix</string>
+    <string name="settings_shape_personalized_mixes_recently_played" formatted="false">Qeydiyyatdan keçirt »</string>
+    <string name="settings_keep_likes_on_this_device" formatted="false">Bu Cihazda Likes</string>
+    <string name="settings_keep_liked_songs_in_itune_when_signed_out" formatted="false">Sevdiyiniz mahnılariTuneimzalanmış zaman</string>
+    <string name="settings_notifications_general" formatted="false">Notification &amp; General</string>
+    <string name="settings_offline_mode" formatted="false">Offline Modul</string>
+    <string name="settings_require_a_downloaded_copy_to_start_playback" formatted="false">playback başlamaq üçün download nümunə</string>
+    <string name="settings_stop_music_on_task_clear" formatted="false">Daxil ol</string>
+    <string name="settings_stop_playback_when_itune_is_swiped_away_from_rec" formatted="false">OyuncaqiTunesonlardan uzaq</string>
+    <string name="settings_auto_sleep_timer" formatted="false">Avtomatik Sleep Timer</string>
+    <string name="settings_network_proxy" formatted="false">Qeydiyyat</string>
+    <string name="settings_profile_name" formatted="false">Profil Adı</string>
+    <string name="settings_customize_your_settings_profile_display_name" formatted="false">Sizin Settings profil ekran adı xüsusiyyət</string>
+    <string name="settings_news_from_dev" formatted="false">Xüsusiyyətlər</string>
+    <string name="settings_announcements_releases_changelog" formatted="false">İnformasiya və dəyişiklik</string>
+    <string name="settings_general_about" formatted="false">Ümumi və haqqında</string>
+    <string name="settings_home_screen_widget" formatted="false">Home Screen Widget</string>
+    <string name="settings_widget_customization" formatted="false">Yadda saxla</string>
+    <string name="settings_choose_a_size_preview_artwork_controls_and_widge" formatted="false">Ölçülü önizleme seçin, məhsul, kontrol və widget style</string>
+    <string name="settings_backup_restore" formatted="false">Yadda saxla</string>
+    <string name="settings_automatic_daily_backup" formatted="false">Avtomatik Daily Backup</string>
+    <string name="settings_encrypted_daily_backups_downloads_itune_backups" formatted="false">Encrypted günlük backups • Downloads /iTuneAxtarış</string>
+    <string name="settings_back_up_itune" formatted="false">OxunubiTune</string>
+    <string name="settings_save_accounts_all_settings_audio_effects_library" formatted="false">Hesabatlar, bütün ayarları, audio effektləri, kitabxana data və stats şifreli</string>
+    <string name="settings_restore_from_backup" formatted="false">Yadda saxla</string>
+    <string name="settings_restore_settings_audio_effects_accounts_or_libra" formatted="false">Formatları, audio effektləri, hesabları və ya kitab kitabxana data .itune</string>
+    <string name="settings_privacy" formatted="false">Elanlar</string>
+    <string name="settings_pause_search_history" formatted="false">Pause axtarış tarixi</string>
+    <string name="settings_do_not_save_new_search_queries_to_history" formatted="false">Yeni axtarış sorğularını tarixində saxlamaq</string>
+    <string name="settings_clear_search_history" formatted="false">Qalereya</string>
+    <string name="settings_remove_recent_queries_from_search" formatted="false">Axtarış son sorğular</string>
+    <string name="settings_pause_listening_history" formatted="false">Tarix Tarixi</string>
+    <string name="settings_do_not_record_played_songs_or_update_recommendat" formatted="false">Qeyd edilən mahnılar və ya yeniləndirilməsi</string>
+    <string name="settings_clear_listening_history" formatted="false">Tarix Tarixi</string>
+    <string name="settings_remove_playback_history_and_reset_taste_profile" formatted="false">Oyuncaq tarixi və quraşdırma görünüşü</string>
+    <string name="settings_disable_screenshot" formatted="false">Disable Ekran</string>
+    <string name="settings_block_screenshots_and_screen_recording_across_ap" formatted="false">Proqramlar və ekran qeyd</string>
+    <string name="settings_best_available" formatted="false">Best mövcud</string>
+    <string name="settings_use_the_highest_available_source_quality" formatted="false">ən yüksək mövcud mövzu keyfiyyətini istifadə edin</string>
+    <string name="settings_maximum" formatted="false">Maksimum</string>
+    <string name="settings_choose_the_highest_bitrate_stream" formatted="false">Ən yüksək sürətli axtarış seçin</string>
+    <string name="settings_high" formatted="false">Yüksək</string>
+    <string name="settings_target_about_160_kbps" formatted="false">haqqında 160 kbps</string>
+    <string name="settings_standard" formatted="false">Standart</string>
+    <string name="settings_target_about_128_kbps" formatted="false">haqqında 128 kbps</string>
+    <string name="settings_data_saver" formatted="false">Data Saver</string>
+    <string name="settings_target_about_64_kbps" formatted="false">64 kbps haqqında</string>
+    <string name="settings_extreme" formatted="false">Qeydiyyat</string>
+    <string name="settings_maximum_fidelity_256_kbps" formatted="false">Maksimum aldatma (256 + kbps)</string>
+    <string name="settings_high_b1a5954a" formatted="false">Yüksək</string>
+    <string name="settings_high_quality_audio_160_kbps" formatted="false">Yüksək keyfiyyətli audio (~160 kbps)</string>
+    <string name="settings_medium" formatted="false">Orta</string>
+    <string name="settings_standard_audio_quality_128_kbps" formatted="false">Standart audio keyfiyyət (~128 kbps)</string>
+    <string name="settings_low" formatted="false">Aşağı</string>
+    <string name="settings_data_saver_audio_48_64_kbps" formatted="false">Data  audio  audio  audio  audio</string>
+    <string name="settings_text_bc7f1ee919" formatted="false">16-bit PCM</string>
+    <string name="settings_standard_integer_pcm_output_broadly_compatible_w" formatted="false">Standart tamaq PCM çıxış; USB Audio Class DACs ilə geniş uyğun</string>
+    <string name="settings_text_6697202e38" formatted="false">32-bit qaynaq PCM</string>
+    <string name="settings_float_pcm_output_when_supported_by_android_and_t" formatted="false">Android və bağlı audio yolu ilə dəstəkləyir zaman Float PCM çıxış</string>
+    <string name="settings_off" formatted="false">Qeydiyyat</string>
+    <string name="settings_play_tracks_cleanly_back_to_back" formatted="false">Daxil ol</string>
+    <string name="settings_text_6597740315" formatted="false">2  sec</string>
+    <string name="settings_subtle_transition_overlap" formatted="false">Subtle qarşılaşmaq</string>
+    <string name="settings_text_7bd0ce5454" formatted="false">4  sec</string>
+    <string name="settings_short_seamless_fade" formatted="false">Qarışsız sol</string>
+    <string name="settings_text_56628a6fa5" formatted="false">6  sec</string>
+    <string name="settings_balanced_dj_style_transition" formatted="false">Balanced DJ-style müddəti</string>
+    <string name="settings_text_81e9ba46e0" formatted="false">8 növ</string>
+    <string name="settings_smooth_extended_blend" formatted="false">Açıq qapı</string>
+    <string name="settings_text_e0529daa1e" formatted="false">12  sec</string>
+    <string name="settings_maximum_continuous_mix_blend" formatted="false">Maksimum davamlı mix</string>
+    <string name="settings_off_e3de5ab0" formatted="false">Qeydiyyat</string>
+    <string name="settings_keep_normal_playback_effects_and_transitions" formatted="false">Normal playback effektləri və passs saxlayın</string>
+    <string name="settings_text_6db610cca6" formatted="false">5  sec</string>
+    <string name="settings_apply_low_pass_during_each_songs_final_5_seconds" formatted="false">Hər bir mahnı son 5 saniyə zamanı Aşağı-Pass haqqında</string>
+    <string name="settings_text_65ca1d0712" formatted="false">10  sec</string>
+    <string name="settings_apply_low_pass_during_each_songs_final_10_second" formatted="false">Hər bir mahnı son 10 saniyə zamanı Aşağı-Pass təyin edin</string>
+    <string name="settings_text_eb4354110e" formatted="false">15  sec</string>
+    <string name="settings_apply_low_pass_during_each_songs_final_15_second" formatted="false">Hər bir mahnı son 15 saniyə zamanı Aşağı-Pass haqqında</string>
+    <string name="settings_right" formatted="false">Qeyd</string>
+    <string name="settings_show_the_volume_bar_on_the_right_edge_default" formatted="false">sağ kağızda (default)</string>
+    <string name="settings_left" formatted="false">Sovet</string>
+    <string name="settings_show_the_volume_bar_on_the_left_edge" formatted="false">Sol kenarda sıx bar göndərin</string>
+    <string name="settings_high_efficiency" formatted="false">Yüksək kateqoriya</string>
+    <string name="settings_use_minimal_cellular_data" formatted="false">minimal mobil data istifadə edin</string>
+    <string name="settings_high_quality" formatted="false">Yüksək üstünlük</string>
+    <string name="settings_aac_256_kbps_balanced_mobile_playback" formatted="false">AAC 256 kbps sabit mobil playback</string>
+    <string name="settings_lossless" formatted="false">Qeydiyyat</string>
+    <string name="settings_full_lossless_over_5g_lte_networks" formatted="false">5G / LTE ağacları üzərində tam qorunma</string>
+    <string name="settings_off_e3de5ab0_x" formatted="false">Qeydiyyat</string>
+    <string name="settings_allow_streaming_on_wi_fi_only" formatted="false">Wi-Fi axtarış yalnız</string>
+    <string name="settings_text_03a001f575" formatted="false">500 MB</string>
+    <string name="settings_compact_cache_70_songs" formatted="false">Kompakt önbellek ( ~ 70 mahnı)</string>
+    <string name="settings_text_33015e637f" formatted="false">1 GB</string>
+    <string name="settings_moderate_cache_150_songs" formatted="false">Moderate cache ( ~ 150 mahnı)</string>
+    <string name="settings_text_d3b403ba96" formatted="false">2 GB</string>
+    <string name="settings_recommended_default_300_songs" formatted="false">Xüsusi default ( ~ 300 mahnı)</string>
+    <string name="settings_text_227edb6ac4" formatted="false">5 GB</string>
+    <string name="settings_large_offline_collection_800_songs" formatted="false">Böyük offline kolleksiyası ( ~ 800 mahnı)</string>
+    <string name="settings_text_ca3389aabc" formatted="false">10 GB</string>
+    <string name="settings_very_large_library_1_600_songs" formatted="false">Çox böyük kitabxana (~1,600 mahnı)</string>
+    <string name="settings_unlimited" formatted="false">Qeydiyyat</string>
+    <string name="settings_never_evict_cached_songs" formatted="false">evi</string>
+    <string name="settings_pipeline_output">%1$s→%2$s</string>
+    <string name="settings_volume_bar_side">Oxunub:%1$ssürət düyməsini basında</string>
+    <string name="settings_corner_radius_value">%1$dd</string>
+    <string name="settings_active_lyrics_providers">%1$dQeydiyyat</string>
+    <string name="settings_cached_song_count_size">%1$dsongs%2$s</string>
+    <string name="library_playlist_count_one">%1$dOyuncaq</string>
+    <string name="library_playlist_count_many">%1$dOyunçular</string>
+    <string name="library_album_count_one">%1$dE-poçt</string>
+    <string name="library_album_count_many">%1$dOxunub</string>
+    <string name="remove_from_favorites">Qeydiyyatdan keç</string>
+    <string name="play_top_album">Play Top Album</string>
+    <string name="open_in_spotify">AçıqSpotify</string>
+    <string name="azerbaijani_language">Azərbaycan dili</string>
+    <string name="azerbaijani_interface">Azərbaycan interfeysi</string>
+    <string name="bengali_language">বাংলা</string>
+    <string name="bengali_interface">Bengali interfeys edin</string>
+    <string name="bulgarian_language">Български</string>
+    <string name="bulgarian_interface">Almaniya interfeysini istifadə edin</string>
+    <string name="catalan_language">Català</string>
+    <string name="catalan_interface">Katalan interfeysini istifadə edin</string>
+    <string name="czech_language">Čeština</string>
+    <string name="czech_interface">Çex interfeys istifadə edin</string>
+    <string name="danish_language">Dansk</string>
+    <string name="danish_interface">Danimarka interfeys istifadə edin</string>
+    <string name="finnish_language">Suomi</string>
+    <string name="finnish_interface">Fin interfeysini istifadə edin</string>
+    <string name="greek_language">Ελληνικά</string>
+    <string name="greek_interface">Yunan interfeysini istifadə edin</string>
+    <string name="hebrew_language">עברית</string>
+    <string name="hebrew_interface">İbrani interfeysini istifadə edin</string>
+    <string name="hungarian_language">Magyar</string>
+    <string name="hungarian_interface">Macar interfeysini istifadə edin</string>
+    <string name="indonesian_language">Bahasa Indonesia</string>
+    <string name="indonesian_interface">İndoneziya interfeysini istifadə edin</string>
+    <string name="malay_language">Bahasa Melayu</string>
+    <string name="malay_interface">Malay interfeys istifadə edin</string>
+    <string name="norwegian_language">Norsk bokmål</string>
+    <string name="norwegian_interface">Norveç interfeysini istifadə edin</string>
+    <string name="persian_language">فارسی</string>
+    <string name="persian_interface">Fars interfeysini istifadə edin</string>
+    <string name="polish_language">Polski</string>
+    <string name="polish_interface">Polşa interfeysini istifadə edin</string>
+    <string name="romanian_language">Română</string>
+    <string name="romanian_interface">Rumiya interfeysini istifadə edin</string>
+    <string name="slovak_language">Slovenčina</string>
+    <string name="slovak_interface">Slovak interfeysini istifadə edin</string>
+    <string name="thai_language">ไทย</string>
+    <string name="thai_interface">Thai interfeys istifadə edin</string>
+    <string name="turkish_language">Türkçe</string>
+    <string name="turkish_interface">Türk interfeysini istifadə edin</string>
+    <string name="ukrainian_language">Українська</string>
+    <string name="ukrainian_interface">Ukrayna interfeysini istifadə edin</string>
+    <string name="vietnamese_language">Tiếng Việt</string>
+    <string name="vietnamese_interface">Vietnamlı interfeys istifadə edin</string>
+    <string name="swahili_language">Kiswahili</string>
+    <string name="swahili_interface">Swahili interfeys istifadə edin</string>
+    <string name="tagalog_language">Filipino</string>
+    <string name="tagalog_interface">Filippin interfeysini istifadə edin</string>
+    <string name="developer_mode">Tərtibatçı rejimi</string>
+    <string name="developer_mode_description">Qəza təfərrüatlarını bu cihazda saxla və iTune növbəti dəfə açılanda göstər.</string>
+    <string name="crash_report_title">Qəza hesabatı</string>
+    <string name="crash_report_unavailable">Qəza təfərrüatları mövcud deyil.</string>
+    <string name="crash_action_failed">Əməliyyat tamamlana bilmədi.</string>
+    <string name="real_time_logs">Canlı jurnallar</string>
+    <string name="real_time_logs_description">Tətbiqin diaqnostika qeydlərini toplayın və üzən pəncərədə göstərin.</string>
+</resources>

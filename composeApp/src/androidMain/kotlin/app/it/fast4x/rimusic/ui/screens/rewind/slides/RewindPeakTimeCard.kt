@@ -43,7 +43,8 @@ fun RewindPeakTimeCard(
     active: Boolean,
     onNext: () -> Unit
 ) {
-    val peakHour = data.stats.mostActiveHour?.hour?.substringBefore(':')?.toIntOrNull() ?: 0
+    val knownPeak = data.stats.mostActiveHour?.hour?.substringBefore(':')?.toIntOrNull()?.takeIf { it in 0..23 }
+    val peakHour = knownPeak ?: 0
     val hand = remember(peakHour) { Animatable(0f) }
     val bars = remember { Animatable(0f) }
 
@@ -63,9 +64,10 @@ fun RewindPeakTimeCard(
     RewindStoryShell(
         page = page,
         pageCount = pageCount,
-        background = RewindPurple,
+        background = rewindSkyColor(knownPeak),
         progressColor = RewindCream,
-        onNext = onNext
+        onNext = onNext,
+        backgroundArt = { RewindDaylightCanvas(knownPeak, active, Modifier.fillMaxSize()) }
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val compact = maxHeight < 700.dp

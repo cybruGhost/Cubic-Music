@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -64,8 +65,12 @@ import app.it.fast4x.rimusic.utils.playerPositionKey
 import app.it.fast4x.rimusic.utils.rememberPreference
 import app.it.fast4x.rimusic.utils.transitionEffectKey
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
 import app.kreate.android.me.knighthat.coil.*
 import app.kreate.android.me.knighthat.utils.PropUtils
 
@@ -92,7 +97,7 @@ fun AlbumScreen(
     val playerPosition by rememberPreference(playerPositionKey, PlayerPosition.Bottom)
 
     var album by persist<Album?>("album/$browseId")
-    LaunchedEffect(Unit) {
+    LaunchedEffect(browseId) {
         Database.albumTable
                 .findById( browseId )
                 .flowOn( Dispatchers.IO )
@@ -101,38 +106,66 @@ fun AlbumScreen(
     }
 
     var alternatives by persistList<Innertube.AlbumItem>( "album/$browseId/alternatives" )
-    var description by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect( Unit ) {
+    var description by rememberSaveable(browseId) { mutableStateOf("") }
+    var isRefreshing by remember(browseId) { mutableStateOf(true) }
+    LaunchedEffect(browseId) {
+        isRefreshing = true
+        try {
         val session = YouTubeSessionStore.applyCurrentSession()
-        val apiAlbum = session
-            ?.takeIf { it.cookie.isNotBlank() }
-            ?.let {
-                YtmSessionApi.fetchAlbum(
-                    cookies = it.cookie,
-                    albumId = browseId,
-                    authUser = it.authUser.ifBlank { null },
-                    pageId = it.pageId.ifBlank { null }
-                ).getOrNull()
+        // Both album sources can temporarily expose only prerelease/preview tracks. Compare
+        // their fresh results instead of treating any nonempty direct response as final.
+        val (directAlbum, apiAlbum) = coroutineScope {
+            val direct = async(Dispatchers.IO) { YtMusic.getAlbum(browseId, true).getOrNull() }
+            val api = async(Dispatchers.IO) {
+                session?.takeIf { it.cookie.isNotBlank() }
+                    ?.let {
+                        YtmSessionApi.fetchAlbum(
+                            cookies = it.cookie,
+                            albumId = browseId,
+                            authUser = it.authUser.ifBlank { null },
+                            pageId = it.pageId.ifBlank { null }
+                        ).getOrNull()
+                    }
+                    ?: YtmSessionApi.fetchAlbum("", browseId, guest = true).getOrNull()
             }
-            ?: YtmSessionApi.fetchAlbum("", browseId, guest = true).getOrNull()
+            direct.await() to api.await()
+        }
+        val directSongs = directAlbum?.songs?.deduplicateAlbumItems().orEmpty()
+        val apiTracks = apiAlbum?.let { it.tracks.deduplicateAlbumTracks(it.artist) }.orEmpty()
+        if (directAlbum != null) alternatives = directAlbum.otherVersions
+        val cachedSongCount = withContext(Dispatchers.IO) {
+            Database.songAlbumMapTable.allSongsOf(browseId).first().size
+        }
 
-        if (apiAlbum != null) {
+        // A short-lived partial response must not replace a fuller local album. The cached
+        // track list remains visible until either source provides at least as many tracks.
+        if (apiAlbum != null && apiTracks.isNotEmpty() &&
+            apiTracks.size > directSongs.size && apiTracks.size >= cachedSongCount
+        ) {
             val onlineAlbum = Album(
                 id = browseId,
-                title = PropUtils.retainIfModified(album?.title, apiAlbum.title),
+                title = PropUtils.retainIfModified(
+                    album?.title,
+                    apiAlbum.title.ifBlank { directAlbum?.album?.title.orEmpty() }
+                ),
                 thumbnailUrl = PropUtils.retainIfModified(
                     album?.thumbnailUrl,
                     apiAlbum.thumbnailUrl.ifBlank { apiAlbum.thumbnail }
+                        .ifBlank { directAlbum?.album?.thumbnail?.url.orEmpty() }
                 ),
                 year = apiAlbum.year.takeIf { it.isNotBlank() } ?: album?.year,
-                authorsText = PropUtils.retainIfModified(album?.authorsText, apiAlbum.artist),
-                shareUrl = album?.shareUrl,
-                timestamp = album?.timestamp ?: System.currentTimeMillis(),
+                authorsText = PropUtils.retainIfModified(
+                    album?.authorsText,
+                    apiAlbum.artist.ifBlank {
+                        directAlbum?.album?.authors?.joinToString("") { it.name.orEmpty() }.orEmpty()
+                    }
+                ),
+                shareUrl = directAlbum?.url ?: album?.shareUrl,
+                timestamp = System.currentTimeMillis(),
                 bookmarkedAt = album?.bookmarkedAt,
                 isYoutubeAlbum = true
             )
-            val uniqueTracks = apiAlbum.tracks.deduplicateAlbumTracks(apiAlbum.artist)
-            val songs = uniqueTracks.map { track ->
+            val songs = apiTracks.map { track ->
                 Song(
                     id = track.videoId,
                     title = track.title,
@@ -162,8 +195,8 @@ fun AlbumScreen(
             return@LaunchedEffect
         }
 
-        YtMusic.getAlbum( browseId, true )
-               .onSuccess { online ->
+        directAlbum?.takeIf { directSongs.isNotEmpty() && directSongs.size >= cachedSongCount }
+            ?.let { online ->
                    val onlineAlbum = online.album
                    val authorsText: String? = onlineAlbum.authors
                                                          ?.fastMapNotNull { it.name }
@@ -177,13 +210,13 @@ fun AlbumScreen(
                            year = onlineAlbum.year,
                            authorsText = PropUtils.retainIfModified( album?.authorsText, authorsText ),
                            shareUrl = online.url,
-                           timestamp = album?.timestamp ?: System.currentTimeMillis(),
-                           bookmarkedAt = album?.bookmarkedAt
+                           timestamp = System.currentTimeMillis(),
+                           bookmarkedAt = album?.bookmarkedAt,
+                           isYoutubeAlbum = true
                        ))
 
-                       val uniqueSongs = online.songs.deduplicateAlbumItems()
                        songAlbumMapTable.clear(browseId)
-                       uniqueSongs
+                       directSongs
                              .map( Innertube.SongItem::asMediaItem )
                              .onEach( ::insertIgnore )
                              .mapIndexed { position, mediaItem ->
@@ -196,9 +229,13 @@ fun AlbumScreen(
                              .also( songAlbumMapTable::upsert )
                    }
 
-                   alternatives = online.otherVersions
                    description = online.description ?: ""
+                   return@LaunchedEffect
                }
+
+        } finally {
+            isRefreshing = false
+        }
     }
 
     val thumbnailPainter = ImageCacheFactory.Painter( album?.thumbnailUrl )
@@ -288,6 +325,7 @@ fun AlbumScreen(
                                 navController = navController,
                                 browseId = browseId,
                                 album = album,
+                                isRefreshing = isRefreshing,
                                 thumbnailPainter = thumbnailPainter,
                                 alternatives = alternatives,
                                 description = description,

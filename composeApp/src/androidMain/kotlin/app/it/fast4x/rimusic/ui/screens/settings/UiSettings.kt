@@ -245,8 +245,8 @@ fun DefaultUiSettings() {
     disableIconButtonOnTop = false
     var lastPlayerTimelineType by rememberPreference(lastPlayerTimelineTypeKey, PlayerTimelineType.Default)
     lastPlayerTimelineType = PlayerTimelineType.Default
-    var lastPlayerThumbnailSize by rememberPreference(lastPlayerThumbnailSizeKey, PlayerThumbnailSize.Medium)
-    lastPlayerThumbnailSize = PlayerThumbnailSize.Medium
+    var lastPlayerThumbnailSize by rememberPreference(lastPlayerThumbnailSizeKey, PlayerThumbnailSize.Biggest)
+    lastPlayerThumbnailSize = PlayerThumbnailSize.Biggest
     var uiType  by rememberPreference(UiTypeKey, UiType.RiMusic)
     uiType = UiType.RiMusic
     var disablePlayerHorizontalSwipe by rememberPreference(disablePlayerHorizontalSwipeKey, false)
@@ -530,7 +530,6 @@ fun UiSettings(
 
     var disableIconButtonOnTop by rememberPreference(disableIconButtonOnTopKey, false)
     var lastPlayerTimelineType by rememberPreference(lastPlayerTimelineTypeKey, PlayerTimelineType.Default)
-    var lastPlayerThumbnailSize by rememberPreference(lastPlayerThumbnailSizeKey, PlayerThumbnailSize.Medium)
     var disablePlayerHorizontalSwipe by rememberPreference(disablePlayerHorizontalSwipeKey, false)
 
     var lastPlayerPlayButtonType by rememberPreference(lastPlayerPlayButtonTypeKey, PlayerPlayButtonType.Rectangular)
@@ -811,7 +810,7 @@ fun UiSettings(
                                     disableIconButtonOnTop = true
                                     playerTimelineType = PlayerTimelineType.FakeAudioBar
                                     visualizerEnabled = false
-                                    playerThumbnailSize = PlayerThumbnailSize.Medium
+                                    playerThumbnailSize = PlayerThumbnailSize.Biggest
                                     thumbnailTapEnabled = true
                                     showSearchTab = true
                                     showStatsInNavbar = true
@@ -864,7 +863,7 @@ fun UiSettings(
                                     disablePlayerHorizontalSwipe = false
                                     disableIconButtonOnTop = false
                                     playerTimelineType = lastPlayerTimelineType
-                                    playerThumbnailSize = lastPlayerThumbnailSize
+                                    playerThumbnailSize = PlayerThumbnailSize.Biggest
                                     playerPlayButtonType = lastPlayerPlayButtonType
                                     navigationBarPosition = NavigationBarPosition.Bottom
                                     navigationBarType = NavigationBarType.IconAndText
@@ -874,7 +873,7 @@ fun UiSettings(
                                     disablePlayerHorizontalSwipe = false
                                     disableIconButtonOnTop = false
                                     playerTimelineType = lastPlayerTimelineType
-                                    playerThumbnailSize = lastPlayerThumbnailSize
+                                    playerThumbnailSize = PlayerThumbnailSize.Biggest
                                     playerPlayButtonType = lastPlayerPlayButtonType
                                     navigationBarPosition = NavigationBarPosition.Bottom
                                 }

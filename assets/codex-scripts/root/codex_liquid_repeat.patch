@@ -1,0 +1,17 @@
+diff --git a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
+--- a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
++++ b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
+@@ -652,6 +652,7 @@ private fun PrimaryControlsRow(
+     canSkipNext: Boolean,
+     shuffleEnabled: Boolean,
+     repeatIconRes: Int,
++    repeatEnabled: Boolean,
+     onPrevious: () -> Unit,
+@@ -666,7 +667,7 @@ private fun PrimaryControlsRow(
+     ) {
+         LiquidControlButton(
+             icon = repeatIconRes,
+-            tint = foreground,
++            tint = if (repeatEnabled) accent else foreground,
+             onClick = onRepeat,
+         )

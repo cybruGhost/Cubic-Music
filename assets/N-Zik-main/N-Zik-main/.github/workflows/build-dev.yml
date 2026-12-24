@@ -1,0 +1,544 @@
+name: Build Dev
+
+env:
+  TZ: Europe/Paris
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 0 * * *'
+
+concurrency:
+  group: 'dev-deploy'
+  cancel-in-progress: false
+
+jobs:
+  check-author:
+    name: Check if push is from NEVARLeVrai
+    runs-on: ubuntu-latest
+    outputs:
+      should-build: ${{ steps.check.outputs.should-build }}
+    steps:
+      - name: Check author and commit message
+        id: check
+        run: |
+          COMMIT_MSG="${{ github.event.head_commit.message }}"
+          ACTOR="${{ github.actor }}"
+          
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "should-build=true" >> $GITHUB_OUTPUT
+          elif [[ "$COMMIT_MSG" == *"crowdin"* ]] || [[ "$COMMIT_MSG" == *"Crowdin"* ]]; then
+            echo "should-build=false" >> $GITHUB_OUTPUT
+            echo "⚠️ Crowdin commit detected, skipping build"
+          elif [[ "$COMMIT_MSG" == *"update stats and chart"* ]]; then
+            echo "should-build=false" >> $GITHUB_OUTPUT
+            echo "⚠️ Stats/chart update commit detected, skipping build"
+          elif [[ "$COMMIT_MSG" == *"update Android lockdown countdown"* ]]; then
+            echo "should-build=false" >> $GITHUB_OUTPUT
+            echo "⚠️ Lockdown countdown commit detected, skipping build"
+          elif [[ "$COMMIT_MSG" == *"In-app contributors list updated"* ]]; then
+            echo "should-build=false" >> $GITHUB_OUTPUT
+            echo "⚠️ Contributor list update commit detected, skipping build"
+          elif [ "$ACTOR" = "github-actions[bot]" ]; then
+            echo "should-build=false" >> $GITHUB_OUTPUT
+            echo "⚠️ github-actions[bot] commit detected, skipping build"
+          elif [ "$ACTOR" = "NEVARLeVrai" ]; then
+            echo "should-build=true" >> $GITHUB_OUTPUT
+          else
+            echo "should-build=false" >> $GITHUB_OUTPUT
+            echo "⚠️ Push not from NEVARLeVrai, skipping build"
+          fi
+
+  check-changes:
+    name: Check if there are changes
+    needs: [check-author]
+    if: needs.check-author.outputs.should-build == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          submodules: true
+
+      - name: Check for changes since last commit
+        id: diff
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TODAY_TAG=$(date +'%Y%m%d')
+          TODAY_DISPLAY=$(date +'%Y-%m-%d')
+
+          export GH_PROMPT_DISABLED=1
+
+          ALREADY_BUILT=$(gh release list --limit 15 | grep -e "-dev-$TODAY_TAG" || echo "")
+
+          if [ ! -z "$ALREADY_BUILT" ]; then
+            echo "changed=false" >> $GITHUB_OUTPUT
+            echo "⏭️ A dev build has already been released today ($TODAY_DISPLAY). Skipping build."
+            exit 0
+          fi
+
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            SINCE=$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)
+
+            COMMITS=$(gh api "repos/${{ github.repository }}/commits?since=$SINCE&author=NEVARLeVrai" \
+              --jq '.[] | [.sha, (.commit.message | split("\n")[0])] | @tsv')
+
+            RELEVANT=$(echo "$COMMITS" | grep -viE 'crowdin|update stats and chart|update Android lockdown countdown|In-app contributors list updated' || true)
+
+            if [ ! -z "$RELEVANT" ]; then
+              echo "changed=true" >> $GITHUB_OUTPUT
+              echo "✅ New relevant commits from NEVARLeVrai in the last day. Building."
+              echo "$RELEVANT"
+            else
+              echo "changed=false" >> $GITHUB_OUTPUT
+              echo "⏭️ No relevant commits from NEVARLeVrai in the last day (or only excluded ones)."
+            fi
+          else
+            echo "changed=true" >> $GITHUB_OUTPUT
+            echo "✅ Push or manual trigger detected. Launching first build of the day."
+          fi
+
+  build_time:
+    name: Capture current time
+    needs: [check-changes]
+    if: needs.check-changes.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      date: ${{ steps.date.outputs.date }}
+      timestamp: ${{ steps.date.outputs.timestamp }}
+    steps:
+      - name: Get date
+        id: date
+        run: |
+          echo "date=$(date +'%Y%m%d')" >> $GITHUB_OUTPUT
+          echo "timestamp=$(date +'%H:%M Europe/Paris')" >> $GITHUB_OUTPUT
+
+  versioning:
+    name: Extract version
+    needs: [check-changes]
+    if: needs.check-changes.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      downstream: ${{ steps.downstream.outputs.version }}
+      code: ${{ steps.downstream.outputs.code }}
+    env:
+      GITHUB_REPOSITORY: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Get downstream (local) version
+        id: downstream
+        run: |
+          versionCode=$(grep -E '^\s*nzikVersionCode\s*=' gradle/libs.versions.toml | sed 's/[^0-9]*//g')
+          versionName=$(grep -E '^\s*nzikVersionName\s*=' gradle/libs.versions.toml | sed -E 's/.*"(.+)".*/\1/')
+
+          echo "version=$versionName" >> $GITHUB_OUTPUT
+          echo "code=$versionCode" >> $GITHUB_OUTPUT
+
+  build-dev:
+    needs: [versioning, check-changes, build_time]
+    if: needs.check-changes.outputs.changed == 'true'
+    name: Build Dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v6.0.1
+        with:
+          java-version: '21'
+          distribution: 'corretto'
+
+      - name: Restore Gradle dependencies & build cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ./build
+            ./ComposeN-Zik/build
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Create placeholder release notes
+        run: |
+          mkdir -p ComposeN-Zik/src/androidMain/res/raw
+          if [ -f "Updater/changelogs/dev.txt" ]; then
+            cp "Updater/changelogs/dev.txt" "ComposeN-Zik/src/androidMain/res/raw/release_notes.txt"
+          else
+            echo "Development Build - Report bugs on Discord" > ComposeN-Zik/src/androidMain/res/raw/release_notes.txt
+          fi
+
+      - name: Build with Gradle
+        run: ./gradlew assembleDev -PdevDate=${{ needs.build_time.outputs.date }}
+
+      - name: Upload artifacts for signing
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-dev
+          path: ComposeN-Zik/build/outputs/apk/dev/*.apk
+
+  build-dev32:
+    needs: [versioning, check-changes, build_time]
+    if: needs.check-changes.outputs.changed == 'true'
+    name: Build Dev32
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v6.0.1
+        with:
+          java-version: '21'
+          distribution: 'corretto'
+
+      - name: Restore Gradle dependencies & build cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ./build
+            ./ComposeN-Zik/build
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Create placeholder release notes
+        run: |
+          mkdir -p ComposeN-Zik/src/androidMain/res/raw
+          if [ -f "Updater/changelogs/dev.txt" ]; then
+            cp "Updater/changelogs/dev.txt" "ComposeN-Zik/src/androidMain/res/raw/release_notes.txt"
+          else
+            echo "Development Build - Report bugs on Discord" > ComposeN-Zik/src/androidMain/res/raw/release_notes.txt
+          fi
+
+      - name: Build with Gradle
+        run: ./gradlew assembleDev32 -PdevDate=${{ needs.build_time.outputs.date }}
+
+      - name: Upload artifacts for signing
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-dev32
+          path: ComposeN-Zik/build/outputs/apk/dev32/*.apk
+
+  sign-apks:
+    name: Sign APK
+    needs: [build-dev, build-dev32]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v8.0.1
+        with:
+          path: upstream/unsigned
+          merge-multiple: true
+
+      - name: Sign APK
+        uses: Tlaster/android-sign@v1.2.2
+        with:
+          releaseDirectory: upstream/unsigned
+          signingKeyBase64: '${{ secrets.RELEASE_KEYSTORE }}'
+          keyStorePassword: '${{ secrets.RELEASE_KEYSTORE_PASSWD }}'
+          alias: '${{ secrets.RELEASE_KEY_ALIAS }}'
+          keyPassword: '${{ secrets.RELEASE_KEY_PASSWD }}'
+          output: signed
+        env:
+          BUILD_TOOLS_VERSION: '34.0.0'
+
+      - name: Remove trails
+        run: |
+          for filename in signed/*.apk; do mv "$filename" "${filename//-signed}"; done
+
+      - name: Upload for release
+        uses: actions/upload-artifact@v7
+        with:
+          name: signed-apk
+          path: signed/*.apk
+
+  upload-to-release:
+    needs: [build_time, versioning, sign-apks]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  
+    steps:
+      - name: Download signed APK
+        uses: actions/download-artifact@v8.0.1
+        with:
+          name: signed-apk
+
+      - name: Upload built APK to pre-release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: '*.apk'
+          name: v${{ needs.versioning.outputs.downstream }}-dev-${{ needs.build_time.outputs.date }} | 🔨 DEV Build
+          tag_name: v${{ needs.versioning.outputs.downstream }}-dev-${{ needs.build_time.outputs.date }}
+          prerelease: true
+          make_latest: false
+          body: |
+            ## 🔨 Dev Build v${{ needs.versioning.outputs.downstream }}-dev
+            ---
+            <div align="center">
+              <img alt="N-Zik Logo" src="https://github.com/N-Zik-Group/N-Zik/blob/main/assets/design/ic_banner2.png?raw=true" width="1000" />
+              <p><b>N-Zik</b> - Development Build</p>
+              <p><i>Built from latest commits. For testing & development only.</i></p>
+            </div>
+
+            ## 🔎 Verification
+
+            > Always verify the signature before installing any APK downloaded from GitHub or other distributors.
+
+            ### Public key hashes
+
+            | Algorithm | Hash digest                                                        |
+            |-----------|--------------------------------------------------------------------|
+            | SHA-256   | 504cdeb65e52070f0515f9ad295a288a4894d0924e9ef5d6080fdea5bdf841d6 |
+            | SHA-1     | 16e766c566e511c7d83f40e30850be27b7040a43                           |
+            | MD5       | 16e2bdf083316967c6a2dd5a0391bb76                                   |
+
+            ### Certificate hashes
+
+            | Algorithm | Hash digest                                                        |
+            |-----------|--------------------------------------------------------------------|
+            | SHA-256   | b473991ec08a17996a9ef2405934ce35d333ea38135ebfc1b6f4d2ab953132aa |
+            | SHA-1     | ec57f7d61cf2382aecff7444e815e37a601cb1f1                           |
+            | MD5       | 5ae0045983899ab7ca5db38ef785d6ab                                   |
+
+            ## 📲 Installation
+
+            ⚠️ This is a **DEV build**, not a stable version.  
+            It is intended **only for testing and development feedback**.
+
+            1. Download the **Dev build** below.  
+            2. Verify its signature using the hashes provided.  
+            3. Install on your device (you may need to allow installation from unknown sources).
+
+            ⚠️ **WARNING:** This build may contain bugs, experimental features, and incomplete functionality. Use only for development testing.
+
+            Please report any crashes, bugs, or unexpected behavior.
+
+            ## 📦 Available Builds
+
+            - **Dev**: Full dev build with all components (universal APK, runs on every architecture).  
+            - **Dev32**: Dev build without FFmpeg (universal APK, runs on every architecture).
+
+            > ℹ️ The Dev build bundles FFmpeg, which is why it's bigger. The "Dev32" build drops FFmpeg. All builds are universal APKs and run on every architecture.
+
+            > ⚖️ **Why is the Dev build bigger?** The *only* difference between Dev (≈ 140 MB) and Dev32 (≈ 62 MB) is **FFmpeg**: ≈ 77 MB of native audio libraries bundled for every architecture. It is **not** used for regular playback, streaming or downloads: it only powers **Media Export** and the in-app **Metadata Editor**. **Dev32** drops FFmpeg to stay small and doesn't include those two features. The rest (≈ 62 MB) is the code and resources inherited from upstream, trimmed gradually by a single maintainer. [Full explanation](https://github.com/N-Zik-Group/N-Zik#why-are-the-full-builds-so-big-ffmpeg)
+
+            ## 🔄 Features
+
+            - 🔧 Built from the latest code commits
+            - ⚡ Latest features and improvements (unstable)
+            - 🐛 May contain bugs and experimental code
+            - 📝 Auto-update is **enabled** (dev builds auto-update to latest dev version)
+
+            ## 🔄 Update Policy
+
+            - 🔴 **Dev & Dev32 Builds (`com.nevar.nzik.dev`)**
+              - **Separate APK:** Installs alongside Stable/Beta as a distinct app (different application ID).
+              - **Default:** Auto-update is **enabled by default**.
+              - **User options:**
+                - You can **disable auto update** in **Settings > About > Auto update enabled**.
+              - **Behavior:**
+                - Dev builds auto-update to the latest **Dev** release only.
+                - Does **not** receive Stable or Beta updates.
+                - Does **not** interfere with your Stable or Beta installation.
+              - ⚠️ **Note:** This build is for testing and development only. May contain bugs and experimental features.
+            
+          token: ${{ secrets.GITHUB_TOKEN }}
+          generate_release_notes: true
+
+  cleanup-old-dev-releases:
+    needs: [upload-to-release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Delete old dev releases and tags
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const releases = await github.paginate(github.rest.repos.listReleases, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              per_page: 100,
+            });
+
+            // Filter only dev releases and sort by date (newest first)
+            const devReleases = releases
+              .filter(r => r.tag_name.includes('-dev-'))
+              .sort((a, b) => new Date(b.published_at) - new Date(a.published_at));
+
+            console.log(`📊 Found ${devReleases.length} dev releases`);
+
+            // Keep only the last 2 dev releases
+            const releasesToDelete = devReleases.slice(2);
+
+            if (releasesToDelete.length === 0) {
+              console.log('✅ Nothing to clean up. Keep all old releases.');
+              return;
+            }
+
+            for (const release of releasesToDelete) {
+              console.log(`🗑️ Deleting release: ${release.tag_name}`);
+              
+              // Delete the release
+              await github.rest.repos.deleteRelease({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                release_id: release.id,
+              });
+
+              // Delete the tag
+              try {
+                await github.rest.git.deleteRef({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  ref: `tags/${release.tag_name}`,
+                });
+                console.log(`✅ Tag deleted: ${release.tag_name}`);
+              } catch (error) {
+                console.log(`⚠️ Could not delete tag ${release.tag_name}: ${error.message}`);
+              }
+            }
+
+            console.log(`✨ Cleanup complete. Kept ${Math.min(devReleases.length, 2)} latest dev releases.`);
+
+  comment-dev-issues:
+    needs: [upload-to-release, versioning, build_time]
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Comment issues marked as "patched DEV" and remove label
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: 'patched DEV',
+              per_page: 100,
+            });
+
+            const version = '${{ needs.versioning.outputs.downstream }}-dev-${{ needs.build_time.outputs.date }}';
+            const body = [
+              `🧪 This issue is fixed in the **DEV** build **v${version}** 🧪`,
+              `➤ Download: https://github.com/${context.repo.owner}/${context.repo.repo}/releases/tag/v${version}`,
+              '',
+              '> This is a dev release, the ticket stays open until the stable version confirms the fix.'
+            ].join('\n');
+
+            for (const issue of issues) {
+              if (issue.pull_request) continue;
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body,
+              });
+              
+              await github.rest.issues.removeLabel({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                name: 'patched DEV'
+              });
+              
+              console.log(`Commented on issue #${issue.number} and removed label`);
+            }
+
+  notify-discord:
+    needs: [build_time, versioning, upload-to-release]
+    runs-on: ubuntu-latest
+    steps:
+      - name: 🔨 Dev Build Notification
+        env:
+          WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          CONTENT: |
+            🔨 **||<@&1534516569240109106>|| NEW DEV BUILD v${{ needs.versioning.outputs.downstream }}-dev-${{ needs.build_time.outputs.date }}!**
+
+            🧪 Testing & development snapshot ready!
+          DESCRIPTION: |
+            ## 📲 Installation
+
+            ⚠️ This is a **DEV build**, not a stable version.  
+            It is intended **only for testing and development feedback**.
+
+            1. Download the **Dev build** below.  
+            2. Verify its signature.  
+            3. Install on your device (you may need to allow installation from outside the Play Store).
+
+            ⚠️ **WARNING:** This build may contain bugs, experimental features, and incomplete functionality. Use only for development testing.
+
+            Please report any crashes, bugs, or unexpected behavior.
+
+            ## 📦 Available Builds
+
+            - **Dev**: Full dev build with all components (universal APK, runs on every architecture).  
+            - **Dev32**: Dev build without FFmpeg (universal APK, runs on every architecture).
+
+            > ℹ️ The Dev build bundles FFmpeg, which is why it's bigger. The "Dev32" build drops FFmpeg. All builds are universal APKs and run on every architecture.
+
+            > ⚖️ **Why is the Dev build bigger?** The *only* difference between Dev (≈ 140 MB) and Dev32 (≈ 62 MB) is **FFmpeg**: ≈ 77 MB of native audio libraries bundled for every architecture. It is **not** used for regular playback, streaming or downloads: it only powers **Media Export** and the in-app **Metadata Editor**. **Dev32** drops FFmpeg to stay small and doesn't include those two features. The rest (≈ 62 MB) is the code and resources inherited from upstream, trimmed gradually by a single maintainer. [Full explanation](https://github.com/N-Zik-Group/N-Zik#why-are-the-full-builds-so-big-ffmpeg)
+
+            ## 🔄 Features
+
+            - 🔧 Built from the latest code commits
+            - ⚡ Latest features and improvements (unstable)
+            - 🐛 May contain bugs and experimental code
+            - 📝 Auto-update is **enabled** (dev builds auto-update to latest dev version)
+
+            ## 🔄 Update Policy
+
+            - 🔴 **Dev & Dev32 Builds (`com.nevar.nzik.dev`)**
+              - **Separate APK:** Installs alongside Stable/Beta as a distinct app (different application ID).
+              - **Default:** Auto-update is **enabled by default**.
+              - **User options:**
+                - You can **disable auto update** in **Settings > About > Auto update enabled**.
+              - **Behavior:**
+                - Dev builds auto-update to the latest **Dev** release only.
+                - Does **not** receive Stable or Beta updates.
+                - Does **not** interfere with your Stable or Beta installation.
+              - ⚠️ **Note:** This build is for testing and development only. May contain bugs and experimental features.
+
+            ## 🔗 Download & Info
+
+            - 📥 **Dev APK:** https://github.com/${{ github.repository }}/releases/download/v${{ needs.versioning.outputs.downstream }}-dev-${{ needs.build_time.outputs.date }}/N-Zik-dev.apk
+            - 📥 **Dev32 APK:** https://github.com/${{ github.repository }}/releases/download/v${{ needs.versioning.outputs.downstream }}-dev-${{ needs.build_time.outputs.date }}/N-Zik-dev32.apk
+            - 🚀 **Release page:** <https://github.com/${{ github.repository }}/releases/tag/v${{ needs.versioning.outputs.downstream }}-dev-${{ needs.build_time.outputs.date }}>
+        run: |
+          jq -n \
+            --arg content "$CONTENT" \
+            --arg username "N-Zik Dev" \
+            --arg avatar "https://raw.githubusercontent.com/N-Zik-Group/N-Zik/main/assets/discord/fallback_app.png" \
+            --arg desc "$DESCRIPTION" \
+            '{
+              content: $content,
+              username: $username,
+              avatar_url: $avatar,
+              embeds: [{
+                color: 16776960,
+                description: $desc,
+                footer: {
+                  text: "N-Zik DEV • Testing & Development Snapshot",
+                  icon_url: $avatar
+                }
+              }]
+            }' > payload.json
+
+          curl -X POST -H "Content-Type: application/json" -d @payload.json $WEBHOOK_URL

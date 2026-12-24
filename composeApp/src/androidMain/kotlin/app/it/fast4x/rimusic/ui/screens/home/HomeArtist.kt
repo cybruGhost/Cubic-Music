@@ -30,7 +30,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,7 +45,6 @@ import app.it.fast4x.rimusic.Database
 import app.it.fast4x.rimusic.colorPalette
 import app.it.fast4x.rimusic.enums.ArtistsType
 import app.it.fast4x.rimusic.enums.FilterBy
-import app.it.fast4x.rimusic.enums.NavigationBarPosition
 import app.it.fast4x.rimusic.enums.UiType
 import app.it.fast4x.rimusic.extensions.youtubelogin.YouTubeSessionStore
 import app.it.fast4x.rimusic.extensions.youtubelogin.YtmSessionApi
@@ -74,13 +72,11 @@ import app.it.fast4x.rimusic.utils.autoSyncToolbutton
 import app.it.fast4x.rimusic.utils.autosyncKey
 import app.it.fast4x.rimusic.utils.disableScrollingTextKey
 import app.it.fast4x.rimusic.utils.filterByKey
-import app.it.fast4x.rimusic.utils.importYTMSubscribedChannels
 import app.it.fast4x.rimusic.utils.rememberPreference
 import app.it.fast4x.rimusic.utils.semiBold
 import app.it.fast4x.rimusic.utils.showFloatingIconKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import app.kreate.android.me.knighthat.component.Sort
 import app.kreate.android.me.knighthat.component.tab.Search
@@ -103,7 +99,6 @@ fun HomeArtists(
     val lazyGridState = rememberLazyGridState()
     val (colorPalette, typography) = LocalAppearance.current
     val menuState = LocalMenuState.current
-    val coroutineScope = rememberCoroutineScope()
 
     // Settings
     var artistType by rememberPreference(artistTypeKey, ArtistsType.Favorites )
@@ -157,46 +152,44 @@ fun HomeArtists(
             it.id.isNotBlank() && (it.name?.contains( search.inputValue, true ) ?: false)
         }.distinctBy { it.id.trim() }
     }
-    if (items.any{it.thumbnailUrl == null}) {
-        LaunchedEffect(items) {
-            withContext(Dispatchers.IO) {
-                val session = YouTubeSessionStore.applyCurrentSession()
-                items.asSequence()
-                    .filter { it.thumbnailUrl == null }
-                    .map { artist -> artist to artist.id.trim() }
-                    .filter { (_, artistId) -> artistId.isNotBlank() }
-                    .distinctBy { (_, artistId) -> artistId }
-                    .forEach { (artist, artistId) ->
-                    coroutineScope.launch(Dispatchers.IO) {
-                        val apiArtist = runCatching {
-                            session
-                                ?.takeIf { it.cookie.isNotBlank() }
-                                ?.let {
-                                    YtmSessionApi.fetchArtist(
-                                        cookies = it.cookie,
-                                        artistId = artistId,
-                                        authUser = it.authUser.ifBlank { null },
-                                        pageId = it.pageId.ifBlank { null }
-                                    ).getOrNull()
-                                }
-                                ?: YtmSessionApi.fetchArtist("", artistId, guest = true).getOrNull()
-                        }.getOrNull()
-                        val artistThumbnail = apiArtist
-                            ?.thumbnailUrl
-                            ?.ifBlank { apiArtist.thumbnail }
-                            ?.takeIf { it.isNotBlank() }
-                        Database.asyncTransaction {
-                            if (artistThumbnail != null) {
-                                artistTable.update(
-                                    artist.copy(
-                                        name = artist.name ?: apiArtist?.name,
-                                        thumbnailUrl = artistThumbnail
-                                    )
-                                )
-                            }
+    LaunchedEffect(items.isNotEmpty()) {
+        if (items.isEmpty()) return@LaunchedEffect
+        val missingArtists = items.asSequence()
+            .filter { it.thumbnailUrl.isNullOrBlank() && it.id.isNotBlank() }
+            .distinctBy { it.id.trim() }
+            .take(12)
+            .toList()
+        if (missingArtists.isEmpty()) return@LaunchedEffect
+
+        withContext(Dispatchers.IO) {
+            val session = YouTubeSessionStore.applyCurrentSession()
+            missingArtists.forEach { artist ->
+                val apiArtist = runCatching {
+                    session
+                        ?.takeIf { it.cookie.isNotBlank() }
+                        ?.let {
+                            YtmSessionApi.fetchArtist(
+                                cookies = it.cookie,
+                                artistId = artist.id.trim(),
+                                authUser = it.authUser.ifBlank { null },
+                                pageId = it.pageId.ifBlank { null }
+                            ).getOrNull()
                         }
-                    }
+                        ?: YtmSessionApi.fetchArtist("", artist.id.trim(), guest = true).getOrNull()
+                }.getOrNull()
+                val thumbnail = apiArtist
+                    ?.thumbnailUrl
+                    ?.ifBlank { apiArtist.thumbnail }
+                    ?.takeIf(String::isNotBlank)
+                if (thumbnail != null) {
+                    Database.artistTable.update(
+                        artist.copy(
+                            name = artist.name ?: apiArtist?.name,
+                            thumbnailUrl = thumbnail
+                        )
+                    )
                 }
+                delay(150L)
             }
         }
     }
@@ -205,36 +198,34 @@ fun HomeArtists(
     var justSynced by rememberSaveable { mutableStateOf(!doAutoSync) }
 
     var refreshing by remember { mutableStateOf(false) }
-    val refreshScope = rememberCoroutineScope()
-
     val sync = autoSyncToolbutton(R.string.autosync_channels) {
-        refreshScope.launch(Dispatchers.IO) {
-            refreshing = true
-            justSynced = false
-            val synced = importYTMSubscribedChannels()
+        if (refreshing) return@autoSyncToolbutton
+        refreshing = true
+        justSynced = false
+        app.it.fast4x.rimusic.utils.requestYtmArtistsSync(force = true) { synced ->
             justSynced = synced
             if (!synced) Toaster.i("No new YouTube Music artists were synced")
-            delay(500)
             refreshing = false
         }
     }
 
     fun refresh() {
         if (refreshing) return
-        refreshScope.launch(Dispatchers.IO) {
-            refreshing = true
-            justSynced = false
-            importYTMSubscribedChannels()
-            justSynced = true
-            delay(500)
+        refreshing = true
+        justSynced = false
+        app.it.fast4x.rimusic.utils.requestYtmArtistsSync(force = true) { synced ->
+            justSynced = synced
             refreshing = false
         }
     }
 
     // START: Import YTM subscribed channels
     LaunchedEffect(justSynced, doAutoSync) {
-        if (!justSynced && importYTMSubscribedChannels())
-                justSynced = true
+        if (!justSynced) {
+            app.it.fast4x.rimusic.utils.requestYtmArtistsSync { synced ->
+                if (synced) justSynced = true
+            }
+        }
     }
 
     PullToRefreshBox(

@@ -87,7 +87,7 @@ fun RewindTopSongsCard(
                         rank = index + 1,
                         title = song.song.cleanTitle(),
                         subtitle = firstNonBlank(song.song.cleanArtistsText(), "Unknown artist"),
-                        meta = "${formatRewindNumber(song.playCount.toLong())} plays",
+                        meta = "${formatRewindNumber(song.minutes)} min",
                         imageUrl = song.song.thumbnailUrl,
                         foreground = RewindInk,
                         accent = if (index == 0) RewindPink else RewindInk,

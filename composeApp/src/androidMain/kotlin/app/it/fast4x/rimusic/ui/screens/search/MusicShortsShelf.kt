@@ -76,6 +76,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -104,11 +105,15 @@ import app.kreate.android.me.knighthat.coil.ImageCacheFactory
 import app.kreate.android.me.knighthat.coil.resolveArtworkUrl
 import app.kreate.android.me.knighthat.coil.thumbnail
 import app.kreate.android.me.knighthat.utils.PropUtils
-import app.kreate.android.service.getInnertubePlayerFormatUrl
+import app.kreate.android.service.BoundedDownloadDataSource
+import app.kreate.android.service.ResolvedVideoStream
 import app.kreate.android.service.getInnertubeVideoStream
+import app.kreate.android.service.invalidateInnertubeVideoStream
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -118,6 +123,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
+import timber.log.Timber
 
 private object ReelCommentsCache {
     private const val MAX_ENTRIES = 24
@@ -144,6 +150,9 @@ private object ReelCommentsCache {
 
     @Synchronized
     fun put(videoId: String, response: CommentResponse) {
+        // A transient network/service failure must never become a ten-minute
+        // "no comments" cache entry.
+        if (response.errorMessage != null) return
         entries[videoId] = Entry(response, System.currentTimeMillis())
         while (entries.size > MAX_ENTRIES) {
             entries.entries.iterator().run {
@@ -173,6 +182,62 @@ private object ReelCommentsCache {
 private const val SHORT_STREAM_TIMEOUT_MS = 20_000L
 private const val MAX_SHORT_STREAM_RETRIES = 1
 
+private data class CubicBitsStreamKey(
+    val videoId: String,
+    val audioQuality: AudioQualityFormat,
+    val connectionMetered: Boolean,
+)
+
+/** Shares an in-flight lookup and quietly prepares the next cards after the active one starts. */
+private object CubicBitsStreamPrefetcher {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val pending = ConcurrentHashMap<CubicBitsStreamKey, Deferred<ResolvedVideoStream?>>()
+
+    private fun start(key: CubicBitsStreamKey): Deferred<ResolvedVideoStream?> = synchronized(pending) {
+        pending[key] ?: scope.async {
+            withTimeoutOrNull(SHORT_STREAM_TIMEOUT_MS) {
+                runCatching {
+                    getInnertubeVideoStream(
+                        videoId = key.videoId,
+                        audioQualityFormat = key.audioQuality,
+                        connectionMetered = key.connectionMetered,
+                        includeAudio = true,
+                    )
+                }.onFailure { error ->
+                    Timber.w(error, "Cubic Bits prefetch unavailable for %s", key.videoId)
+                }.getOrNull()
+            }
+        }.also { request ->
+            pending[key] = request
+            request.invokeOnCompletion { pending.remove(key, request) }
+        }
+    }
+
+    fun prefetch(
+        videoId: String,
+        audioQuality: AudioQualityFormat,
+        connectionMetered: Boolean,
+    ) {
+        val id = videoId.trim().takeIf { it.isYouTubeVideoId() } ?: return
+        start(CubicBitsStreamKey(id, audioQuality, connectionMetered))
+    }
+
+    suspend fun resolve(
+        videoId: String,
+        audioQuality: AudioQualityFormat,
+        connectionMetered: Boolean,
+    ): ResolvedVideoStream? {
+        val id = videoId.trim().takeIf { it.isYouTubeVideoId() } ?: return null
+        return start(CubicBitsStreamKey(id, audioQuality, connectionMetered)).await()
+    }
+
+    fun invalidate(videoId: String) {
+        pending.keys.filter { it.videoId == videoId }.forEach { key ->
+            pending.remove(key)?.cancel()
+        }
+    }
+}
+
 private fun YtmHomeSectionItem.musicShortArtworkUrl(size: Int = 1280): String? {
     val mediaId = videoId.trim().ifBlank { id.trim() }
     return resolveArtworkUrl(
@@ -201,19 +266,40 @@ internal fun MusicShortsShelf(
     isLoading: Boolean,
     onOpenFeed: (YtmHomeSectionItem) -> Unit,
 ) {
+    val audioQualityFormat by rememberPreference(audioQualityFormatKey, AudioQualityFormat.Auto)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 8.dp, bottom = 16.dp),
     ) {
-        Text(
-            text = stringResource(R.string.music_shorts_title),
-            color = colorPalette().text,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.sp,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.music_shorts_title),
+                color = colorPalette().text,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.4).sp,
+            )
+            Text(
+                text = "BITS",
+                color = Color.White,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color(0xFF7C5CFC), Color(0xFFE849A2))
+                        )
+                    )
+                    .padding(horizontal = 9.dp, vertical = 5.dp),
+            )
+        }
         Text(
             text = stringResource(R.string.music_shorts_subtitle),
             color = colorPalette().textSecondary,
@@ -248,14 +334,23 @@ internal fun MusicShortsShelf(
             items(items = items, key = { it.videoId.ifBlank { it.id } }) { item ->
                 Column(
                     modifier = Modifier
-                        .width(142.dp)
-                        .clickable { onOpenFeed(item) },
+                        .width(154.dp)
+                        .clickable {
+                            val mediaId = item.videoId.trim().ifBlank { item.id.trim() }
+                            CubicBitsStreamPrefetcher.prefetch(
+                                videoId = mediaId,
+                                audioQuality = audioQualityFormat,
+                                connectionMetered = false,
+                            )
+                            onOpenFeed(item)
+                        },
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(9f / 16f)
-                            .clip(RoundedCornerShape(8.dp))
+                            .shadow(10.dp, RoundedCornerShape(20.dp), clip = false)
+                            .clip(RoundedCornerShape(20.dp))
                             .background(colorPalette().background1),
                     ) {
                         ImageCacheFactory.AsyncImage(
@@ -269,30 +364,48 @@ internal fun MusicShortsShelf(
                                 .fillMaxSize()
                                 .background(
                                     Brush.verticalGradient(
-                                        listOf(Color.Transparent, Color.Transparent, Color.Black.copy(alpha = 0.72f))
+                                        listOf(
+                                            Color.White.copy(alpha = 0.08f),
+                                            Color.Transparent,
+                                            Color.Black.copy(alpha = 0.88f),
+                                        )
                                     )
                                 )
                         )
+                        Column(
+                            modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text(
+                                text = item.title,
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                lineHeight = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = item.artistsText.ifBlank { item.subtitle },
+                                color = Color.White.copy(alpha = 0.70f),
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         Text(
-                            text = item.title,
+                            text = stringResource(R.string.music_shorts_sample),
                             color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Black,
                             modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(10.dp),
+                                .align(Alignment.TopStart)
+                                .padding(10.dp)
+                                .clip(RoundedCornerShape(100.dp))
+                                .background(Color.Black.copy(alpha = 0.48f))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
                         )
                     }
-                    Text(
-                        text = item.artistsText.ifBlank { item.subtitle },
-                        color = colorPalette().textSecondary,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
                 }
             }
         }
@@ -325,15 +438,26 @@ internal fun MusicShortsFeed(
     val latestClose by rememberUpdatedState(onClose)
     val latestPlayFullSong by rememberUpdatedState(onPlayFullSong)
     val latestAddToPlaylist by rememberUpdatedState(onAddToPlaylist)
-    val progressiveMediaSourceFactory = remember(context) {
-        ProgressiveMediaSource.Factory(context.okHttpDataSourceFactory)
+    val previewDataSourceFactory = remember(context) {
+        val upstreamFactory = context.okHttpDataSourceFactory
+        DataSource.Factory {
+            // The resolver probes a finite byte range. Keep playback requests bounded too,
+            // while exposing a continuous stream to ExoPlayer.
+            BoundedDownloadDataSource(
+                upstream = upstreamFactory.createDataSource(),
+                resolve = { it },
+            )
+        }
+    }
+    val progressiveMediaSourceFactory = remember(previewDataSourceFactory) {
+        ProgressiveMediaSource.Factory(previewDataSourceFactory)
     }
     val videoPlayer = remember(context) {
         ExoPlayer.Builder(context.applicationContext)
             .setRenderersFactory(
                 DefaultRenderersFactory(context.applicationContext).setEnableDecoderFallback(true)
             )
-            .setMediaSourceFactory(DefaultMediaSourceFactory(context.okHttpDataSourceFactory))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(previewDataSourceFactory))
             .build()
             .apply {
                 repeatMode = Player.REPEAT_MODE_OFF
@@ -350,6 +474,7 @@ internal fun MusicShortsFeed(
     val activeItem = items[activeIndex]
     val activeMediaId = activeItem.videoId.trim().ifBlank { activeItem.id.trim() }
     var videoLoadAttempt by remember(activeMediaId) { mutableStateOf(0) }
+    var previewStreamUrl by remember(activeMediaId) { mutableStateOf<String?>(null) }
     var previewElapsedMs by remember(activeMediaId) { mutableLongStateOf(0L) }
     var advanceInFlight by remember(activeMediaId) { mutableStateOf(false) }
     var advanceWhenLoaded by remember(activeMediaId) { mutableStateOf(false) }
@@ -409,34 +534,26 @@ internal fun MusicShortsFeed(
         videoGeneration = generation
         loadingVideo = true
         videoError = false
+        previewStreamUrl = null
         pausedByUser = false
         commentsVideoId = null
         runCatching {
             videoPlayer.stop()
             videoPlayer.clearMediaItems()
         }
-        val resolvedStreams = withContext(Dispatchers.IO) {
+        val stream = withContext(Dispatchers.IO) {
             withTimeoutOrNull(SHORT_STREAM_TIMEOUT_MS) {
-                coroutineScope {
-                    val videoDeferred = async {
-                        runCatching { getInnertubeVideoStream(activeMediaId) }.getOrNull()
-                    }
-                    val audioDeferred = async {
-                        runCatching {
-                            getInnertubePlayerFormatUrl(
-                                videoId = activeMediaId,
-                                audioQualityFormat = audioQualityFormat,
-                                connectionMetered = false,
-                            )
-                        }.getOrNull()
-                    }
-                    videoDeferred.await() to audioDeferred.await()
-                }
+                runCatching {
+                    CubicBitsStreamPrefetcher.resolve(
+                        videoId = activeMediaId,
+                        audioQuality = audioQualityFormat,
+                        connectionMetered = false,
+                    )
+                }.getOrNull()
             }
         }
         if (generation != videoGeneration) return@LaunchedEffect
-        val stream = resolvedStreams?.first
-        val audioUrl = resolvedStreams?.second
+        val audioUrl = stream?.audioUrl
         if (stream == null || audioUrl == null) {
             if (videoLoadAttempt < MAX_SHORT_STREAM_RETRIES) {
                 delay(750L * (videoLoadAttempt + 1L))
@@ -448,6 +565,7 @@ internal fun MusicShortsFeed(
             return@LaunchedEffect
         }
 
+        previewStreamUrl = stream.url
         val videoMediaItem = MediaItem.Builder()
             .setMediaId(activeMediaId)
             .setUri(stream.url)
@@ -457,6 +575,7 @@ internal fun MusicShortsFeed(
         val audioMediaItem = MediaItem.Builder()
             .setMediaId("$activeMediaId:audio")
             .setUri(audioUrl)
+            .apply { stream.audioMimeType?.let { setMimeType(it) } }
             .build()
         val audioSource = progressiveMediaSourceFactory.createMediaSource(audioMediaItem)
         videoPlayer.setMediaSource(
@@ -466,6 +585,17 @@ internal fun MusicShortsFeed(
         videoPlayer.prepare()
         videoPlayer.playWhenReady = true
         loadingVideo = false
+    }
+
+    LaunchedEffect(activeIndex, items.size, audioQualityFormat, loadingVideo, videoError) {
+        if (loadingVideo || videoError) return@LaunchedEffect
+        items.drop(activeIndex + 1).take(2).forEach { item ->
+            CubicBitsStreamPrefetcher.prefetch(
+                videoId = item.videoId.trim().ifBlank { item.id.trim() },
+                audioQuality = audioQualityFormat,
+                connectionMetered = false,
+            )
+        }
     }
 
     // Start comments alongside stream resolution so opening the sheet never waits on playback.
@@ -607,8 +737,11 @@ internal fun MusicShortsFeed(
                     }
                 },
                 onOpenComments = { commentsVideoId = itemId },
-                onPlaybackError = {
+                onPlaybackError = { error ->
                     if (page == pagerState.currentPage) {
+                        Timber.w(error, "Cubic Bits preview failed for %s on attempt %d", activeMediaId, videoLoadAttempt + 1)
+                        CubicBitsStreamPrefetcher.invalidate(activeMediaId)
+                        invalidateInnertubeVideoStream(activeMediaId, previewStreamUrl)
                         if (videoLoadAttempt < MAX_SHORT_STREAM_RETRIES) {
                             videoLoadAttempt += 1
                         } else {
@@ -732,7 +865,7 @@ private fun MusicShortVideoPage(
     onTogglePlayback: () -> Unit,
     onToggleLike: () -> Unit,
     onOpenComments: () -> Unit,
-    onPlaybackError: () -> Unit,
+    onPlaybackError: (PlaybackException) -> Unit,
     onPlayFullSong: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onShare: () -> Unit,
@@ -757,7 +890,7 @@ private fun MusicShortVideoPage(
                 isActuallyPlaying = isPlaying
             }
 
-            override fun onPlayerError(error: PlaybackException) = latestPlaybackError()
+            override fun onPlayerError(error: PlaybackException) = latestPlaybackError(error)
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
@@ -787,7 +920,7 @@ private fun MusicShortVideoPage(
     }
 
     val progress = (positionMs.toFloat() / 45_000f).coerceIn(0f, 1f)
-    val mediaShape = RoundedCornerShape(24.dp)
+    val mediaShape = RoundedCornerShape(28.dp)
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         ImageCacheFactory.AsyncImage(
@@ -816,19 +949,19 @@ private fun MusicShortVideoPage(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
-                .padding(top = 78.dp)
-                .fillMaxWidth(0.82f)
-                .aspectRatio(0.84f)
+                .padding(top = 64.dp)
+                .fillMaxWidth(0.90f)
+                .aspectRatio(9f / 14.5f)
                 .shadow(
-                    elevation = 22.dp,
+                    elevation = 28.dp,
                     shape = mediaShape,
                     clip = false,
                     ambientColor = Color(0xFFB96CFF).copy(alpha = 0.30f),
                     spotColor = Color(0xFF6EDBFF).copy(alpha = 0.26f),
                 )
                 .clip(mediaShape)
-                .background(Color.White.copy(alpha = 0.10f))
-                .border(1.dp, Color.White.copy(alpha = 0.30f), mediaShape),
+                .background(Color.White.copy(alpha = 0.08f))
+                .border(1.dp, Color.White.copy(alpha = 0.24f), mediaShape),
         ) {
             ImageCacheFactory.AsyncImage(
                 thumbnailUrl = artworkUrl,
@@ -1079,16 +1212,21 @@ private fun ReelCommentsSheet(
     var continuation by remember(videoId) { mutableStateOf(cachedPage?.continuation) }
     var loading by remember(videoId) { mutableStateOf(cachedPage == null) }
     var loadingMore by remember(videoId) { mutableStateOf(false) }
+    var errorMessage by remember(videoId) { mutableStateOf<String?>(null) }
+    var retryVersion by remember(videoId) { mutableStateOf(0) }
 
-    LaunchedEffect(videoId) {
+    LaunchedEffect(videoId, retryVersion) {
         if (cachedPage != null) {
             onLoadedCount(comments.size)
             return@LaunchedEffect
         }
         loading = true
+        errorMessage = null
         val response = ReelCommentsCache.firstPage(videoId)
         comments = response?.comments.orEmpty().distinctBy(::reelCommentStableId)
         continuation = response?.continuation
+        errorMessage = response?.errorMessage
+            ?: if (response == null) "Comments are temporarily unavailable. Check your connection and retry." else null
         loading = false
         onLoadedCount(comments.size)
     }
@@ -1136,6 +1274,24 @@ private fun ReelCommentsSheet(
                     contentAlignment = Alignment.Center,
                 ) {
                     CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp)
+                }
+
+                errorMessage != null -> Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(220.dp)
+                        .padding(horizontal = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = errorMessage.orEmpty(),
+                        color = Color.White.copy(alpha = 0.68f),
+                        fontSize = 14.sp,
+                    )
+                    TextButton(onClick = { retryVersion++ }) {
+                        Text(text = "Retry", color = Color(0xFFB96CFF))
+                    }
                 }
 
                 comments.isEmpty() -> Box(

@@ -24,6 +24,7 @@ import app.kreate.android.me.knighthat.coil.ImageCacheFactory
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -63,6 +64,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -99,6 +101,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.ExperimentalTextApi
@@ -152,15 +155,24 @@ import app.it.fast4x.rimusic.enums.BackgroundProgress
 import app.it.fast4x.rimusic.enums.CarouselSize
 import app.it.fast4x.rimusic.enums.ColorPaletteMode
 import app.it.fast4x.rimusic.enums.NavRoutes
+import app.it.fast4x.rimusic.ui.screens.settings.SettingsAssistantNavigation
 import app.it.fast4x.rimusic.enums.PlayerBackgroundColors
 import app.it.fast4x.rimusic.enums.PlayerType
 import app.it.fast4x.rimusic.enums.PlayerSurfaceStyle
+import app.it.fast4x.rimusic.ui.screens.playerx.ITuneMusicPlayer
+import app.it.fast4x.rimusic.ui.screens.playerx.CubicPlayerBridge
+import app.it.fast4x.rimusic.ui.screens.playerx.CubicPlayerOptionsDialog
+import app.it.fast4x.rimusic.ui.screens.playerx.CubicTrackDetailsDialog
+import app.it.fast4x.rimusic.ui.screens.playerx.PlayerToolMode
+import app.it.fast4x.rimusic.ui.screens.playerx.PlayerToolsDialog
 import app.it.fast4x.rimusic.enums.QueueLoopType
 import app.it.fast4x.rimusic.enums.QueueType
 import app.it.fast4x.rimusic.enums.SwipeAnimationNoThumbnail
 import app.it.fast4x.rimusic.enums.ThumbnailCoverType
 import app.it.fast4x.rimusic.enums.ThumbnailRoundness
 import app.it.fast4x.rimusic.enums.ThumbnailType
+import app.it.fast4x.rimusic.radio.OnlineRadioController
+import app.it.fast4x.rimusic.radio.RADIO_MEDIA_ID_PREFIX
 import app.it.fast4x.rimusic.models.Info
 import app.it.fast4x.rimusic.models.ui.toUiMedia
 import app.it.fast4x.rimusic.service.modern.isLocal
@@ -173,14 +185,11 @@ import app.it.fast4x.rimusic.ui.components.themed.ConfirmationDialog
 import app.it.fast4x.rimusic.ui.components.themed.DefaultDialog
 import app.it.fast4x.rimusic.ui.components.themed.IconButton
 import app.it.fast4x.rimusic.ui.components.themed.NowPlayingSongIndicator
+import app.it.fast4x.rimusic.ui.components.themed.AddToPlaylistPlayerMenu
 import app.it.fast4x.rimusic.ui.components.themed.PlayerMenu
 import app.it.fast4x.rimusic.ui.components.themed.RotateThumbnailCoverAnimationModern
 import app.it.fast4x.rimusic.ui.components.themed.SecondaryTextButton
 import app.it.fast4x.rimusic.ui.components.themed.SleepTimerDialog
-import org.json.JSONArray
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
 import app.it.fast4x.rimusic.ui.components.themed.ThumbnailOffsetDialog
 import app.it.fast4x.rimusic.ui.components.themed.animateBrushRotation
 import app.it.fast4x.rimusic.ui.styling.Dimensions
@@ -189,7 +198,6 @@ import app.it.fast4x.rimusic.ui.styling.dynamicColorPaletteOf
 import app.it.fast4x.rimusic.ui.styling.favoritesOverlay
 import app.it.fast4x.rimusic.utils.DisposableListener
 import app.it.fast4x.rimusic.utils.SearchYoutubeEntity
-import app.it.fast4x.rimusic.utils.SecureApiConfig
 import app.it.fast4x.rimusic.utils.playerVideoModeActiveKey
 import app.it.fast4x.rimusic.utils.VerticalfadingEdge2
 import app.it.fast4x.rimusic.utils.VinylSizeKey
@@ -332,6 +340,21 @@ private fun safeProgressFraction(positionMs: Long, durationMs: Long): Float {
     return (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
 }
 
+@UnstableApi
+private fun toggleLikeForPlayer(item: MediaItem?) {
+    item ?: return
+    if (item.mediaId.startsWith(RADIO_MEDIA_ID_PREFIX)) {
+        OnlineRadioController.state.value.currentStation
+            ?.takeIf { "$RADIO_MEDIA_ID_PREFIX${it.uuid}" == item.mediaId }
+            ?.let(OnlineRadioController::toggleFavorite)
+        return
+    }
+    Database.asyncTransaction {
+        insertIgnore(item)
+        songTable.toggleLike(item.mediaId)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @ExperimentalTextApi
 @SuppressLint("SuspiciousIndentation", "RememberReturnType", "NewApi")
@@ -434,7 +457,8 @@ private fun PlayerContent(
     if (binder.player.currentTimeline.windowCount == 0) return
 
     val displayedPlayerState = rememberDisplayedPlayerState(binder)
-    val crossfadeEnabled by rememberPreference(crossfadeEnabledKey, false)
+    val crossfadeState by binder.service.crossfadeState.collectAsState()
+    val crossfadeEnabled by rememberPreference(crossfadeEnabledKey, true)
     val shouldBePlaying = displayedPlayerState.shouldBePlaying
 
     // ── FIX 3: isBuffering comes from the single source of truth (DisplayState),
@@ -484,6 +508,16 @@ private fun PlayerContent(
         if (shouldRememberLyricsState) {
             savedLyricsState = isShowingLyrics
             if (isShowingLyrics) isShowingVisualizer = false
+        }
+    }
+
+    // Ring owns an embedded iTune lyrics screen; route restored/shared lyric requests there
+    // instead of allowing the generic Cubic Lyrics overlay to replace the selected player.
+    LaunchedEffect(playerSurfaceStyle, isShowingLyrics) {
+        if (playerSurfaceStyle == PlayerSurfaceStyle.Ring && isShowingLyrics) {
+            CubicPlayerBridge.lyricsOpen = true
+            isShowingLyrics = false
+            isShowingVisualizer = false
         }
     }
 
@@ -557,6 +591,7 @@ private fun PlayerContent(
                 playbackErrorMessage = null
                 lastPlaybackErrorBannerKey = null
                 lastPlaybackErrorBannerMs = 0L
+                mediaItems = binder.player.currentTimeline.mediaItems
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -568,6 +603,18 @@ private fun PlayerContent(
 
             override fun onTimelineChanged(timeline: Timeline, reason: Int) {
                 mediaItems = timeline.mediaItems
+            }
+
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (
+                    events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) ||
+                    events.contains(Player.EVENT_TIMELINE_CHANGED) ||
+                    events.contains(Player.EVENT_POSITION_DISCONTINUITY) ||
+                    events.contains(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED) ||
+                    events.contains(Player.EVENT_REPEAT_MODE_CHANGED)
+                ) {
+                    mediaItems = player.currentTimeline.mediaItems
+                }
             }
 
             override fun onPlayerError(playbackException: PlaybackException) {
@@ -699,80 +746,9 @@ private fun PlayerContent(
                                 }
                             }
 
-                        if (!isNetworkAvailable(context)) break
-
-                        val videoPage = runCatching {
-                            Innertube.searchPage(
-                                body = SearchBody(query = query, params = Innertube.SearchFilter.Video.value),
-                                fromMusicShelfRendererContent = { content -> Innertube.VideoItem.from(content) }
-                            )?.getOrNull()
-                        }.getOrNull()
-
-                        videoPage?.items
-                            ?.filterIsInstance<Innertube.VideoItem>()
-                            ?.forEach { item ->
-                                if (item.key.isBlank() || item.key == currentMediaId) return@forEach
-                                val score = scoreCandidate(
-                                    candidateTitle = item.info?.name.orEmpty(),
-                                    candidateArtist = item.authors?.joinToString(", ") { it.name.orEmpty() }.orEmpty()
-                                )
-                                if (score > (bestCandidate?.second ?: Int.MIN_VALUE)) {
-                                    bestCandidate = item.asMediaItem to score
-                                }
-                            }
                     }
 
-                    bestCandidate?.takeIf { it.second >= 70 }?.let { return it.first }
-
-                    for (query in queries) {
-                        if (!isNetworkAvailable(context)) break
-
-                        val encodedQuery = URLEncoder.encode(query, "UTF-8")
-                        val result = runCatching {
-                            val connection = URL("${SecureApiConfig.resolveOmadaSearchApi()}?q=$encodedQuery")
-                                .openConnection() as HttpURLConnection
-                            connection.requestMethod = "GET"
-                            connection.connectTimeout = 8000
-                            connection.readTimeout = 8000
-
-                            if (connection.responseCode != HttpURLConnection.HTTP_OK) return@runCatching null
-
-                            val response = connection.inputStream.bufferedReader().use { it.readText() }
-                            val results = JSONArray(response)
-
-                            var found: MediaItem? = null
-                            for (index in 0 until results.length()) {
-                                val item = results.optJSONObject(index) ?: continue
-                                if (item.optString("type") != "video") continue
-                                val candidateVideoId = item.optString("videoId").trim()
-                                if (candidateVideoId.isBlank() || candidateVideoId == currentMediaId) continue
-                                val score = scoreCandidate(
-                                    candidateTitle = item.optString("title"),
-                                    candidateArtist = item.optString("author")
-                                )
-                                if (score < 60) continue
-                                val metadata = MediaMetadata.Builder()
-                                    .setTitle(currentItem.mediaMetadata.title)
-                                    .setArtist(currentItem.mediaMetadata.artist)
-                                    .setAlbumTitle(currentItem.mediaMetadata.albumTitle)
-                                    .setArtworkUri(currentItem.mediaMetadata.artworkUri?.toString()?.toUri())
-                                    .setExtras(currentItem.mediaMetadata.extras)
-                                    .build()
-                                found = MediaItem.Builder()
-                                    .setMediaId(candidateVideoId)
-                                    .setUri(candidateVideoId)
-                                    .setCustomCacheKey(candidateVideoId)
-                                    .setMediaMetadata(metadata)
-                                    .build()
-                                break
-                            }
-                            found
-                        }.getOrNull()
-
-                        if (result != null) return result
-                    }
-
-                    return null
+                    return bestCandidate?.takeIf { it.second >= 70 }?.first
                 }
 
                 val replacementItem = withContext(Dispatchers.IO) {
@@ -819,6 +795,15 @@ private fun PlayerContent(
 
     val displayedPositionAndDuration = displayedPlayerState.position to displayedPlayerState.duration
     val mediaItem = displayedPlayerState.mediaItem ?: return
+    val isOnlineRadio = mediaItem.mediaId.startsWith(RADIO_MEDIA_ID_PREFIX)
+    val radioUiState by OnlineRadioController.state.collectAsState()
+    val isSongLikedInDatabase by remember(mediaItem.mediaId) {
+        if (isOnlineRadio) flowOf(false)
+        else Database.songTable.isLiked(mediaItem.mediaId).distinctUntilChanged()
+    }.collectAsState(false, Dispatchers.IO)
+    val isCurrentTrackLiked = if (isOnlineRadio) {
+        mediaItem.mediaId.removePrefix(RADIO_MEDIA_ID_PREFIX) in radioUiState.favoriteIds
+    } else isSongLikedInDatabase
     val downloadProgresses by MyDownloadHelper.progresses.collectAsState()
     val currentSongDownloadProgress = downloadProgresses[mediaItem.mediaId]
         ?.coerceIn(0f, 1f)
@@ -849,10 +834,15 @@ private fun PlayerContent(
     BackHandler(
         enabled = playerSurfaceStyle != PlayerSurfaceStyle.Standard && isShowingLyrics
     ) {
+        if (playerSurfaceStyle == PlayerSurfaceStyle.Ring) {
+            // Ring/iTune lyrics are also represented by the surface's embedded panel state.
+            // Clear both states so Back returns to the controls rather than an open lyrics panel.
+            CubicPlayerBridge.lyricsOpen = false
+        }
         isShowingLyrics = false
     }
 
-    fun showPlayerMenu() {
+    fun showLegacyPlayerMenu() {
         menuState.display {
             PlayerMenu(
                 navController = navController,
@@ -864,7 +854,117 @@ private fun PlayerContent(
                     isShowingSleepTimerDialog = true
                     menuState.hide()
                 },
-                disableScrollingText = disableScrollingText
+                disableScrollingText = disableScrollingText,
+                useITuneStyle = true,
+            )
+        }
+    }
+
+    fun openCurrentArtist() {
+        val artistId = mediaItem.mediaMetadata.extras?.getString("artistId")
+            ?.takeIf(String::isNotBlank)
+            ?: mediaItem.mediaMetadata.extras?.getStringArrayList("artistIds")
+                ?.firstOrNull { it.isNotBlank() }
+        val artistName = mediaItem.mediaMetadata.artist?.toString()
+            ?.substringBefore(',')?.trim().orEmpty()
+        if (artistId == null && artistName.isBlank()) return
+        menuState.hide()
+        onDismiss()
+        if (artistId != null) {
+            navController.navigate("${NavRoutes.artist.name}/${Uri.encode(artistId)}")
+        } else {
+            navController.navigate("${NavRoutes.search.name}?text=${Uri.encode(artistName)}")
+        }
+    }
+
+    fun showPlayerMenu() {
+        val track = CubicPlayerBridge.trackFor(mediaItem, liked = isCurrentTrackLiked)
+        menuState.display {
+            CubicPlayerOptionsDialog(
+                track = track,
+                artworkUrl = mediaItem.mediaMetadata.artworkUri?.toString(),
+                isDownloaded = isCurrentSongDownloaded,
+                downloadState = binder.service.currentSongStateDownload,
+                onDismiss = menuState::hide,
+                onPlayerMenu = {
+                    menuState.hide()
+                    showLegacyPlayerMenu()
+                },
+                onAudioQuality = {
+                    menuState.hide()
+                    onDismiss()
+                    SettingsAssistantNavigation.request(6)
+                    navController.navigate(NavRoutes.settings.name)
+                },
+                onArtist = ::openCurrentArtist,
+                onKeepScreenOn = {
+                    menuState.hide()
+                    onDismiss()
+                    SettingsAssistantNavigation.request(7)
+                    navController.navigate(NavRoutes.settings.name)
+                },
+                onDownload = { removeDownload ->
+                    if (isOnlineRadio) {
+                        "Live radio cannot be downloaded"
+                    } else if (removeDownload) {
+                        manageDownload(context, mediaItem, downloadState = true)
+                        "Download removed"
+                    } else if (!isNetworkAvailable(context)) {
+                        "Connect to the internet to download"
+                    } else {
+                        manageDownload(context, mediaItem, downloadState = false)
+                        "Added to download queue"
+                    }
+                },
+                onAddToPlaylist = {
+                    menuState.hide()
+                    menuState.display {
+                        AddToPlaylistPlayerMenu(
+                            navController = navController,
+                            binder = binder,
+                            mediaItem = mediaItem,
+                            onDismiss = menuState::hide,
+                            onClosePlayer = onDismiss,
+                        )
+                    }
+                },
+                onSnippet = {
+                    menuState.hide()
+                    menuState.display {
+                        PlayerToolsDialog(
+                            track = track,
+                            mode = PlayerToolMode.SNIPPET,
+                            onDismiss = menuState::hide,
+                        )
+                    }
+                },
+                onTrackDetails = {
+                    menuState.hide()
+                    menuState.display {
+                        CubicTrackDetailsDialog(
+                            track = track,
+                            durationMs = displayedPositionAndDuration.second,
+                            onDismiss = menuState::hide,
+                        )
+                    }
+                },
+                onOpenLyrics = {
+                    menuState.hide()
+                    if (playerSurfaceStyle == PlayerSurfaceStyle.Ring) {
+                        CubicPlayerBridge.lyricsOpen = true
+                    } else {
+                        isShowingLyrics = true
+                        isShowingVisualizer = false
+                    }
+                },
+                onSleepTimer = {
+                    menuState.hide()
+                    isShowingSleepTimerDialog = true
+                },
+                isFavorite = isCurrentTrackLiked,
+                onFavorite = {
+                    toggleLikeForPlayer(mediaItem)
+                },
             )
         }
     }
@@ -1101,7 +1201,7 @@ private fun PlayerContent(
                     onHorizontalDrag = { _, dragAmount -> deltaX = dragAmount },
                     onDragEnd = {
                         if (!disablePlayerHorizontalSwipe && playerType == PlayerType.Essential) {
-                            if (deltaX > 5) binder.player.playPrevious()
+                            if (deltaX > 5) binder.playPreviousOrReplay()
                             else if (deltaX < -5) binder.player.playNext()
                         }
                     }
@@ -1112,9 +1212,7 @@ private fun PlayerContent(
     val thumbnailContent: @Composable () -> Unit = {
         var deltaX by remember { mutableStateOf(0f) }
 
-        val isSongLiked by remember(mediaItem.mediaId) {
-            Database.songTable.isLiked(mediaItem.mediaId).distinctUntilChanged()
-        }.collectAsState(false, Dispatchers.IO)
+        val isSongLiked = isCurrentTrackLiked
 
         Thumbnail(
             thumbnailTapEnabledKey = thumbnailTapEnabled,
@@ -1128,14 +1226,8 @@ private fun PlayerContent(
             onMaximize = {},
             onDoubleTap = {
                 val currentMediaItem = binder.displayedMediaItem ?: binder.player.currentMediaItem
-                Database.asyncTransaction {
-                    if (!isSongLiked)
-                        currentMediaItem
-                            ?.takeIf { it.mediaId == mediaItem.mediaId }
-                            ?.let {
-                                insertIgnore(currentMediaItem)
-                                songTable.toggleLike(currentMediaItem.mediaId)
-                            }
+                if (!isSongLiked) {
+                    toggleLikeForPlayer(currentMediaItem?.takeIf { it.mediaId == mediaItem.mediaId })
                 }
                 if (effectRotationEnabled) isRotated = !isRotated
             },
@@ -1146,7 +1238,7 @@ private fun PlayerContent(
                         onDragStart = {},
                         onDragEnd = {
                             if (!disablePlayerHorizontalSwipe && playerType == PlayerType.Essential) {
-                                if (deltaX > 5) binder.player.playPrevious()
+                                if (deltaX > 5) binder.playPreviousOrReplay()
                                 else if (deltaX < -5) binder.player.playNext()
                             }
                         }
@@ -1224,7 +1316,9 @@ private fun PlayerContent(
             }
         }
 
-        if (isLandscape) {
+        // The legacy landscape composition predates selectable player surfaces. Keep it only
+        // for the Standard surface; otherwise landscape silently fell back to the old player.
+        if (isLandscape && playerSurfaceStyle == PlayerSurfaceStyle.Standard) {
             LandscapePlayerContent {
                 Box {
                     val shouldShowCanvas = rememberShouldShowPlayerCanvas(
@@ -1392,7 +1486,7 @@ private fun PlayerContent(
                                                 onDragStart = {},
                                                 onDragEnd = {
                                                     if (!disablePlayerHorizontalSwipe && playerType == PlayerType.Essential) {
-                                                        if (deltaX > 5) binder.player.playPrevious()
+                                                        if (deltaX > 5) binder.playPreviousOrReplay()
                                                         else if (deltaX < -5) binder.player.playNext()
                                                     }
                                                 }
@@ -1411,7 +1505,13 @@ private fun PlayerContent(
                                     mediaItem = mediaItem,
                                     player = player,
                                     isShowingLyrics = isShowingLyrics,
-                                    onDismissLyrics = { isShowingLyrics = false },
+                                    playerSurfaceStyle = playerSurfaceStyle,
+                                    onDismissLyrics = {
+                                        if (playerSurfaceStyle == PlayerSurfaceStyle.Ring) {
+                                            CubicPlayerBridge.lyricsOpen = false
+                                        }
+                                        isShowingLyrics = false
+                                    },
                                     isLandscape = isLandscape,
                                     clickLyricsText = clickLyricsText,
                                     showLyricsThumbnail = showlyricsthumbnail,
@@ -1423,7 +1523,7 @@ private fun PlayerContent(
                                             onDragStart = {},
                                             onDragEnd = {
                                                 if (!disablePlayerHorizontalSwipe) {
-                                                    if (deltaX > 5) binder.player.playPrevious()
+                                                    if (deltaX > 5) binder.playPreviousOrReplay()
                                                     else if (deltaX < -5) binder.player.playNext()
                                                 }
                                             }
@@ -1465,8 +1565,9 @@ private fun PlayerContent(
                                                 .padding(all = (if (thumbnailType == ThumbnailType.Modern) -(10.dp) else 0.dp).coerceAtLeast(0.dp))
                                                 .conditional(fadingedge) { horizontalFadingEdge() }
                                         ) {
+                                            val pageArtworkUrl = queuedMediaItemAt(it).mediaMetadata.artworkUri.toString()
                                             val coverPainter = ImageCacheFactory.Painter(
-                                                thumbnailUrl = queuedMediaItemAt(it).mediaMetadata.artworkUri.toString()
+                                                thumbnailUrl = pageArtworkUrl
                                             )
                                             val coverModifier = Modifier
                                                 .aspectRatio(1f)
@@ -1524,12 +1625,22 @@ private fun PlayerContent(
                                                 )
                                             else
                                                 Box(Modifier.zIndex(zIndex)) {
-                                                    Image(
-                                                        painter = coverPainter,
-                                                        contentDescription = "",
-                                                        contentScale = ContentScale.Fit,
-                                                        modifier = coverModifier
-                                                    )
+                                                    if (it == displayedMediaItemIndex && crossfadeState.isActive) {
+                                                        CrossfadeArtwork(
+                                                            currentArtworkUrl = pageArtworkUrl,
+                                                            crossfadeState = crossfadeState,
+                                                            contentScale = ContentScale.Fit,
+                                                            modifier = coverModifier,
+                                                            animateTrackChanges = false,
+                                                        )
+                                                    } else {
+                                                        Image(
+                                                            painter = coverPainter,
+                                                            contentDescription = "",
+                                                            contentScale = ContentScale.Fit,
+                                                            modifier = coverModifier
+                                                        )
+                                                    }
                                                     if (isDragged && it == displayedMediaItemIndex) {
                                                         Box(modifier = Modifier.align(Alignment.Center).matchParentSize()) {
                                                             NowPlayingSongIndicator(
@@ -1551,7 +1662,7 @@ private fun PlayerContent(
                                                     onDragStart = {},
                                                     onDragEnd = {
                                                         if (!disablePlayerHorizontalSwipe && playerType == PlayerType.Essential) {
-                                                            if (deltaX > 5) binder.player.playPrevious()
+                                                            if (deltaX > 5) binder.playPreviousOrReplay()
                                                             else if (deltaX < -5) binder.player.playNext()
                                                         }
                                                     }
@@ -1606,7 +1717,8 @@ private fun PlayerContent(
             }
         } else {
             PortraitPlayerContent {
-                Box {
+                // Portrait player surfaces share the full-screen background and overlay host.
+                Box(modifier = Modifier.conditional(playerSurfaceStyle != PlayerSurfaceStyle.Standard) { fillMaxSize() }) {
                     val shouldShowCanvas = rememberShouldShowPlayerCanvas(
                         spotifyCanvasEnabled = spotifyCanvasEnabled,
                         playerVideoModeActive = playerVideoModeActive,
@@ -1617,7 +1729,8 @@ private fun PlayerContent(
                     )
 
                     PlayerCanvasLayer(
-                        shouldShowCanvas = shouldShowCanvas,
+                        // The Apple (Ring) surface renders the canvas itself, inside its own layout.
+                        shouldShowCanvas = shouldShowCanvas && playerSurfaceStyle != PlayerSurfaceStyle.Ring,
                         showSpotifyCanvasLogs = showSpotifyCanvasLogs,
                         screenWidth = screenWidth,
                         showVideoButton = showButtonPlayerVideo,
@@ -1834,18 +1947,27 @@ private fun PlayerContent(
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = if (!shouldShowCanvas) {
-                            containerModifier.progressBarBackground()
+                            containerModifier
+                                .conditional(playerSurfaceStyle != PlayerSurfaceStyle.Standard) { fillMaxSize() }
+                                .progressBarBackground()
                         } else {
-                            Modifier.progressBarBackground()
+                            Modifier
+                                .conditional(playerSurfaceStyle != PlayerSurfaceStyle.Standard) { fillMaxSize() }
+                                .progressBarBackground()
                         }
                     ) {
+                        // The iTune/Ring surface owns its header and its internal lyrics panel.
+                        // A stale legacy lyrics flag must not add another header or shrink its host.
+                        val ituneSurfaceVisible =
+                            playerSurfaceStyle == PlayerSurfaceStyle.Ring && !isShowingVisualizer
                         val customSurfaceOwnsHeader =
-                            (playerSurfaceStyle == PlayerSurfaceStyle.FuckSpotify ||
-                                playerSurfaceStyle == PlayerSurfaceStyle.Liquid ||
-                                playerSurfaceStyle == PlayerSurfaceStyle.Ring ||
-                                playerSurfaceStyle == PlayerSurfaceStyle.Cassette) &&
-                                !isShowingLyrics &&
-                                !isShowingVisualizer
+                            ituneSurfaceVisible ||
+                                ((playerSurfaceStyle == PlayerSurfaceStyle.FuckSpotify ||
+                                    playerSurfaceStyle == PlayerSurfaceStyle.Deck ||
+                                    playerSurfaceStyle == PlayerSurfaceStyle.Liquid ||
+                                    playerSurfaceStyle == PlayerSurfaceStyle.Cassette) &&
+                                    !isShowingLyrics &&
+                                    !isShowingVisualizer)
 
                         if (showTopActionsBar && !customSurfaceOwnsHeader) {
                             Row(
@@ -1901,9 +2023,10 @@ private fun PlayerContent(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .conditional(
-                                    playerSurfaceStyle != PlayerSurfaceStyle.Standard &&
-                                        !isShowingLyrics &&
-                                        !isShowingVisualizer
+                                    ituneSurfaceVisible ||
+                                        (playerSurfaceStyle != PlayerSurfaceStyle.Standard &&
+                                            !isShowingLyrics &&
+                                            !isShowingVisualizer)
                                 ) { weight(1f) }
                                 .conditional(
                                     playerSurfaceStyle == PlayerSurfaceStyle.Standard &&
@@ -1920,14 +2043,11 @@ private fun PlayerContent(
                                 ) { weight(1f) }
                         ) {
                             if (
-                                (playerSurfaceStyle == PlayerSurfaceStyle.Liquid ||
-                                    playerSurfaceStyle == PlayerSurfaceStyle.Ring) &&
+                                playerSurfaceStyle == PlayerSurfaceStyle.Liquid &&
                                 !isShowingLyrics &&
                                 !isShowingVisualizer
                             ) {
-                                val isLiked by remember(mediaItem.mediaId) {
-                                    Database.songTable.isLiked(mediaItem.mediaId).distinctUntilChanged()
-                                }.collectAsState(false, Dispatchers.IO)
+                                val isLiked = isCurrentTrackLiked
                                 LiquidPlayerSurface(
                                     mediaItem = mediaItem,
                                     isCanvasVisible = shouldShowCanvas,
@@ -1942,14 +2062,9 @@ private fun PlayerContent(
                                     repeatEnabled = queueLoopState.value != QueueLoopType.Default,
                                     isLiked = isLiked,
                                     crossfadeEnabled = crossfadeEnabled,
-                                    layoutStyle = if (playerSurfaceStyle == PlayerSurfaceStyle.Ring) {
-                                        PlayerLayoutStyle.Ring
-                                    } else {
-                                        PlayerLayoutStyle.Arc
-                                    },
-                                    playbackErrorMessage = playbackErrorMessage.takeIf {
-                                        playerSurfaceStyle == PlayerSurfaceStyle.Ring
-                                    },
+                                    crossfadeState = crossfadeState,
+                                    layoutStyle = PlayerLayoutStyle.Arc,
+                                    playbackErrorMessage = playbackErrorMessage,
                                     errorActionLabel = playbackErrorActionLabel,
                                     onErrorAction = playbackErrorAction,
                                     onSeek = { position -> player.seekTo(position) },
@@ -1964,6 +2079,7 @@ private fun PlayerContent(
                                     onDismiss = onDismiss,
                                     onAppearance = {
                                         onDismiss()
+                                        SettingsAssistantNavigation.request(2)
                                         navController.navigate(NavRoutes.settings.name)
                                     },
                                     onSleepTimer = { isShowingSleepTimerDialog = true },
@@ -1972,25 +2088,94 @@ private fun PlayerContent(
                                         isShowingLyrics = true
                                     },
                                     onLike = {
-                                        val currentItem = binder.displayedMediaItem ?: player.currentMediaItem
-                                        Database.asyncTransaction {
-                                            currentItem?.let {
-                                                insertIgnore(it)
-                                                songTable.toggleLike(it.mediaId)
-                                            }
-                                        }
+                                        toggleLikeForPlayer(binder.displayedMediaItem ?: player.currentMediaItem)
                                     },
                                     onRepeat = { queueLoopState.value = queueLoopState.value.next() },
                                     modifier = Modifier.fillMaxSize()
+                                )
+                            } else if (
+                                playerSurfaceStyle == PlayerSurfaceStyle.Ring &&
+                                !isShowingVisualizer
+                            ) {
+                                val isLiked = isCurrentTrackLiked
+                                ITuneMusicPlayer(
+                                    player = player,
+                                    binder = binder,
+                                    mediaItem = mediaItem,
+                                    playbackPositionMs = displayedPositionAndDuration.first,
+                                    playbackDurationMs = displayedPositionAndDuration.second,
+                                    playbackIsPlaying = shouldBePlaying,
+                                    playbackIsBuffering = isBuffering,
+                                    isLikedCurrent = isLiked,
+                                    onLike = {
+                                        toggleLikeForPlayer(binder.displayedMediaItem ?: player.currentMediaItem)
+                                    },
+                                    onLyricsVisibilityChanged = { _ ->
+                                        isShowingVisualizer = false
+                                        isShowingLyrics = false
+                                    },
+                                    onCollapse = onDismiss,
+                                    onMore = ::showPlayerMenu,
+                                    onRadio = { if (!isOnlineRadio) binder.startRadio(mediaItem, append = true) },
+                                    onArtist = ::openCurrentArtist,
+                                    onSleepTimerRequest = { isShowingSleepTimerDialog = true },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else if (
+                                playerSurfaceStyle == PlayerSurfaceStyle.Deck &&
+                                !isShowingLyrics &&
+                                !isShowingVisualizer
+                            ) {
+                                val isLiked = isCurrentTrackLiked
+                                DeckPlayerSurface(
+                                    mediaItem = mediaItem,
+                                    isCanvasVisible = shouldShowCanvas,
+                                    positionMs = displayedPositionAndDuration.first,
+                                    durationMs = displayedPositionAndDuration.second,
+                                    isPlaying = shouldBePlaying,
+                                    isBuffering = isBuffering,
+                                    canSkipPrevious = player.hasPreviousMediaItem(),
+                                    canSkipNext = player.hasNextMediaItem(),
+                                    shuffleEnabled = player.shuffleModeEnabled,
+                                    repeatIconRes = queueLoopState.value.iconId,
+                                    repeatEnabled = queueLoopState.value != QueueLoopType.Default,
+                                    isLiked = isLiked,
+                                    crossfadeEnabled = crossfadeEnabled,
+                                    playbackErrorMessage = playbackErrorMessage,
+                                    errorActionLabel = playbackErrorActionLabel,
+                                    onErrorAction = playbackErrorAction,
+                                    onSeek = { position -> player.seekTo(position) },
+                                    onPrevious = player::playPrevious,
+                                    onPlayPause = {
+                                        if (shouldBePlaying) binder.gracefulPause() else binder.gracefulPlay()
+                                    },
+                                    onNext = player::playNext,
+                                    onShuffle = binder::toggleShuffle,
+                                    onRepeat = { queueLoopState.value = queueLoopState.value.next() },
+                                    onLike = {
+                                        toggleLikeForPlayer(binder.displayedMediaItem ?: player.currentMediaItem)
+                                    },
+                                    onLyrics = {
+                                        isShowingVisualizer = false
+                                        isShowingLyrics = true
+                                    },
+                                    onQueue = { showQueue = true },
+                                    onSleepTimer = { isShowingSleepTimerDialog = true },
+                                    onAppearance = {
+                                        onDismiss()
+                                        SettingsAssistantNavigation.request(2)
+                                        navController.navigate(NavRoutes.settings.name)
+                                    },
+                                    onMore = ::showPlayerMenu,
+                                    onDismiss = onDismiss,
+                                    modifier = Modifier.fillMaxSize(),
                                 )
                             } else if (
                                 playerSurfaceStyle == PlayerSurfaceStyle.Cassette &&
                                 !isShowingLyrics &&
                                 !isShowingVisualizer
                             ) {
-                                val isLiked by remember(mediaItem.mediaId) {
-                                    Database.songTable.isLiked(mediaItem.mediaId).distinctUntilChanged()
-                                }.collectAsState(false, Dispatchers.IO)
+                                val isLiked = isCurrentTrackLiked
                                 CassettePlayerSurface(
                                     mediaItem = mediaItem,
                                     isCanvasVisible = shouldShowCanvas,
@@ -2017,13 +2202,7 @@ private fun PlayerContent(
                                     onShuffle = binder::toggleShuffle,
                                     onRepeat = { queueLoopState.value = queueLoopState.value.next() },
                                     onLike = {
-                                        val currentItem = binder.displayedMediaItem ?: player.currentMediaItem
-                                        Database.asyncTransaction {
-                                            currentItem?.let {
-                                                insertIgnore(it)
-                                                songTable.toggleLike(it.mediaId)
-                                            }
-                                        }
+                                        toggleLikeForPlayer(binder.displayedMediaItem ?: player.currentMediaItem)
                                     },
                                     onLyrics = {
                                         isShowingVisualizer = false
@@ -2033,6 +2212,7 @@ private fun PlayerContent(
                                     onSleepTimer = { isShowingSleepTimerDialog = true },
                                     onAppearance = {
                                         onDismiss()
+                                        SettingsAssistantNavigation.request(2)
                                         navController.navigate(NavRoutes.settings.name)
                                     },
                                     onMore = ::showPlayerMenu,
@@ -2044,9 +2224,7 @@ private fun PlayerContent(
                                 !isShowingLyrics &&
                                 !isShowingVisualizer
                             ) {
-                                val isLiked by remember(mediaItem.mediaId) {
-                                    Database.songTable.isLiked(mediaItem.mediaId).distinctUntilChanged()
-                                }.collectAsState(false, Dispatchers.IO)
+                                val isLiked = isCurrentTrackLiked
                                 FuckSpotifyPlayerSurface(
                                     mediaItem = mediaItem,
                                     isCanvasVisible = shouldShowCanvas,
@@ -2063,6 +2241,7 @@ private fun PlayerContent(
                                     downloadState = currentSongDownloadState,
                                     downloadProgress = currentSongDownloadProgress,
                                     crossfadeEnabled = crossfadeEnabled,
+                                    crossfadeState = crossfadeState,
                                     artistInfos = artistInfos,
                                     onSeek = { position -> player.seekTo(position) },
                                     onPrevious = player::playPrevious,
@@ -2079,21 +2258,17 @@ private fun PlayerContent(
                                         isShowingLyrics = true
                                     },
                                     onLike = {
-                                        val currentItem = binder.displayedMediaItem ?: player.currentMediaItem
-                                        Database.asyncTransaction {
-                                            currentItem?.let {
-                                                insertIgnore(it)
-                                                songTable.toggleLike(it.mediaId)
-                                            }
-                                        }
+                                        toggleLikeForPlayer(binder.displayedMediaItem ?: player.currentMediaItem)
                                     },
                                     onRepeat = { queueLoopState.value = queueLoopState.value.next() },
                                     onDownload = {
-                                        manageDownload(
-                                            context = context,
-                                            mediaItem = mediaItem,
-                                            downloadState = isCurrentSongDownloaded,
-                                        )
+                                        if (!isOnlineRadio) {
+                                            manageDownload(
+                                                context = context,
+                                                mediaItem = mediaItem,
+                                                downloadState = isCurrentSongDownloaded,
+                                            )
+                                        }
                                     },
                                     onShare = {
                                         val shareUrl = "https://music.youtube.com/watch?v=${mediaItem.mediaId}"
@@ -2156,8 +2331,9 @@ private fun PlayerContent(
                                                     )
                                                 }
                                         ) {
+                                            val pageArtworkUrl = queuedMediaItemAt(it).mediaMetadata.artworkUri.toString()
                                             val coverPainter = ImageCacheFactory.Painter(
-                                                thumbnailUrl = queuedMediaItemAt(it).mediaMetadata.artworkUri.toString()
+                                                thumbnailUrl = pageArtworkUrl
                                             )
                                             val coverModifier = Modifier
                                                 .aspectRatio(1f)
@@ -2218,12 +2394,22 @@ private fun PlayerContent(
                                                 )
                                             else
                                                 Box(Modifier.zIndex(zIndex)) {
-                                                    Image(
-                                                        painter = coverPainter,
-                                                        contentDescription = "",
-                                                        contentScale = ContentScale.Fit,
-                                                        modifier = coverModifier
-                                                    )
+                                                    if (it == displayedMediaItemIndex && crossfadeState.isActive) {
+                                                        CrossfadeArtwork(
+                                                            currentArtworkUrl = pageArtworkUrl,
+                                                            crossfadeState = crossfadeState,
+                                                            contentScale = ContentScale.Fit,
+                                                            modifier = coverModifier,
+                                                            animateTrackChanges = false,
+                                                        )
+                                                    } else {
+                                                        Image(
+                                                            painter = coverPainter,
+                                                            contentDescription = "",
+                                                            contentScale = ContentScale.Fit,
+                                                            modifier = coverModifier
+                                                        )
+                                                    }
                                                     if (isDragged && expandedplayer && it == displayedMediaItemIndex) {
                                                         Box(modifier = Modifier.align(Alignment.Center).matchParentSize()) {
                                                             NowPlayingSongIndicator(
@@ -2248,7 +2434,7 @@ private fun PlayerContent(
                                         onDragStart = {},
                                         onDragEnd = {
                                             if (!disablePlayerHorizontalSwipe) {
-                                                if (deltaX > 5) binder.player.playPrevious()
+                                                if (deltaX > 5) binder.playPreviousOrReplay()
                                                 else if (deltaX < -5) binder.player.playNext()
                                             }
                                         }
@@ -2259,7 +2445,13 @@ private fun PlayerContent(
                                     mediaItem = mediaItem,
                                     player = player,
                                     isShowingLyrics = isShowingLyrics,
-                                    onDismissLyrics = { isShowingLyrics = false },
+                                    playerSurfaceStyle = playerSurfaceStyle,
+                                    onDismissLyrics = {
+                                        if (playerSurfaceStyle == PlayerSurfaceStyle.Ring) {
+                                            CubicPlayerBridge.lyricsOpen = false
+                                        }
+                                        isShowingLyrics = false
+                                    },
                                     isLandscape = isLandscape,
                                     clickLyricsText = clickLyricsText,
                                     showLyricsThumbnail = showlyricsthumbnail,
@@ -2274,23 +2466,6 @@ private fun PlayerContent(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.conditional(!expandedplayer && (!isShowingLyrics || showlyricsthumbnail)) { weight(1f) }
                         ) {
-                            if (
-                                crossfadeEnabled &&
-                                playerSurfaceStyle != PlayerSurfaceStyle.Liquid &&
-                                playerSurfaceStyle != PlayerSurfaceStyle.FuckSpotify
-                            ) {
-                                BasicText(
-                                    text = stringResource(R.string.crossfade_active_badge),
-                                    style = typography().xxs.semiBold.copy(color = colorPalette().accent),
-                                    maxLines = 1,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(colorPalette().background2.copy(alpha = 0.72f))
-                                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                            }
-
                             sleepTimerMillisLeft
                                 ?.takeIf { it > 0L }
                                 ?.let { millisLeft ->
@@ -2364,7 +2539,9 @@ private fun PlayerContent(
                                             )
                                         }
                                     }
-                                Spacer(modifier = Modifier.height(10.dp))
+                                if (showTotalTimeQueue) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                }
                             }
 
                             Box(modifier = Modifier.conditional(!expandedplayer && (!isShowingLyrics || showlyricsthumbnail)) { weight(1f) }) {
@@ -2419,11 +2596,35 @@ private fun PlayerContent(
             modifier = Modifier.fillMaxWidth(),
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             dragHandle = {
-                Surface(
-                    modifier = Modifier.padding(vertical = 0.dp),
-                    color = colorPalette().background0,
-                    shape = thumbnailShape()
-                ) {}
+                val closeThresholdPx = with(LocalDensity.current) { 48.dp.toPx() }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(32.dp)
+                        .pointerInput(closeThresholdPx) {
+                            var draggedDown = 0f
+                            detectVerticalDragGestures(
+                                onDragStart = { draggedDown = 0f },
+                                onVerticalDrag = { change, amount ->
+                                    draggedDown = (draggedDown + amount).coerceAtLeast(0f)
+                                    change.consume()
+                                },
+                                onDragEnd = {
+                                    if (draggedDown >= closeThresholdPx) showQueue = false
+                                    draggedDown = 0f
+                                },
+                                onDragCancel = { draggedDown = 0f }
+                            )
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .size(width = 44.dp, height = 5.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(colorPalette().textSecondary.copy(alpha = 0.65f))
+                    )
+                }
             },
             shape = thumbnailRoundness.shape
         ) {
@@ -2461,6 +2662,8 @@ private fun PlayerContent(
         PlaybackError(
             isDisplayed = playbackErrorMessage != null &&
                 playerSurfaceStyle != PlayerSurfaceStyle.Ring &&
+                playerSurfaceStyle != PlayerSurfaceStyle.Deck &&
+                playerSurfaceStyle != PlayerSurfaceStyle.Liquid &&
                 playerSurfaceStyle != PlayerSurfaceStyle.Cassette,
             messageProvider = { playbackErrorMessage.orEmpty() },
             onDismiss = { playbackErrorMessage = null },
@@ -2484,6 +2687,7 @@ private fun PlayerLyricsAndVisualizerOverlay(
     mediaItem: MediaItem,
     player: Player,
     isShowingLyrics: Boolean,
+    playerSurfaceStyle: PlayerSurfaceStyle,
     onDismissLyrics: () -> Unit,
     isLandscape: Boolean,
     clickLyricsText: Boolean,
@@ -2493,8 +2697,9 @@ private fun PlayerLyricsAndVisualizerOverlay(
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier) {
-        if (!showLyricsThumbnail) {
-            Lyrics(
+        if (playerSurfaceStyle != PlayerSurfaceStyle.Ring && !showLyricsThumbnail) {
+            key(mediaItem.mediaId, mediaItem.mediaMetadata.title, mediaItem.mediaMetadata.artist) {
+                Lyrics(
                 mediaId = mediaItem.mediaId,
                 isDisplayed = isShowingLyrics,
                 onDismiss = onDismissLyrics,
@@ -2504,7 +2709,8 @@ private fun PlayerLyricsAndVisualizerOverlay(
                 durationProvider = player::getDuration,
                 isLandscape = isLandscape,
                 clickLyricsText = clickLyricsText,
-            )
+                )
+            }
         }
         if (!showVisualizerThumbnail) {
             NextVisualizer(isDisplayed = isShowingVisualizer)

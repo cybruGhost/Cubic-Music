@@ -1,0 +1,12 @@
+diff --git a/composeApp/src/androidMain/res/values/strings.xml b/composeApp/src/androidMain/res/values/strings.xml
+--- a/composeApp/src/androidMain/res/values/strings.xml
++++ b/composeApp/src/androidMain/res/values/strings.xml
+@@ -1627,7 +1627,9 @@
+     <string name="player_surface_style">Player surface</string>
+     <string name="player_surface_standard">Standard</string>
+     <string name="player_surface_liquid">Liquid</string>
+-    <string name="player_surface_liquid_description">Curved artwork, arc seek bar and focused controls. Visual only; playback and crossfade stay service-owned.</string>
++    <string name="player_surface_liquid_description">Circular artwork, seekable progress ring and live lyrics treatment with Cubic-owned playback.</string>
++    <string name="player_surface_cassette">Cassette</string>
++    <string name="player_surface_cassette_description">Animated retro tape, waveform seeker and complete Cubic playback controls.</string>
+     <string name="notification_color_mode">Notification color</string>

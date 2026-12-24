@@ -1,10 +1,12 @@
 package app.it.fast4x.rimusic.ui.screens.settings
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -269,7 +271,16 @@ fun OtherSettings() {
                         title = stringResource(R.string.keep_screen_on),
                         text = stringResource(R.string.prevents_screen_timeout),
                         isChecked = isKeepScreenOnEnabled,
-                        onCheckedChange = { isKeepScreenOnEnabled = it },
+                        onCheckedChange = { enabled ->
+                            isKeepScreenOnEnabled = enabled
+                            (context as? Activity)?.window?.let { window ->
+                                if (enabled) {
+                                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                                } else {
+                                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                                }
+                            }
+                        },
                         icon = R.drawable.devices
                     )
 

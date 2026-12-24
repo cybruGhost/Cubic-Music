@@ -1,0 +1,37 @@
+#playlistsHeader {
+  form.search {
+    // Shrink to fit narrow screens instead of wrapping or pushing the toolbar off screen
+    flex: 0 1 auto;
+    min-width: 0;
+
+    .input-group {
+      flex-wrap: nowrap;
+    }
+
+    input {
+      width: 64px;
+      transition: width 250ms ease-in-out;
+      border-color: #dee2e6;
+
+      &:focus {
+        width: 200px;
+      }
+    }
+
+    &.queryPresent {
+      input {
+        width: 200px;
+      }
+    }
+
+    .input-group-text {
+      color: #dee2e6;
+      padding-left: 1px;
+    }
+
+    .closeIcon,
+    .searchIcon {
+      cursor: pointer;
+    }
+  }
+}

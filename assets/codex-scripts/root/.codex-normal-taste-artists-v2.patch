@@ -1,0 +1,132 @@
+diff --git a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/home/HomeQuickPicks.kt b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/home/HomeQuickPicks.kt
+--- a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/home/HomeQuickPicks.kt
++++ b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/home/HomeQuickPicks.kt
+@@ -368,6 +368,9 @@ private fun YtmHomeSectionItem.asQuickPickSong(): Song? {
+         thumbnailUrl = thumbnailUrl.trim().ifBlank { thumbnail.trim().ifBlank { null } },
+         totalPlayTimeMs = 1L
+     )
+ }
++
++private fun YtmHomeSectionItem.artistDestinationId(): String =
++    browseId.ifBlank { artistId }.ifBlank { id }.trim()
+ 
+ private fun isVisibleQuickPicksSection(title: String): Boolean {
+@@ -1708,9 +1711,29 @@ fun HomeQuickPicks(
+     val relatedAlbumApiSections = remember(liveApiHomeSections) {
+         liveApiHomeSections.filter { homeQuickSectionGroup(it.title) == HomeQuickSectionGroup.RELATED_ALBUMS }
+     }
+     val similarArtistApiSections = remember(liveApiHomeSections) {
+         liveApiHomeSections.filter { homeQuickSectionGroup(it.title) == HomeQuickSectionGroup.SIMILAR_ARTISTS }
+     }
++    val tasteInnertubeArtists = remember(activeRelatedPage) {
++        activeRelatedPage
++            ?.artists
++            .orEmpty()
++            .filter { artist -> artist.key.isNotBlank() && !artist.info?.name.isNullOrBlank() }
++            .distinctBy(Innertube.ArtistItem::key)
++    }
++    val tasteInnertubeArtistIds = remember(tasteInnertubeArtists) {
++        tasteInnertubeArtists.mapTo(mutableSetOf(), Innertube.ArtistItem::key)
++    }
++    val tasteSessionArtistItems = remember(similarArtistApiSections, tasteInnertubeArtistIds) {
++        similarArtistApiSections
++            .flatMap(YtmHomeSection::items)
++            .filter { item -> item.type.equals("artist", ignoreCase = true) }
++            .filter { item -> item.title.isNotBlank() && item.artistDestinationId().isNotBlank() }
++            .distinctBy(YtmHomeSectionItem::artistDestinationId)
++            .filterNot { item -> item.artistDestinationId() in tasteInnertubeArtistIds }
++    }
++    val hasTasteArtistRecommendations =
++        tasteInnertubeArtists.isNotEmpty() || tasteSessionArtistItems.isNotEmpty()
+     val guestQuickPickSections = remember(guestApiHomeSections) {
+         guestApiHomeSections.filter { homeQuickSectionGroup(it.title) == HomeQuickSectionGroup.QUICK_PICKS }
+     }
+@@ -2346,39 +2369,2 @@ fun HomeQuickPicks(
+                 }
+-                if (showSimilarArtists)
+-                    activeRelatedPage?.artists?.takeIf { it.isNotEmpty() }?.let { artists ->
+-                        BasicText(
+-                            text = stringResource(R.string.similar_artists),
+-                            style = typography().l.semiBold,
+-                            modifier = sectionTextModifier
+-                        )
+-
+-                        LazyRow(contentPadding = endPaddingValues) {
+-                            items(
+-                                items = artists.distinctBy { it.key },
+-                                key = { artist -> artist.key.takeIf { it.isNotBlank() } ?: "artist_${artist.info?.name.orEmpty()}" },
+-                            ) { artist ->
+-                                ArtistItem(
+-                                    artist = artist,
+-                                    thumbnailSizePx = artistThumbnailSizePx,
+-                                    thumbnailSizeDp = artistThumbnailSizeDp,
+-                                    alternative = true,
+-                                    modifier = Modifier
+-                                        .clickable(onClick = { onArtistClick(artist.key) }),
+-                                    disableScrollingText = disableScrollingText
+-                                )
+-                            }
+-                        }
+-                    }
+-
+-
+-                if (showSimilarArtists && activeRelatedPage?.artists.isNullOrEmpty()) {
+-                    YtmHomeFeedSections(
+-                        sections = similarArtistApiSections,
+-                        endPaddingValues = endPaddingValues,
+-                        onPlayableClick = playApiHomeItem,
+-                        onAlbumClick = onAlbumClick,
+-                        onArtistClick = onArtistClick,
+-                        onPlaylistClick = onPlaylistClick,
+-                    )
+-                }
+                 if (showPlaylistMightLike && hasTastePlaylistRecommendations) {
+@@ -2449,5 +2435,48 @@ fun HomeQuickPicks(
+                     onPlaylistClick = onPlaylistClick,
+                 )
+ 
++                if (showSimilarArtists && hasTasteArtistRecommendations) {
++                    BasicText(
++                        text = stringResource(R.string.artists_for_your_taste),
++                        style = typography().l.semiBold,
++                        modifier = sectionTextModifier
++                    )
++
++                    LazyRow(contentPadding = endPaddingValues) {
++                        items(
++                            items = tasteInnertubeArtists.take(18),
++                            key = { artist -> "taste_innertube_${artist.key}" },
++                        ) { artist ->
++                            ArtistItem(
++                                artist = artist,
++                                thumbnailSizePx = artistThumbnailSizePx,
++                                thumbnailSizeDp = artistThumbnailSizeDp,
++                                alternative = true,
++                                modifier = Modifier.clickable { onArtistClick(artist.key) },
++                                disableScrollingText = disableScrollingText
++                            )
++                        }
++
++                        items(
++                            items = tasteSessionArtistItems.take(
++                                (18 - tasteInnertubeArtists.size).coerceAtLeast(0)
++                            ),
++                            key = { item -> "taste_session_${item.artistDestinationId()}" },
++                        ) { item ->
++                            YtmHomeCard(
++                                title = item.title,
++                                subtitle = item.subtitle.ifBlank { item.artistsText },
++                                thumbnailUrl = item.thumbnailUrl.ifBlank { item.thumbnail },
++                                imageWidth = 104.dp,
++                                imageHeight = 104.dp,
++                                rounded = false,
++                                modifier = Modifier.clickable {
++                                    onArtistClick(item.artistDestinationId())
++                                }
++                            )
++                        }
++                    }
++                }
++
+                 if (showMoodsAndGenres)
+                     discoverPageInit?.let { page ->

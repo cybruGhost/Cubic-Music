@@ -1,0 +1,13 @@
+diff --git a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
+--- a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
++++ b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
+@@ -338 +338 @@
+-    val byProportion = availableWidth * 0.80f
++    val byProportion = availableWidth * 0.92f - 36.dp
+@@ -348,2 +348,2 @@
+             val shortestSide = min(availableWidth.value, availableHeight.value).dp
+-            shortestSide - 40.dp
++            shortestSide * 0.92f - 36.dp
+@@ -353 +353 @@
+-    return chosen.coerceIn(150.dp, 292.dp)
++    return chosen.coerceIn(150.dp, 360.dp)

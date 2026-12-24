@@ -1,0 +1,1 @@
+-keep class it.fast4x.riplay.services.playback.PlayerService

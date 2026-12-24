@@ -1,0 +1,6 @@
+.dev.vars
+*.secret
+private-key.pem
+config-input.json
+node_modules/
+.wrangler/

@@ -297,7 +297,8 @@ fun OtherSwitchSettingEntry(
     isChecked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     icon: Int,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     var isPressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
@@ -311,7 +312,7 @@ fun OtherSwitchSettingEntry(
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = { onCheckedChange(!isChecked) }),
+            .clickable(enabled = enabled, onClick = { onCheckedChange(!isChecked) }),
         color = Color.Transparent
     ) {
         Box(
@@ -368,6 +369,7 @@ fun OtherSwitchSettingEntry(
                 // Switch Material 3 with theme colors
                 Switch(
                     checked = isChecked,
+                    enabled = enabled,
                     onCheckedChange = onCheckedChange,
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = colorPalette().textSecondary,

@@ -1,0 +1,11 @@
+{
+  "themes": [
+    {
+      "id": "aura",
+      "name": "Aura",
+      "author": "Fast4x",
+      "imageUrl": "https://fast4x.github.io/RiPlay/themes/images/aura.png",
+      "settings": {}
+    }
+  ]
+}

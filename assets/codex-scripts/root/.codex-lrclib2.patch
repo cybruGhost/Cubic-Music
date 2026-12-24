@@ -1,0 +1,365 @@
+diff --git a/extensions/lrclib/src/main/kotlin/it/fast4x/lrclib/models/Track.kt b/extensions/lrclib/src/main/kotlin/it/fast4x/lrclib/models/Track.kt
+--- a/extensions/lrclib/src/main/kotlin/it/fast4x/lrclib/models/Track.kt
++++ b/extensions/lrclib/src/main/kotlin/it/fast4x/lrclib/models/Track.kt
+@@ -1,32 +1,104 @@
+-package it.fast4x.lrclib.models
+-
+-import kotlinx.serialization.SerialName
+-import kotlinx.serialization.Serializable
+-import kotlinx.serialization.json.JsonArray
+-import kotlinx.serialization.json.JsonElement
+-import kotlinx.serialization.json.JsonPrimitive
+-import kotlinx.serialization.json.jsonPrimitive
+-import kotlin.math.abs
+-import kotlin.time.Duration
+-
+-@Serializable
+-data class Track(
+-    val id: Long,
+-    val name: String,
+-    val trackName: String,
+-    val artistName: String,
+-    val albumName: String,
+-    @SerialName("duration") val tDuration: JsonElement,
+-    val instrumental: Boolean,
+-    val plainLyrics: String?,
+-    val syncedLyrics: String?
+-){
+-    val duration: Long
+-        get() = (tDuration as? JsonPrimitive)?.toString()?.substringBefore(".")?.toLong() ?:
+-                (tDuration as JsonArray).first().jsonPrimitive.toString().substringBefore(".").toLong()
+-}
+-
+-
+-internal fun List<Track>.bestMatchingFor(title: String, duration: Duration) =
+-    firstOrNull { it.duration == duration.inWholeSeconds }
+-        ?: minByOrNull { abs(it.trackName.length - title.length) }
++package it.fast4x.lrclib.models
++
++import kotlinx.serialization.SerialName
++import kotlinx.serialization.Serializable
++import kotlinx.serialization.json.JsonArray
++import kotlinx.serialization.json.JsonElement
++import kotlinx.serialization.json.JsonPrimitive
++import kotlinx.serialization.json.jsonPrimitive
++import java.text.Normalizer
++import java.util.Locale
++import kotlin.math.abs
++import kotlin.time.Duration
++
++@Serializable
++data class Track(
++    val id: Long,
++    val name: String,
++    val trackName: String,
++    val artistName: String,
++    val albumName: String,
++    @SerialName("duration") val tDuration: JsonElement,
++    val instrumental: Boolean,
++    val plainLyrics: String?,
++    val syncedLyrics: String?
++) {
++    val duration: Long
++        get() = (tDuration as? JsonPrimitive)?.toString()?.substringBefore(".")?.toLong()
++            ?: (tDuration as JsonArray).first().jsonPrimitive.toString().substringBefore(".").toLong()
++}
++
++private const val DURATION_TOLERANCE_SECONDS = 3L
++private const val TIMELINE_GRACE_MS = 5_000L
++private val featuredArtistClause = Regex(
++    """(?i)[\(\[\{]\s*(?:feat(?:uring)?|ft)\.?\s+([^\)\]\}]+)[\)\]\}]"""
++)
++private val lrcTimestamp = Regex("""\[(\d{1,3}):(\d{2})(?:[\.:](\d{1,3}))?]""")
++private val lrcOffset = Regex("""(?im)^\[offset:([+-]?\d+)]\s*$""")
++
++private fun normalizedWords(value: String): List<String> =
++    Normalizer.normalize(value, Normalizer.Form.NFKD)
++        .replace(Regex("""\p{M}+"""), "")
++        .lowercase(Locale.ROOT)
++        .replace(Regex("""[^\p{L}\p{N}]+"""), " ")
++        .trim()
++        .split(Regex("""\s+"""))
++        .filter(String::isNotBlank)
++
++private fun titleIdentity(value: String): String =
++    normalizedWords(value.replace(featuredArtistClause, " ")).joinToString(" ")
++
++private fun artistIdentity(artist: String, title: String): Set<String> {
++    val featuredArtists = featuredArtistClause.findAll(title)
++        .map { it.groupValues[1] }
++        .joinToString(" ")
++    return normalizedWords("$artist $featuredArtists")
++        .filterNot { it == "feat" || it == "featuring" || it == "ft" }
++        .toSet()
++}
++
++private fun albumIdentity(value: String): String = normalizedWords(value).joinToString(" ")
++
++fun Track.matchesMetadataFor(
++    artist: String,
++    title: String,
++    durationSeconds: Long,
++    album: String? = null,
++): Boolean {
++    if (artist.isBlank() || title.isBlank() || durationSeconds <= 0L) return false
++    if (titleIdentity(trackName) != titleIdentity(title)) return false
++    if (artistIdentity(artistName, trackName) != artistIdentity(artist, title)) return false
++    album?.takeIf(String::isNotBlank)?.let { expectedAlbum ->
++        if (albumName.isBlank() || albumIdentity(albumName) != albumIdentity(expectedAlbum)) return false
++    }
++    return duration > 0L && abs(duration - durationSeconds) <= DURATION_TOLERANCE_SECONDS
++}
++
++fun Track.hasConservativeSyncedTiming(durationSeconds: Long): Boolean {
++    val lyrics = syncedLyrics?.takeIf(String::isNotBlank) ?: return false
++    val timestamps = lrcTimestamp.findAll(lyrics).mapNotNull { match ->
++        val minutes = match.groupValues[1].toLongOrNull() ?: return@mapNotNull null
++        val seconds = match.groupValues[2].toLongOrNull() ?: return@mapNotNull null
++        if (seconds !in 0L..59L) return@mapNotNull null
++        val fraction = match.groupValues[3].padEnd(3, '0').take(3).toLongOrNull() ?: 0L
++        (minutes * 60_000L) + (seconds * 1_000L) + fraction
++    }.toList()
++    if (timestamps.isEmpty() || durationSeconds <= 0L) return false
++
++    val offsetMs = lrcOffset.find(lyrics)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
++    return timestamps.min() + offsetMs >= -TIMELINE_GRACE_MS &&
++        timestamps.max() + offsetMs <= durationSeconds * 1_000L + TIMELINE_GRACE_MS
++}
++
++internal fun List<Track>.bestMatchingFor(
++    artist: String,
++    title: String,
++    duration: Duration,
++    album: String? = null,
++): Track? {
++    val durationSeconds = duration.inWholeSeconds
++    return asSequence()
++        .filter { it.matchesMetadataFor(artist, title, durationSeconds, album) }
++        .filter { it.hasConservativeSyncedTiming(durationSeconds) }
++        .minWithOrNull(compareBy<Track> { abs(it.duration - durationSeconds) }.thenBy(Track::id))
++}
+diff --git a/extensions/lrclib/src/main/kotlin/it/fast4x/lrclib/LrcLib.kt b/extensions/lrclib/src/main/kotlin/it/fast4x/lrclib/LrcLib.kt
+--- a/extensions/lrclib/src/main/kotlin/it/fast4x/lrclib/LrcLib.kt
++++ b/extensions/lrclib/src/main/kotlin/it/fast4x/lrclib/LrcLib.kt
+@@ -1,110 +1,110 @@
+-package it.fast4x.lrclib
+-
+-import io.ktor.client.HttpClient
+-import io.ktor.client.call.body
+-import io.ktor.client.engine.okhttp.OkHttp
+-import io.ktor.client.plugins.BrowserUserAgent
+-import io.ktor.client.plugins.compression.ContentEncoding
+-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+-import io.ktor.client.plugins.defaultRequest
+-import io.ktor.client.request.get
+-import io.ktor.client.request.parameter
+-import io.ktor.serialization.kotlinx.json.json
+-import it.fast4x.lrclib.models.Track
+-import it.fast4x.lrclib.models.bestMatchingFor
+-import it.fast4x.lrclib.utils.ProxyPreferences
+-import it.fast4x.lrclib.utils.getProxy
+-import it.fast4x.lrclib.utils.runCatchingCancellable
+-import kotlinx.serialization.ExperimentalSerializationApi
+-import kotlinx.serialization.json.Json
+-import java.net.InetSocketAddress
+-import java.net.Proxy
+-import kotlin.time.Duration
+-
+-object LrcLib {
+-    @OptIn(ExperimentalSerializationApi::class)
+-    private val client by lazy {
+-        HttpClient(OkHttp) {
+-            BrowserUserAgent()
+-
+-            expectSuccess = true
+-
+-            install(ContentNegotiation) {
+-                val feature = Json {
+-                    ignoreUnknownKeys = true
+-                    explicitNulls = false
+-                    encodeDefaults = true
+-                }
+-
+-                json(feature)
+-                //json(feature, ContentType.Text.Html)
+-                //json(feature, ContentType.Text.Plain)
+-            }
+-
+-            install(ContentEncoding) {
+-                gzip()
+-                deflate()
+-            }
+-
+-            ProxyPreferences.preference?.let {
+-                engine {
+-                    proxy = getProxy(it)
+-                }
+-            }
+-
+-            defaultRequest {
+-                url("https://lrclib.net")
+-            }
+-        }
+-    }
+-
+-
+-    private suspend fun queryLyrics(artist: String, title: String, album: String? = null) =
+-        client.get("/api/search") {
+-            parameter("track_name", title)
+-            parameter("artist_name", artist)
+-            if (album != null) parameter("album_name", album)
+-        }.body<List<Track>>() //.filter { it.syncedLyrics != null }
+-
+-    suspend fun lyrics(
+-        artist: String,
+-        title: String,
+-        duration: Duration,
+-        album: String? = null
+-    ) = runCatchingCancellable {
+-        val tracks = queryLyrics(artist, title, album)
+-        tracks.bestMatchingFor(title, duration)
+-            ?.syncedLyrics
+-            ?.takeIf { it.isNotBlank() }
+-            ?.let(LrcLib::Lyrics)
+-    }
+-
+-    suspend fun lyrics(artist: String, title: String) = runCatchingCancellable {
+-        queryLyrics(artist = artist, title = title, album = null)
+-    }
+-
+-    @JvmInline
+-    value class Lyrics(val text: String) {
+-
+-        val sentences: List<Pair<Long, String>>
+-            get() = mutableListOf(0L to "").apply {
+-                for (line in text.trim().lines()) {
+-                    try {
+-                        val position = line.take(10).run {
+-                            get(8).digitToInt() * 10L +
+-                                    get(7).digitToInt() * 100 +
+-                                    get(5).digitToInt() * 1000 +
+-                                    get(4).digitToInt() * 10000 +
+-                                    get(2).digitToInt() * 60 * 1000 +
+-                                    get(1).digitToInt() * 600 * 1000
+-                        }
+-
+-                        add(position to line.substring(10))
+-                    } catch (_: Throwable) {
+-                    }
+-                }
+-            }
+-
+-    }
+-
+-}
++package it.fast4x.lrclib
++
++import io.ktor.client.HttpClient
++import io.ktor.client.call.body
++import io.ktor.client.engine.okhttp.OkHttp
++import io.ktor.client.plugins.BrowserUserAgent
++import io.ktor.client.plugins.compression.ContentEncoding
++import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
++import io.ktor.client.plugins.defaultRequest
++import io.ktor.client.request.get
++import io.ktor.client.request.parameter
++import io.ktor.serialization.kotlinx.json.json
++import it.fast4x.lrclib.models.Track
++import it.fast4x.lrclib.models.bestMatchingFor
++import it.fast4x.lrclib.utils.ProxyPreferences
++import it.fast4x.lrclib.utils.getProxy
++import it.fast4x.lrclib.utils.runCatchingCancellable
++import kotlinx.serialization.ExperimentalSerializationApi
++import kotlinx.serialization.json.Json
++import java.net.InetSocketAddress
++import java.net.Proxy
++import kotlin.time.Duration
++
++object LrcLib {
++    @OptIn(ExperimentalSerializationApi::class)
++    private val client by lazy {
++        HttpClient(OkHttp) {
++            BrowserUserAgent()
++
++            expectSuccess = true
++
++            install(ContentNegotiation) {
++                val feature = Json {
++                    ignoreUnknownKeys = true
++                    explicitNulls = false
++                    encodeDefaults = true
++                }
++
++                json(feature)
++                //json(feature, ContentType.Text.Html)
++                //json(feature, ContentType.Text.Plain)
++            }
++
++            install(ContentEncoding) {
++                gzip()
++                deflate()
++            }
++
++            ProxyPreferences.preference?.let {
++                engine {
++                    proxy = getProxy(it)
++                }
++            }
++
++            defaultRequest {
++                url("https://lrclib.net")
++            }
++        }
++    }
++
++
++    private suspend fun queryLyrics(artist: String, title: String, album: String? = null) =
++        client.get("/api/search") {
++            parameter("track_name", title)
++            parameter("artist_name", artist)
++            if (album != null) parameter("album_name", album)
++        }.body<List<Track>>() //.filter { it.syncedLyrics != null }
++
++    suspend fun lyrics(
++        artist: String,
++        title: String,
++        duration: Duration,
++        album: String? = null
++    ) = runCatchingCancellable {
++        val tracks = queryLyrics(artist, title, album)
++        tracks.bestMatchingFor(artist, title, duration, album)
++            ?.syncedLyrics
++            ?.takeIf { it.isNotBlank() }
++            ?.let(LrcLib::Lyrics)
++    }
++
++    suspend fun lyrics(artist: String, title: String) = runCatchingCancellable {
++        queryLyrics(artist = artist, title = title, album = null)
++    }
++
++    @JvmInline
++    value class Lyrics(val text: String) {
++
++        val sentences: List<Pair<Long, String>>
++            get() = mutableListOf(0L to "").apply {
++                for (line in text.trim().lines()) {
++                    try {
++                        val position = line.take(10).run {
++                            get(8).digitToInt() * 10L +
++                                    get(7).digitToInt() * 100 +
++                                    get(5).digitToInt() * 1000 +
++                                    get(4).digitToInt() * 10000 +
++                                    get(2).digitToInt() * 60 * 1000 +
++                                    get(1).digitToInt() * 600 * 1000
++                        }
++
++                        add(position to line.substring(10))
++                    } catch (_: Throwable) {
++                    }
++                }
++            }
++
++    }
++
++}
+

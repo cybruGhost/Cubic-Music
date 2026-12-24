@@ -320,7 +320,7 @@ fun PlaylistSongList(
     val disableScrollingText by rememberPreference(disableScrollingTextKey, false)
 
     var playlistPage by persist<PlaylistPage?>("playlist/$browseId/playlistPage")
-    var continuation: String? by remember { mutableStateOf( null ) }
+    var continuation: String? by remember(browseId) { mutableStateOf(playlistPage?.songsContinuation) }
     var playlistSongs by persistList<Innertube.SongItem>("playlist/$browseId/songs")
 
     val updatedItemsPageProvider: suspend (String?) -> Result<PlaylistPage> by rememberUpdatedState {
@@ -337,7 +337,7 @@ fun PlaylistSongList(
         } else {
             YtMusic.getPlaylistContinuation( it )
                    .map { fetchedPlaylist ->
-                       playlistPage!!.copy(
+                       (playlistPage ?: error("Playlist page is unavailable")).copy(
                            songs = fetchedPlaylist?.songs.orEmpty(),
                            songsContinuation = fetchedPlaylist?.continuation
                        )
@@ -346,7 +346,11 @@ fun PlaylistSongList(
     }
 
     LaunchedEffect(browseId) {
-        if (playlistPage == null || playlistSongs.isEmpty()) {
+        // Older cached pages could contain exactly the first 100 tracks but no
+        // continuation. Keep them visible while obtaining a fresh page/token.
+        if (playlistPage == null || playlistSongs.isEmpty() ||
+            (playlistSongs.size >= 100 && playlistPage?.songsContinuation == null)
+        ) {
             withContext(Dispatchers.IO) {
                 updatedItemsPageProvider(null)
             }.onSuccess { onlinePlaylist ->
@@ -355,8 +359,10 @@ fun PlaylistSongList(
                     .fastDistinctBy(Innertube.SongItem::key)
 
                 if (fetchedSongs.isNotEmpty()) {
-                    playlistSongs = fetchedSongs
-                    playlistPage = onlinePlaylist.copy(songs = fetchedSongs)
+                    // A fresh first page must not discard more tracks already cached.
+                    val visibleSongs = if (playlistSongs.size > fetchedSongs.size) playlistSongs else fetchedSongs
+                    playlistSongs = visibleSongs
+                    playlistPage = onlinePlaylist.copy(songs = visibleSongs)
                     continuation = onlinePlaylist.songsContinuation
                 } else if (playlistSongs.isEmpty()) {
                     playlistPage = onlinePlaylist
@@ -372,24 +378,24 @@ fun PlaylistSongList(
         }
     }
 
-    LaunchedEffect( lazyListState ) {
-
+    LaunchedEffect(browseId, lazyListState, continuation) {
+        val token = continuation ?: return@LaunchedEffect
         snapshotFlow { lazyListState.layoutInfo.visibleItemsInfo.any { it.key == "loading" } }
-            .collect { shouldLoadMore ->
-                if ( !shouldLoadMore ) return@collect
+            .first { it }
 
-                withContext(Dispatchers.IO) {
-                    updatedItemsPageProvider(continuation)
-                }.onSuccess { onlinePlaylist ->
-                    if( continuation == null )
-                        playlistPage = onlinePlaylist
-
-                    playlistSongs += onlinePlaylist.songs
-                                                   .fastFilter { !parentalControlEnabled || !it.explicit }
-                                                   .fastDistinctBy( Innertube.SongItem::key )
-                    continuation = onlinePlaylist.songsContinuation
-                }.exceptionOrNull()?.printStackTrace()
-            }
+        withContext(Dispatchers.IO) {
+            updatedItemsPageProvider(token)
+        }.onSuccess { onlinePlaylist ->
+            if (continuation != token) return@onSuccess
+            playlistSongs = (playlistSongs + onlinePlaylist.songs
+                .fastFilter { !parentalControlEnabled || !it.explicit })
+                .fastDistinctBy(Innertube.SongItem::key)
+            continuation = onlinePlaylist.songsContinuation?.takeUnless { it == token }
+            playlistPage = onlinePlaylist.copy(
+                songs = playlistSongs,
+                songsContinuation = continuation
+            )
+        }.exceptionOrNull()?.printStackTrace()
     }
 
     var filter: String? by rememberSaveable { mutableStateOf(null) }

@@ -2,6 +2,13 @@ package app.it.fast4x.rimusic.ui.screens.player
 
 
 import android.annotation.SuppressLint
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -11,6 +18,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -20,6 +28,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -42,6 +51,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -65,6 +75,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.window.Dialog as ComposeDialog
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
@@ -84,9 +95,11 @@ import app.it.fast4x.rimusic.models.Song
 import app.it.fast4x.rimusic.service.modern.isLocal
 import app.it.fast4x.rimusic.typography
 import app.it.fast4x.rimusic.ui.components.SwipeableQueueItem
+import app.it.fast4x.rimusic.ui.components.LocalMenuState
 import app.it.fast4x.rimusic.ui.components.navigation.header.TabToolBar
 import app.it.fast4x.rimusic.ui.components.tab.toolbar.Button
 import app.it.fast4x.rimusic.ui.components.tab.toolbar.Dialog
+import app.it.fast4x.rimusic.ui.components.tab.toolbar.MenuIcon
 import app.it.fast4x.rimusic.ui.components.themed.FloatingActionsContainerWithScrollToTop
 import app.it.fast4x.rimusic.ui.components.themed.IconButton
 import app.it.fast4x.rimusic.ui.components.themed.PlaylistsMenu
@@ -94,6 +107,7 @@ import app.it.fast4x.rimusic.ui.items.SongItemPlaceholder
 import app.it.fast4x.rimusic.ui.styling.Dimensions
 import app.it.fast4x.rimusic.utils.DiscoverQueueTrigger
 import app.it.fast4x.rimusic.utils.DisposableListener
+import app.it.fast4x.rimusic.utils.BlockedArtists
 import app.it.fast4x.rimusic.utils.asMediaItem
 import app.it.fast4x.rimusic.utils.asSong
 import app.it.fast4x.rimusic.utils.discoverKey
@@ -141,6 +155,15 @@ fun Queue(
     val windowInsets = WindowInsets.systemBars
     val binder = LocalPlayerServiceBinder.current
     val player = binder?.player ?: return
+    val playedItems by binder.service.playedQueueItems.collectAsState()
+    val blockedArtists by BlockedArtists.entries.collectAsState()
+    val blockedSongs by BlockedArtists.songs.collectAsState()
+    val visiblePlayedItems = remember(playedItems, blockedArtists, blockedSongs) {
+        playedItems.withIndex()
+            .filterNot { BlockedArtists.blocksSong(it.value.asSong, blockedArtists, blockedSongs) }
+            .asReversed()
+    }
+    val menuState = LocalMenuState.current
 
     val rippleIndication = ripple(bounded = false)
 
@@ -150,26 +173,35 @@ fun Queue(
         }
         var currentMediaId by remember { mutableStateOf(player.currentMediaItem?.mediaId.orEmpty()) }
         var currentMediaIndex by remember { mutableStateOf(player.currentMediaItemIndex) }
+        var nextMediaIndex by remember { mutableStateOf(player.nextMediaItemIndex) }
+
+        fun refreshQueueState() {
+            items = player.currentTimeline.mediaItems.map(MediaItem::asSong)
+            currentMediaId = player.currentMediaItem?.mediaId.orEmpty()
+            currentMediaIndex = player.currentMediaItemIndex
+            nextMediaIndex = player.nextMediaItemIndex
+        }
+
         player.DisposableListener {
             object : Player.Listener {
                 override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-                    items = player.currentTimeline.mediaItems.map( MediaItem::asSong )
+                    refreshQueueState()
                 }
 
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                    currentMediaId = mediaItem?.mediaId.orEmpty()
-                    currentMediaIndex = player.currentMediaItemIndex
+                    refreshQueueState()
                 }
 
                 override fun onEvents(player: Player, events: Player.Events) {
                     if (
                         events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) ||
                         events.contains(Player.EVENT_TIMELINE_CHANGED) ||
-                        events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED)
+                        events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) ||
+                        events.contains(Player.EVENT_POSITION_DISCONTINUITY) ||
+                        events.contains(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED) ||
+                        events.contains(Player.EVENT_REPEAT_MODE_CHANGED)
                     ) {
-                        currentMediaId = player.currentMediaItem?.mediaId.orEmpty()
-                        currentMediaIndex = player.currentMediaItemIndex
-                        items = player.currentTimeline.mediaItems.map(MediaItem::asSong)
+                        refreshQueueState()
                     }
                 }
 
@@ -178,9 +210,12 @@ fun Queue(
                     newPosition: Player.PositionInfo,
                     reason: Int
                 ) {
-                    currentMediaId = player.currentMediaItem?.mediaId.orEmpty()
-                    currentMediaIndex = player.currentMediaItemIndex
+                    refreshQueueState()
                 }
+
+                override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = refreshQueueState()
+
+                override fun onRepeatModeChanged(repeatMode: Int) = refreshQueueState()
             }
         }
         val nowPlayingSong by remember(items, currentMediaIndex, currentMediaId) {
@@ -194,6 +229,64 @@ fun Queue(
 
         val lazyListState = rememberLazyListState()
         val search = Search(lazyListState)
+        var showPlayedDialog by rememberSaveable { mutableStateOf(false) }
+        val playedGlowPulse = if (visiblePlayedItems.isNotEmpty() && !showPlayedDialog) {
+            val playedGlowTransition = rememberInfiniteTransition(label = "played_history_glow")
+            val pulse by playedGlowTransition.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 1_300, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "played_history_pulse"
+            )
+            pulse
+        } else {
+            0f
+        }
+        val playedAction = object : MenuIcon {
+            override val iconId = R.drawable.history
+            override val menuIconTitle: String
+                @Composable get() = stringResource(R.string.queue_played_section)
+
+            override fun onShortClick() {
+                menuState.hide()
+                showPlayedDialog = true
+            }
+
+            @Composable
+            override fun ToolBarButton() {
+                val hasPlayedSongs = visiblePlayedItems.isNotEmpty()
+                val historyOrange = Color(0xFFFF8A00)
+                Box(
+                    modifier = Modifier.size(40.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (hasPlayedSongs) {
+                        // A soft breathing halo makes the replay history discoverable
+                        // without adding another label to the already busy queue toolbar.
+                        Box(
+                            modifier = Modifier
+                                .size((29f + (playedGlowPulse * 7f)).dp)
+                                .alpha(0.18f + (playedGlowPulse * 0.24f))
+                                .background(historyOrange, CircleShape)
+                        )
+                    }
+                    androidx.compose.material3.IconButton(
+                        onClick = ::onShortClick,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(iconId),
+                            contentDescription = menuIconTitle,
+                            tint = if (hasPlayedSongs) historyOrange else colorPalette().text,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+            }
+        }
         val itemsOnDisplay = remember(items, currentMediaIndex, search.inputValue) {
             items.mapIndexedNotNull { queueIndex, song ->
                 if (queueIndex == currentMediaIndex) return@mapIndexedNotNull null
@@ -235,6 +328,7 @@ fun Queue(
         var offlineQueueNetworkRefillEnabled by rememberPreference( offlineQueueNetworkRefillKey, false )
         val showNetworkRefill = isDownloadedQueue || currentSongIsOffline
         var showNetworkRefillInfo by rememberSaveable { mutableStateOf(false) }
+        var networkRefillExpanded by rememberSaveable { mutableStateOf(false) }
         var refillOffsetX by rememberSaveable { mutableStateOf(0f) }
         var refillOffsetY by rememberSaveable { mutableStateOf(0f) }
         val shuffle = ShuffleQueue( player, reorderingState )
@@ -286,7 +380,11 @@ fun Queue(
 
         fun playQueueSong(song: Song, knownQueueIndex: Int? = null) {
             val actualIndex = knownQueueIndex
-                ?.takeIf { it in 0 until player.mediaItemCount }
+                ?.takeIf { index ->
+                    index in 0 until player.mediaItemCount &&
+                        player.getMediaItemAt(index).mediaId.normalizedQueueSongId() ==
+                        song.id.normalizedQueueSongId()
+                }
                 ?: queueIndexOf(song.id)
             val isCurrentQueueEntry = actualIndex >= 0 && actualIndex == player.currentMediaItemIndex
             if (isCurrentQueueEntry) {
@@ -294,7 +392,15 @@ fun Queue(
                 return
             }
             if (actualIndex >= 0) {
-                player.seekToDefaultPosition(actualIndex)
+                // Selecting a queue entry skips the items before it; do not leave
+                // those unplayed songs above the Up Next boundary. Move that prefix to
+                // the tail in the same order, then start the selected song at index 0.
+                repeat(actualIndex) {
+                    if (player.mediaItemCount > 1) {
+                        player.moveMediaItem(0, player.mediaItemCount - 1)
+                    }
+                }
+                player.seekToDefaultPosition(0)
                 player.prepare()
                 player.playWhenReady = true
             } else {
@@ -362,7 +468,7 @@ fun Queue(
                                 .padding(horizontal = 16.dp, vertical = 8.dp)
                         ) {
                             BasicText(
-                                text = "Now playing",
+                                text = stringResource(R.string.now_playing),
                                 style = TextStyle(
                                     color = colorPalette().textSecondary,
                                     fontStyle = typography().s.fontStyle
@@ -392,13 +498,21 @@ fun Queue(
                     val isLocal by remember { derivedStateOf { song.isLocal } }
                     val isDownloaded = isLocal || isDownloadedSong(song.id)
 
-                    Box(
+                    Column(
                         modifier = Modifier.fillMaxWidth()
-                                           .draggedItem(
-                                               reorderingState = reorderingState,
-                                               index = displayIndex
-                                           )
+                            .draggedItem(
+                                reorderingState = reorderingState,
+                                index = displayIndex
+                            )
                     ) {
+                        if (actualIndex == nextMediaIndex) {
+                            BasicText(
+                                text = stringResource(R.string.upnext),
+                                style = typography().xxs.semiBold.copy(color = colorPalette().accent),
+                                modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 2.dp)
+                            )
+                        }
+                        Box(modifier = Modifier.fillMaxWidth()) {
                         // Drag anchor
                         if (!positionLock.isLocked() && search.inputValue.isBlank()) {
                             Box(
@@ -442,18 +556,17 @@ fun Queue(
                                     )
                             },
                             onRemoveFromQueue = {
-                                /*
-                                     Compose gotcha here, variables passed into this
-                                     block will be held through recomposition.
+                                val normalizedId = song.id.normalizedQueueSongId()
+                                val removeIndex = actualIndex.takeIf { index ->
+                                    index in 0 until player.mediaItemCount &&
+                                        player.getMediaItemAt(index).mediaId.normalizedQueueSongId() == normalizedId
+                                } ?: (0 until player.mediaItemCount).firstOrNull { index ->
+                                    index != player.currentMediaItemIndex &&
+                                        player.getMediaItemAt(index).mediaId.normalizedQueueSongId() == normalizedId
+                                }
 
-                                     Meaning, if index at initialization is 0
-                                     then 0 will stay here through recomposition.
-
-                                     To bypass it, pass another function that requires
-                                     computation to extract data.
-                                */
-                                if (actualIndex in 0 until player.mediaItemCount) {
-                                    player.removeMediaItem( actualIndex )
+                                if (removeIndex != null && removeIndex != player.currentMediaItemIndex) {
+                                    player.removeMediaItem(removeIndex)
                                     Toaster.s(
                                         "${context.resources.getString(R.string.deleted)} ${song.cleanTitle()}"
                                     )
@@ -487,6 +600,7 @@ fun Queue(
                                 }
                             )
                         }
+                        }
                     }
                 }
 
@@ -498,6 +612,7 @@ fun Queue(
                             }
                         }
                     }
+
             }
 
             // Search box
@@ -555,7 +670,7 @@ fun Queue(
                             modifier = Modifier.padding( end = 2.dp )
                         )
                         BasicText(
-                            text = player.mediaItemCount.toString(),
+                            text = items.size.toString(),
                             style = TextStyle(
                                 color = colorPalette().text,
                                 fontStyle = typography().l.fontStyle
@@ -570,6 +685,7 @@ fun Queue(
                         horizontalArrangement = Arrangement.End,
                         modifier = Modifier.weight( 1f ),
                         buttons = mutableListOf<Button>().apply {
+                            add( playedAction )
                             add( locator )
                             add( search )
                             add( positionLock )
@@ -593,12 +709,91 @@ fun Queue(
             modifier = Modifier.padding(bottom = Dimensions.miniPlayerHeight)
         )
 
+        if (showPlayedDialog) {
+            ComposeDialog(onDismissRequest = { showPlayedDialog = false }) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 600.dp),
+                    shape = RoundedCornerShape(24.dp),
+                    color = colorPalette().background1
+                ) {
+                    Column {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.history),
+                                contentDescription = null,
+                                tint = colorPalette().accent,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.queue_played_section),
+                                    style = typography().m.semiBold,
+                                    color = colorPalette().text
+                                )
+                                Text(
+                                    text = stringResource(R.string.queue_played_hint),
+                                    style = typography().xxs,
+                                    color = colorPalette().textSecondary
+                                )
+                            }
+                            Text(
+                                text = visiblePlayedItems.size.toString(),
+                                style = typography().xs.semiBold,
+                                color = colorPalette().accent
+                            )
+                            androidx.compose.material3.IconButton(onClick = { showPlayedDialog = false }) {
+                                Icon(
+                                    painter = painterResource(R.drawable.close),
+                                    contentDescription = stringResource(R.string.close),
+                                    tint = colorPalette().textSecondary
+                                )
+                            }
+                        }
+                        if (visiblePlayedItems.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.queue_played_empty),
+                                style = typography().s,
+                                color = colorPalette().textSecondary,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 30.dp)
+                            )
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 500.dp),
+                                contentPadding = PaddingValues(bottom = 12.dp)
+                            ) {
+                                itemsIndexed(
+                                    items = visiblePlayedItems,
+                                    key = { _, item -> "queue_played_${item.index}_${item.value.mediaId}" }
+                                ) { _, item ->
+                                    SongItem(
+                                        song = item.value.asSong,
+                                        navController = navController,
+                                        backgroundColor = colorPalette().background1,
+                                        onClick = {
+                                            binder.replayPlayedSong(item.value, item.index)
+                                            showPlayedDialog = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         if (showNetworkRefill) {
             QueueNetworkRefillChip(
                 enabled = offlineQueueNetworkRefillEnabled,
+                expanded = networkRefillExpanded,
                 onToggle = {
                     offlineQueueNetworkRefillEnabled = !offlineQueueNetworkRefillEnabled
                 },
+                onExpandToggle = { networkRefillExpanded = !networkRefillExpanded },
                 onInfo = { showNetworkRefillInfo = true },
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -696,7 +891,9 @@ private fun QueueDiscoverChip(
 @Composable
 private fun QueueNetworkRefillChip(
     enabled: Boolean,
+    expanded: Boolean,
     onToggle: () -> Unit,
+    onExpandToggle: () -> Unit,
     onInfo: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -706,8 +903,9 @@ private fun QueueNetworkRefillChip(
 
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onInfo),
+            .then(if (!expanded) Modifier.clickable(onClick = onExpandToggle) else Modifier)
+            .animateContentSize()
+            .clip(RoundedCornerShape(10.dp)),
         color = containerColor,
         shape = RoundedCornerShape(10.dp)
     ) {
@@ -722,7 +920,11 @@ private fun QueueNetworkRefillChip(
                     .clip(CircleShape)
                     .background(dotColor)
             )
-            Column(modifier = Modifier.width(112.dp)) {
+            Column(
+                modifier = Modifier
+                    .width(if (expanded) 112.dp else 94.dp)
+                    .then(if (expanded) Modifier.clickable(onClick = onExpandToggle) else Modifier)
+            ) {
                 BasicText(
                     text = stringResource(R.string.queue_network_refill_button),
                     style = typography().xxs.semiBold.copy(color = contentColor),
@@ -740,19 +942,29 @@ private fun QueueNetworkRefillChip(
                     maxLines = 1
                 )
             }
-            Switch(
-                checked = enabled,
-                onCheckedChange = { onToggle() }
-            )
-            BasicText(
-                text = "?",
-                style = typography().xxs.semiBold.copy(color = contentColor),
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = if (enabled) 0.18f else 0.08f))
-                    .clickable(onClick = onInfo)
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
-            )
+            if (expanded) {
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = { onToggle() }
+                )
+                BasicText(
+                    text = "?",
+                    style = typography().xxs.semiBold.copy(color = contentColor),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = if (enabled) 0.18f else 0.08f))
+                        .clickable(onClick = onInfo)
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            } else {
+                BasicText(
+                    text = "+",
+                    style = typography().s.semiBold.copy(color = contentColor),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                )
+            }
         }
     }
 }

@@ -1,0 +1,69 @@
+Frontend multilingüe de YouTube Music para Android enfocado en rendimiento, UI/UX, más funciones y soporte a largo plazo.
+
+<b>N-Zik</b> es un fork de código abierto de <a href="https://github.com/knighthat/Kreate">Kreate</a>.
+
+<b>Nota:</b> N-Zik comenzó como proyecto personal. Para alternativas más maduras, revisa <a href="https://github.com/MetrolistGroup/Metrolist">Metrolist</a>, <a href="https://github.com/vivizzz007/vivi-music">VIVI Music</a> o <a href="https://github.com/fast4x/RiPlay">RiPlay</a>.
+
+<b>Uso de IA:</b> Uso IA generativa para el código (vía <a href="https://github.com/bmad-code-org/BMAD-METHOD">BMAD Method</a>), revisada y probada antes de publicar.
+
+Ya seas oyente casual o audiófilo, N-Zik te da control total sobre tu música sin comprometer tu privacidad.
+
+✨ <b>¿POR QUÉ N-ZIK?</b> Sin anuncios, reproducción en segundo plano, caché offline e interfaz personalizable - gratis, siempre.
+
+🎨 <b>Interfaz personalizable</b>
+- Jetpack Compose con conmutador de modo clásico ViMusic
+- Temas: AMOLED, Deep Dark, Crisp Light + acentos de color
+- 3D Carousel Player, widgets de inicio, reproductor y mini-reproductor unificados
+- Perfiles de artistas, Descubrimiento y moods, cabeceras plegables
+
+🎵 <b>Experiencia de audio</b>
+- Calidad premium vía YouTube Music Premium, aplicada automáticamente
+- Letras sincronizadas, edición y traducción en tiempo real
+- Reconocimiento de música (tipo Shazam), búsqueda por voz, visualizador
+- Controles pro: velocidad, tono, normalización, crossfade, boost de volumen, boost de graves, reverberación
+- Seekbar de onda Audio Bar para navegación precisa
+
+💾 <b>Offline, metadatos y privacidad</b>
+- Caché y descargas inteligentes de canciones y playlists, con calidad seleccionable
+- Exportación FFmpeg con metadatos (solo 64-bit)
+- Editor de metadatos en app (AAC/Opus, portada)
+- Stats e historial de escucha locales
+- Auto-backup con intervalos y retención personalizables
+
+🔗 <b>Integraciones</b>
+- Acceso de YouTube para recomendaciones y video, más sync bidireccional
+- Last.fm scrobbling con Now Playing y love/unlove
+- MusicBrainz: datos de artistas y álbumes
+- Discord Rich Presence, con modo avanzado y vista previa en vivo
+- Invidious para streaming alternativo de YouTube
+- Import/export de playlists: RiPlay, Spotify, YouTube Music, N-Zik
+
+👥 <b>Escucha en grupo</b>
+- Únete o organiza sesiones de escucha en vivo, con código o enlace de invitación
+
+🗓️ <b>Rewind</b>
+- Resúmenes anuales y mensuales de escucha con playlists Rewind automáticas
+
+📱 <b>Reproduce en cualquier lugar:</b> Android Auto, Automotive, TV y Tablets
+
+🛠️ <b>Funciones para usuarios avanzados</b>
+- Multi-perfiles: base de datos y ajustes por perfil
+- Reanudación al conectar Bluetooth, cola persistente, cola auto-completada
+- Smart Trash, canciones ocultas, sistema de dislike, control parental
+- Soporte proxy, adaptación a la calidad de red, exportación de logs
+- Rescue Center, pantalla de mantenimiento, onboarding, accesos directos de la app
+- OTA desde GitHub, temporizador de sueño, reproducción en segundo plano
+
+🛡️ 100% código abierto (FOSS). Permisos clave: INTERNET, RECORD_AUDIO (solo visualizador), STORAGE (exportaciones/backups), FOREGROUND_SERVICE, NOTIFICATIONS, REQUEST_INSTALL_PACKAGES (OTA), BLUETOOTH, WAKE_LOCK.
+
+📦 <b>Versiones disponibles</b>
+- Full/Beta: Versión completa (64-bit)
+- Full32/Beta32: Sin FFmpeg (32/64-bit)
+- Minified: Ligera, para gama baja (64-bit)
+- Minified32: Ligera sin FFmpeg (32/64-bit)
+- FOSS: Sin actualizador automático, para F-Droid (64-bit)
+- Dev/Dev32: Builds de desarrollo, solo pruebas
+
+Versiones estándar: 64-bit (FFmpeg); las "32" quitan FFmpeg para ambas arquitecturas. Solo FOSS está en F-Droid.
+
+A partir de <b>enero de 2027</b>, Google exigirá verificación de identidad a todos los desarrolladores. Como FOSS, N-Zik se opone. <a href="https://keepandroidopen.org">Más información</a> · <a href="https://www.change.org/p/stop-google-from-limiting-apk-file-usage/">Firma la petición</a>

@@ -40,7 +40,7 @@ fun RewindMonthlyCard(
 ) {
     val chart = remember { Animatable(0f) }
     val months = data.monthlyStats.take(12)
-    val peak = months.maxByOrNull { it.minutes }
+    val peak = data.stats.mostActiveMonth
 
     LaunchedEffect(active) {
         if (!active) {

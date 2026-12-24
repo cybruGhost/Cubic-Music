@@ -50,6 +50,7 @@ import app.kreate.android.service.PlaybackSourceKind
 import app.kreate.android.service.PlaybackSourceMonitor
 import app.kreate.android.R
 import app.it.fast4x.rimusic.LocalPlayerServiceBinder
+import app.it.fast4x.rimusic.notifications.AppAnnouncementNotifier
 import app.it.fast4x.rimusic.colorPalette
 import app.it.fast4x.rimusic.enums.DurationInMilliseconds
 import app.it.fast4x.rimusic.enums.DurationInMinutes
@@ -187,7 +188,11 @@ import kotlin.math.roundToInt
 fun GeneralSettings(
     navController: NavController
 ) {
+    val appContext = LocalContext.current
     val binder = LocalPlayerServiceBinder.current
+    val casting = binder?.service?.casting?.collectAsState()?.value == true
+    val castHandoff = binder?.service?.castBusy?.collectAsState()?.value == true
+    val crossfadeAvailable = !casting && !castHandoff
 
     var languageApp by rememberPreference(languageAppKey, Languages.System)
     val systemLocale = LocaleListCompat.getDefault().get(0).toString()
@@ -242,7 +247,7 @@ fun GeneralSettings(
     var resetCustomDarkThemeDialog  by rememberSaveable { mutableStateOf(false) }
 
     var playbackFadeAudioDuration    by rememberPreference(playbackFadeAudioDurationKey, DurationInMilliseconds.Disabled)
-    var crossfadeEnabled             by rememberPreference(crossfadeEnabledKey, false)
+    var crossfadeEnabled             by rememberPreference(crossfadeEnabledKey, true)
     var crossfadeDurationSeconds     by rememberPreference(crossfadeDurationSecondsKey, 15)
     var excludeSongWithDurationLimit by rememberPreference(excludeSongsWithDurationLimitKey, DurationInMinutes.Disabled)
     var playlistindicator            by rememberPreference(playlistindicatorKey, false)
@@ -437,14 +442,7 @@ fun GeneralSettings(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    DebugRescueCenterLauncher(
-                        onOpenDebugSettings = {
-                            navController.currentBackStackEntry
-                                ?.savedStateHandle
-                                ?.set("settings_tab_index", 7)
-                            navController.navigate(app.it.fast4x.rimusic.enums.NavRoutes.settings.name)
-                        }
-                    )
+                    DebugRescueCenterLauncher()
 
                     OtherSwitchSettingEntry(
                         title = stringResource(R.string.show_rescue_center_in_menu),
@@ -468,8 +466,9 @@ fun GeneralSettings(
         ) {
             OtherSwitchSettingEntry(
                 title           = stringResource(R.string.crossfade_title),
-                text            = stringResource(R.string.crossfade_description),
-                isChecked       = crossfadeEnabled,
+                text            = stringResource(if (crossfadeAvailable) R.string.crossfade_description else R.string.cast_crossfade_unavailable),
+                isChecked       = crossfadeEnabled && crossfadeAvailable,
+                enabled         = crossfadeAvailable,
                 onCheckedChange = {
                     crossfadeEnabled = it
                     binder?.service?.applyCrossfadePreferences(
@@ -479,7 +478,7 @@ fun GeneralSettings(
                 },
                 icon            = R.drawable.volume_up
             )
-            AnimatedVisibility(visible = crossfadeEnabled) {
+            AnimatedVisibility(visible = crossfadeEnabled && crossfadeAvailable) {
                 val initialValue by remember { derivedStateOf { crossfadeDurationSeconds.coerceIn(5, 27).toFloat() } }
                 var newValue by remember(initialValue) { mutableFloatStateOf(initialValue) }
                 Column(modifier = Modifier.padding(start = 25.dp)) {
@@ -1240,7 +1239,17 @@ fun GeneralSettings(
                     var showLyricsSourceSwitcher by rememberPreference(showLyricsSourceSwitcherKey, true)
                     var showPlayerPlaybackContext by rememberPreference(showPlayerPlaybackContextKey, true)
                     var showPlayerOutputDevice by rememberPreference(showPlayerOutputDeviceKey, true)
-                    if (search.inputValue.isBlank() || coolButtonsSearchKeywords.contains(search.inputValue, true)) {
+                    var showCastButton by rememberPreference("show_cast_button", true)
+                    val castButtonTitle = stringResource(R.string.settings_show_cast_button)
+                    if (search.inputValue.isBlank() || coolButtonsSearchKeywords.contains(search.inputValue, true) ||
+                        castButtonTitle.contains(search.inputValue, true)) {
+                        OtherSwitchSettingEntry(
+                            title = castButtonTitle,
+                            text = stringResource(R.string.settings_show_cast_button_subtitle),
+                            isChecked = showCastButton,
+                            onCheckedChange = { showCastButton = it },
+                            icon = R.drawable.baseline_cast_24
+                        )
                         OtherSwitchSettingEntry(
                             title           = stringResource(R.string.settings_show_comments_button),
                             text            = stringResource(R.string.settings_show_comments_button_subtitle),
@@ -1324,7 +1333,10 @@ fun GeneralSettings(
                             title = stringResource(R.string.new_releases_notifications),
                             text = stringResource(R.string.new_releases_notifications_description),
                             isChecked = newReleaseNotificationsEnabled,
-                            onCheckedChange = { newReleaseNotificationsEnabled = it },
+                            onCheckedChange = {
+                                newReleaseNotificationsEnabled = it
+                                AppAnnouncementNotifier.onNewReleaseSettingChanged(appContext, it)
+                            },
                             icon = R.drawable.album
                         )
                     }

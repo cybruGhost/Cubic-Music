@@ -32,7 +32,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,7 +53,6 @@ import app.it.fast4x.rimusic.colorPalette
 import app.it.fast4x.rimusic.enums.AlbumsType
 import app.it.fast4x.rimusic.enums.FilterBy
 import app.it.fast4x.rimusic.enums.NavRoutes
-import app.it.fast4x.rimusic.enums.NavigationBarPosition
 import app.it.fast4x.rimusic.enums.UiType
 import app.it.fast4x.rimusic.extensions.youtubelogin.YouTubeSessionStore
 import app.it.fast4x.rimusic.extensions.youtubelogin.YtmSessionApi
@@ -90,17 +88,14 @@ import app.it.fast4x.rimusic.utils.autosyncKey
 import app.it.fast4x.rimusic.utils.disableScrollingTextKey
 import app.it.fast4x.rimusic.utils.enqueue
 import app.it.fast4x.rimusic.utils.filterByKey
-import app.it.fast4x.rimusic.utils.importYTMLikedAlbums
 import app.it.fast4x.rimusic.utils.rememberPreference
 import app.it.fast4x.rimusic.utils.semiBold
 import app.it.fast4x.rimusic.utils.showFloatingIconKey
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import app.kreate.android.me.knighthat.component.Sort
 import app.kreate.android.me.knighthat.component.tab.Search
 import app.kreate.android.me.knighthat.component.tab.SongShuffler
@@ -179,68 +174,59 @@ fun HomeAlbums(
         }
     }
 
-    LaunchedEffect( items ) {
-        val session = YouTubeSessionStore.applyCurrentSession()
-        items.filter { it.thumbnailUrl == null && it.isYoutubeAlbum }
-            .forEach { album ->
-                val apiAlbum = session
-                    ?.takeIf { it.cookie.isNotBlank() }
-                    ?.let {
-                        YtmSessionApi.fetchAlbum(
-                            cookies = it.cookie,
-                            albumId = album.id,
-                            authUser = it.authUser.ifBlank { null },
-                            pageId = it.pageId.ifBlank { null }
-                        ).getOrNull()
-                    }
-                    ?: YtmSessionApi.fetchAlbum("", album.id, guest = true).getOrNull()
+    LaunchedEffect(items.isNotEmpty()) {
+        if (items.isEmpty()) return@LaunchedEffect
+        val missingAlbums = items
+            .asSequence()
+            .filter { it.thumbnailUrl.isNullOrBlank() }
+            .distinctBy(Album::id)
+            .take(12)
+            .toList()
+        if (missingAlbums.isEmpty()) return@LaunchedEffect
+
+        withContext(Dispatchers.IO) {
+            val session = YouTubeSessionStore.applyCurrentSession()
+            missingAlbums.forEach { album ->
+                val apiAlbum = if (album.isYoutubeAlbum) {
+                    session
+                        ?.takeIf { it.cookie.isNotBlank() }
+                        ?.let {
+                            YtmSessionApi.fetchAlbum(
+                                cookies = it.cookie,
+                                albumId = album.id,
+                                authUser = it.authUser.ifBlank { null },
+                                pageId = it.pageId.ifBlank { null }
+                            ).getOrNull()
+                        }
+                        ?: YtmSessionApi.fetchAlbum("", album.id, guest = true).getOrNull()
+                } else {
+                    null
+                }
                 val thumbnail = apiAlbum
                     ?.thumbnailUrl
                     ?.ifBlank { apiAlbum.thumbnail }
-                    ?.takeIf { it.isNotBlank() }
-                if (thumbnail != null) {
-                    Database.asyncTransaction {
-                        albumTable.updateReplace(
-                            album.copy(
-                                title = album.title ?: apiAlbum?.title,
-                                authorsText = album.authorsText ?: apiAlbum?.artist,
-                                thumbnailUrl = thumbnail,
-                                year = album.year ?: apiAlbum?.year
-                            )
-                        )
-                    }
-                }
-            }
+                    ?.takeIf(String::isNotBlank)
+                    ?: Database.songAlbumMapTable.allSongsOf(album.id)
+                        .first()
+                        .mapNotNull(Song::thumbnailUrl)
+                        .filter(String::isNotBlank)
+                        .groupingBy { it }
+                        .eachCount()
+                        .maxByOrNull { it.value }
+                        ?.key
 
-        Database.asyncTransaction {
-            // Only occurs when album doesn't have thumbnailUrl assigned
-            items.filter { it.thumbnailUrl == null }
-                 .forEach { album ->
-                     /**
-                      * Topology:
-                      *
-                      * Return the most frequently occurring [Song.thumbnailUrl]
-                      * among all songs of this album.
-                      *
-                      * Explanation:
-                      *
-                      * [Song.thumbnailUrl] can be changed by user.
-                      * If 1 song has its thumbnail changed, the result
-                      * remains the same because all others have the same url.
-                      *
-                      * Even when most changed to different urls, it only needs
-                      * 2 songs to have the same [Song.thumbnailUrl] to return
-                      * the same result.
-                      */
-                     runBlocking {
-                         songAlbumMapTable.allSongsOf( album.id )
-                                          .first()
-                                          .groupingBy( Song::thumbnailUrl )
-                                          .eachCount()
-                                          .maxByOrNull { it.value }
-                                          ?.key
-                     }?.let { albumTable.updateCover( album.id, it ) }
-                 }
+                if (thumbnail != null) {
+                    Database.albumTable.updateReplace(
+                        album.copy(
+                            title = album.title ?: apiAlbum?.title,
+                            authorsText = album.authorsText ?: apiAlbum?.artist,
+                            thumbnailUrl = thumbnail,
+                            year = album.year ?: apiAlbum?.year
+                        )
+                    )
+                }
+                delay(150L)
+            }
         }
     }
 
@@ -248,36 +234,34 @@ fun HomeAlbums(
     var justSynced by rememberSaveable { mutableStateOf(!doAutoSync) }
 
     var refreshing by remember { mutableStateOf(false) }
-    val refreshScope = rememberCoroutineScope()
-
     val sync = autoSyncToolbutton(R.string.autosync_albums) {
-        refreshScope.launch(Dispatchers.IO) {
-            refreshing = true
-            justSynced = false
-            val synced = importYTMLikedAlbums()
+        if (refreshing) return@autoSyncToolbutton
+        refreshing = true
+        justSynced = false
+        app.it.fast4x.rimusic.utils.requestYtmAlbumsSync(force = true) { synced ->
             justSynced = synced
             if (!synced) Toaster.i("No new YouTube Music albums were synced")
-            delay(500)
             refreshing = false
         }
     }
 
     fun refresh() {
         if (refreshing) return
-        refreshScope.launch(Dispatchers.IO) {
-            refreshing = true
-            justSynced = false
-            importYTMLikedAlbums()
-            justSynced = true
-            delay(500)
+        refreshing = true
+        justSynced = false
+        app.it.fast4x.rimusic.utils.requestYtmAlbumsSync(force = true) { synced ->
+            justSynced = synced
             refreshing = false
         }
     }
 
     // START: Import YTM subscribed channels
     LaunchedEffect(justSynced, doAutoSync) {
-        if (!justSynced && importYTMLikedAlbums())
-            justSynced = true
+        if (!justSynced) {
+            app.it.fast4x.rimusic.utils.requestYtmAlbumsSync { synced ->
+                if (synced) justSynced = true
+            }
+        }
     }
 
     PullToRefreshBox(

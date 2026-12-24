@@ -5,18 +5,20 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.Canvas as AndroidCanvas
-import android.os.SystemClock
-import android.view.View
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import android.widget.Toast
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,11 +28,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,27 +43,36 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlin.coroutines.coroutineContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.navigation.NavController
 import androidx.core.content.FileProvider
+import app.it.fast4x.rimusic.ui.screens.rewind.components.RewindMotionCanvas
+import app.it.fast4x.rimusic.ui.screens.rewind.components.RewindRibbonMode
+import app.it.fast4x.rimusic.ui.screens.rewind.slides.LocalRewindMotionContext
+import app.it.fast4x.rimusic.ui.screens.rewind.slides.RewindMotionContext
+import app.it.fast4x.rimusic.ui.screens.rewind.slides.RewindVinylScene
 import app.it.fast4x.rimusic.ui.screens.rewind.slides.RewindAlbumsCard
 import app.it.fast4x.rimusic.ui.screens.rewind.slides.RewindDeepCutsCard
 import app.it.fast4x.rimusic.ui.screens.rewind.slides.RewindDiscoveryCard
 import app.it.fast4x.rimusic.ui.screens.rewind.slides.RewindFinaleCard
+import app.it.fast4x.rimusic.ui.screens.rewind.slides.RewindHypeCard
+import app.it.fast4x.rimusic.ui.screens.rewind.slides.RewindHypeMoment
+import app.it.fast4x.rimusic.ui.screens.rewind.slides.RewindHolidayCard
 import app.it.fast4x.rimusic.ui.screens.rewind.slides.RewindIntroCard
+import app.it.fast4x.rimusic.ui.screens.rewind.slides.RewindListenerAlignmentCard
 import app.it.fast4x.rimusic.ui.screens.rewind.slides.RewindListenerBadgeCard
 import app.it.fast4x.rimusic.ui.screens.rewind.slides.RewindListeningDaysCard
 import app.it.fast4x.rimusic.ui.screens.rewind.slides.RewindMonthlyCard
@@ -69,10 +81,13 @@ import app.it.fast4x.rimusic.ui.screens.rewind.slides.RewindTopAlbumCard
 import app.it.fast4x.rimusic.ui.screens.rewind.slides.RewindTopArtistsCard
 import app.it.fast4x.rimusic.ui.screens.rewind.slides.RewindTopArtistSpotlightCard
 import app.it.fast4x.rimusic.ui.screens.rewind.slides.RewindTopSongCard
+import app.it.fast4x.rimusic.ui.screens.rewind.slides.RewindTopSongStoryCard
+import app.it.fast4x.rimusic.ui.screens.rewind.slides.RewindTopTenInterludeCard
 import app.it.fast4x.rimusic.ui.screens.rewind.slides.RewindTopSongsCard
 import app.it.fast4x.rimusic.ui.screens.rewind.slides.RewindTotalTimeCard
-import app.it.fast4x.rimusic.ui.screens.rewind.slides.formatRewindNumber
+import app.it.fast4x.rimusic.models.Song
 import app.it.fast4x.rimusic.utils.DataStoreUtils
+import app.it.fast4x.rimusic.utils.BlockedArtists
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -80,11 +95,66 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.io.File
 import java.time.LocalDate
-import kotlin.math.cos
-import kotlin.math.sin
+import java.time.Instant
+import java.time.ZoneId
+import kotlin.random.Random
 
-private const val RewindDeckPageCount = 15
-private const val MinimumOpeningRevealMs = 6_800L
+private const val OpeningRevealMotionMs = 1_200L
+
+private enum class RewindSlide {
+    Intro, OpeningHype, Holiday, ListenerBadge, ListenerAlignment, TotalTime, NumberOneHype, TopSong, TopSongStory,
+    TopArtists, ArtistSpotlight, ArtistHype, TopSongs, DeepCuts, TopTenInterlude, PeakTime,
+    ListeningDays, Discovery, TopAlbum, Albums, Monthly, FinaleHype, Finale,
+}
+
+private fun RewindSlide.motionMode(): RewindRibbonMode? = when (this) {
+    RewindSlide.Intro, RewindSlide.Holiday, RewindSlide.PeakTime, RewindSlide.Finale -> null
+    RewindSlide.OpeningHype -> RewindRibbonMode.Portal
+    RewindSlide.ListenerBadge, RewindSlide.ListenerAlignment, RewindSlide.ArtistHype -> RewindRibbonMode.CubicEngine
+    RewindSlide.TotalTime, RewindSlide.ListeningDays -> RewindRibbonMode.SoundEngine
+    RewindSlide.NumberOneHype, RewindSlide.TopSong, RewindSlide.TopAlbum, RewindSlide.Monthly -> RewindRibbonMode.KineticType
+    RewindSlide.TopSongStory, RewindSlide.FinaleHype -> RewindRibbonMode.Bloom
+    RewindSlide.TopArtists, RewindSlide.TopSongs, RewindSlide.Discovery, RewindSlide.Albums -> RewindRibbonMode.CoverCascade
+    RewindSlide.ArtistSpotlight -> RewindRibbonMode.Shatter
+    RewindSlide.DeepCuts -> RewindRibbonMode.Opening
+    RewindSlide.TopTenInterlude -> RewindRibbonMode.Eclipse
+}
+
+private fun buildRewindSlides(includeHoliday: Boolean): List<RewindSlide> = buildList {
+    add(RewindSlide.Intro)
+    add(RewindSlide.OpeningHype)
+    if (includeHoliday) add(RewindSlide.Holiday)
+    addAll(listOf(
+        RewindSlide.ListenerBadge,
+        RewindSlide.ListenerAlignment,
+        RewindSlide.TotalTime,
+        RewindSlide.NumberOneHype,
+        RewindSlide.TopSong,
+        RewindSlide.TopSongStory,
+        RewindSlide.TopArtists,
+        RewindSlide.ArtistSpotlight,
+        RewindSlide.ArtistHype,
+        RewindSlide.TopSongs,
+        RewindSlide.TopTenInterlude,
+        RewindSlide.DeepCuts,
+        RewindSlide.PeakTime,
+        RewindSlide.ListeningDays,
+        RewindSlide.Discovery,
+        RewindSlide.TopAlbum,
+        RewindSlide.Albums,
+        RewindSlide.Monthly,
+        RewindSlide.FinaleHype,
+        RewindSlide.Finale,
+    ))
+}
+
+private data class RewindAudioChapter(
+    val key: String,
+    val songs: List<Song>,
+    val fallbackSongs: List<Song>,
+    val cue: RewindAudioCue,
+    val rotate: Boolean = true,
+)
 
 @Suppress("UNUSED_PARAMETER")
 @OptIn(ExperimentalFoundationApi::class)
@@ -100,15 +170,49 @@ fun RewindScreen(
     var isLoading by remember(activeYear) { mutableStateOf(true) }
     var username by remember { mutableStateOf("Music Fan") }
     var shareMode by remember { mutableStateOf(false) }
+    var currentDate by remember { mutableStateOf(LocalDate.now()) }
+    var hasResumed by remember { mutableStateOf(false) }
+    var refreshGeneration by remember { mutableStateOf(0) }
+    val blockedArtists by BlockedArtists.entries.collectAsState()
+    val blockedSongs by BlockedArtists.songs.collectAsState()
 
     val context = LocalContext.current
-    val rootView = LocalView.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, rewindYear) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                currentDate = LocalDate.now()
+                if (rewindYear == null) activeYear = currentDate.year
+                if (hasResumed) refreshGeneration++ else hasResumed = true
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(rewindYear) {
+        while (true) {
+            val zone = ZoneId.systemDefault()
+            val nextMidnight = LocalDate.now(zone).plusDays(1).atStartOfDay(zone).toInstant()
+            val remainingMs = java.time.Duration.between(Instant.now(), nextMidnight)
+                .toMillis().coerceAtLeast(1L)
+            delay(remainingMs)
+            currentDate = LocalDate.now()
+            if (rewindYear == null) activeYear = currentDate.year
+        }
+    }
+    val holidaySeason = activeYear == currentDate.year && currentDate.monthValue == 12
+    val dataRefreshDate = currentDate.takeIf { it.year == activeYear }
+    val slides = remember(holidaySeason) { buildRewindSlides(holidaySeason) }
+    val slideModes = remember(slides) { slides.mapIndexed { index, slide -> index to slide.motionMode() }.toMap() }
+    val shareLayer = rememberGraphicsLayer()
     val scope = rememberCoroutineScope()
-    val pagerState = rememberPagerState(pageCount = { RewindDeckPageCount })
+    val pagerState = rememberPagerState(pageCount = { slides.size })
 
-    LaunchedEffect(activeYear) {
-        val startedAt = SystemClock.elapsedRealtime()
+    LaunchedEffect(activeYear, dataRefreshDate, refreshGeneration, blockedArtists, blockedSongs) {
+        val startedAt = android.os.SystemClock.elapsedRealtime()
         try {
+            isLoading = true
+            rewindData = null
             username = withContext(Dispatchers.IO) {
                 DataStoreUtils.getStringBlocking(
                     context,
@@ -116,14 +220,19 @@ fun RewindScreen(
                     "Music Fan"
                 )
             }
-            rewindData = RewindDataFetcher.getRewindData(activeYear)
-        } catch (error: Throwable) {
+            rewindData = withContext(Dispatchers.Default) {
+                RewindDataFetcher.getRewindData(activeYear, blockedArtists, blockedSongs)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
             Timber.e(error, "Failed to build Rewind for %d", activeYear)
             rewindData = createEmptyRewindData(activeYear)
         } finally {
-            val elapsed = SystemClock.elapsedRealtime() - startedAt
-            val remaining = (MinimumOpeningRevealMs - elapsed).coerceAtLeast(0L)
-            if (remaining > 0L) delay(remaining)
+            // Keep only the short opening reveal; never wait on stream resolution here.
+            val revealRemaining = OpeningRevealMotionMs -
+                (android.os.SystemClock.elapsedRealtime() - startedAt)
+            if (revealRemaining > 0L) delay(revealRemaining)
             isLoading = false
         }
     }
@@ -131,6 +240,14 @@ fun RewindScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .drawWithContent {
+                if (shareMode) {
+                    shareLayer.record { this@drawWithContent.drawContent() }
+                    drawLayer(shareLayer)
+                } else {
+                    drawContent()
+                }
+            }
             .background(Color.Black)
     ) {
         if (isLoading) {
@@ -142,76 +259,243 @@ fun RewindScreen(
         } else {
             val data = rewindData ?: createEmptyRewindData(activeYear)
 
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.fillMaxSize(),
-                key = { it }
-            ) { page ->
-                val active = pagerState.currentPage == page && !pagerState.isScrollInProgress
-                val next: () -> Unit = {
-                    scope.launch {
-                        if (page < RewindDeckPageCount - 1) {
-                            pagerState.animateScrollToPage(
-                                page + 1,
-                                animationSpec = tween(480, easing = FastOutSlowInEasing)
-                            )
-                        }
-                    }
-                }
+            val audioPage = pagerState.currentPage
+            val currentSlide = slides.getOrElse(audioPage) { RewindSlide.Finale }
+            val journeySongs = remember(data.year, data.topSongs, data.topArtistSongs, data.topArtistSong, data.topAlbumSongs) {
+                buildList {
+                    addAll(data.topSongs.map(TopSong::song))
+                    addAll(data.topArtistSongs)
+                    data.topArtistSong?.let(::add)
+                    data.topAlbumSongs.values.forEach { addAll(it) }
+                }.distinctBy(Song::id)
+            }
+            val openingJourney = remember(data.year, data.topSongs, journeySongs) {
+                val candidates = data.topSongs.drop(5).take(5).map(TopSong::song)
+                    .ifEmpty { journeySongs }
+                val first = candidates.randomOrNull(Random(data.year * 31 + 0xC0B1C))
+                (listOfNotNull(first) + candidates.filterNot { it.id == first?.id })
+                    .distinctBy(Song::id)
+            }
+            val topFiveJourney = remember(data.year, data.topSongs) {
+                data.topSongs.drop(1).take(4).map(TopSong::song)
+                    .ifEmpty { data.topSongs.map(TopSong::song) }
+            }
+            val deepCutJourney = remember(data.year, data.topSongs) {
+                data.topSongs.drop(5).take(5).map(TopSong::song)
+                    .ifEmpty { data.topSongs.drop(1).map(TopSong::song).ifEmpty { data.topSongs.map(TopSong::song) } }
+            }
+            val artistJourney = remember(data.year, data.topArtistSongs, data.topArtistSong) {
+                data.topArtistSongs.ifEmpty { listOfNotNull(data.topArtistSong) }
+            }
+            val numberOneAlbumJourney = remember(data.year, data.topAlbums, data.topAlbumSongs) {
+                data.topAlbums.firstOrNull()?.album?.id
+                    ?.let(data.topAlbumSongs::get)
+                    .orEmpty()
+                    .shuffled(Random(data.year + 73))
+            }
+            val albumJourney = remember(data.year, data.topAlbums, data.topAlbumSongs) {
+                data.topAlbums.take(5)
+                    .flatMap { data.topAlbumSongs[it.album.id].orEmpty() }
+                    .distinctBy { it.id }
+            }
+            val albumChapterSongs = remember(numberOneAlbumJourney, journeySongs) {
+                numberOneAlbumJourney.ifEmpty { journeySongs }
+            }
+            val albumsChapterSongs = remember(albumJourney, journeySongs) {
+                albumJourney.ifEmpty { journeySongs }
+            }
+            val finaleJourney = remember(data.year, data.topSongs, artistJourney) {
+                buildList {
+                    data.topSongs.firstOrNull()?.song?.let(::add)
+                    artistJourney.firstOrNull()?.let(::add)
+                    data.topSongs.drop(5).randomOrNull(Random(data.year + 83))?.song?.let(::add)
+                }.distinctBy { it.id }
+            }
+            val journeyFallback = journeySongs
+            val audioChapter = when (currentSlide) {
+                RewindSlide.Intro, RewindSlide.OpeningHype, RewindSlide.Holiday,
+                RewindSlide.ListenerBadge, RewindSlide.ListenerAlignment, RewindSlide.TotalTime ->
+                    RewindAudioChapter("opening", openingJourney, journeyFallback, RewindAudioCue.Opening)
+                RewindSlide.NumberOneHype -> RewindAudioChapter(
+                    "favorite-teaser",
+                    listOfNotNull(data.favoriteSong?.song ?: data.topSongs.getOrNull(1)?.song),
+                    journeyFallback.filterNot { it.id == data.topSongs.firstOrNull()?.song?.id },
+                    RewindAudioCue.Favorite,
+                    rotate = false,
+                )
+                RewindSlide.TopSong, RewindSlide.TopSongStory -> RewindAudioChapter(
+                    "number-one",
+                    listOfNotNull(data.topSongs.firstOrNull()?.song),
+                    journeyFallback,
+                    RewindAudioCue.NumberOne,
+                    rotate = false,
+                )
+                RewindSlide.TopArtists, RewindSlide.ArtistSpotlight, RewindSlide.ArtistHype ->
+                    RewindAudioChapter("top-artist", artistJourney.ifEmpty { journeySongs }, journeyFallback, RewindAudioCue.Artist)
+                RewindSlide.TopSongs, RewindSlide.TopTenInterlude -> RewindAudioChapter("top-five", topFiveJourney, journeyFallback, RewindAudioCue.Countdown)
+                RewindSlide.DeepCuts ->
+                    RewindAudioChapter("deep-listening", deepCutJourney, journeyFallback, RewindAudioCue.DeepCuts)
+                RewindSlide.PeakTime, RewindSlide.ListeningDays ->
+                    RewindAudioChapter("your-hours", deepCutJourney, journeyFallback, RewindAudioCue.Reflection)
+                RewindSlide.Discovery ->
+                    RewindAudioChapter("discovery", deepCutJourney, journeyFallback, RewindAudioCue.Discovery)
+                RewindSlide.TopAlbum -> RewindAudioChapter("number-one-album", albumChapterSongs, journeyFallback, RewindAudioCue.Album)
+                RewindSlide.Albums, RewindSlide.Monthly -> RewindAudioChapter("album-years", albumsChapterSongs, journeyFallback, RewindAudioCue.Album)
+                RewindSlide.FinaleHype, RewindSlide.Finale ->
+                    RewindAudioChapter("finale", finaleJourney.ifEmpty { journeySongs }, journeyFallback, RewindAudioCue.Finale)
+            }
+            RewindTopSongAudio(
+                songs = audioChapter.songs,
+                fallbackSongs = audioChapter.fallbackSongs,
+                sessionKey = audioChapter.key,
+                cue = audioChapter.cue,
+                rotateSongs = audioChapter.rotate,
+                // Keep the story soundtrack alive while pages settle. Related pages share the
+                // same key, so swiping between them never restarts the current preview.
+                active = !shareMode,
+            )
 
-                when (page) {
-                    0 -> RewindIntroCard(data, username, page, RewindDeckPageCount, active, next)
-                    1 -> RewindListenerBadgeCard(data, page, RewindDeckPageCount, active, next)
-                    2 -> RewindTotalTimeCard(data, page, RewindDeckPageCount, active, next)
-                    3 -> RewindTopSongCard(data.topSongs, data.year, page, RewindDeckPageCount, active, next)
-                    4 -> RewindTopArtistsCard(data.topArtists, data.year, page, RewindDeckPageCount, active, next)
-                    5 -> RewindTopArtistSpotlightCard(data.topArtists.firstOrNull(), data.year, page, RewindDeckPageCount, active, next)
-                    6 -> RewindTopSongsCard(data.topSongs, data.year, page, RewindDeckPageCount, active, next)
-                    7 -> RewindDeepCutsCard(data.topSongs, data.year, page, RewindDeckPageCount, active, next)
-                    8 -> RewindPeakTimeCard(data, page, RewindDeckPageCount, active, next)
-                    9 -> RewindListeningDaysCard(data, page, RewindDeckPageCount, active, next)
-                    10 -> RewindDiscoveryCard(data, page, RewindDeckPageCount, active, next)
-                    11 -> RewindTopAlbumCard(data.topAlbums.firstOrNull(), data.year, page, RewindDeckPageCount, active, next)
-                    12 -> RewindAlbumsCard(data.topAlbums, data.year, page, RewindDeckPageCount, active, next)
-                    13 -> RewindMonthlyCard(data, page, RewindDeckPageCount, active, next)
-                    else -> RewindFinaleCard(
-                        data = data,
-                        username = username,
-                        page = page,
-                        pageCount = RewindDeckPageCount,
-                        active = active,
-                        shareMode = shareMode,
-                        onShare = {
-                            if (!shareMode) {
-                                scope.launch {
-                                    shareMode = true
-                                    withFrameNanos { }
-                                    withFrameNanos { }
-                                    val shared = shareRewindScreenshot(
-                                        context = context,
-                                        view = rootView,
-                                        year = data.year
-                                    )
-                                    shareMode = false
-                                    if (!shared) {
-                                        Toast.makeText(
-                                            context,
-                                            "Couldn't create the Rewind image.",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                }
-                            }
-                        },
-                        onRestart = {
-                            scope.launch {
+            CompositionLocalProvider(
+                LocalRewindMotionContext provides RewindMotionContext(
+                    activePage = pagerState.currentPage,
+                    seed = data.year.toLong(),
+                    frozen = shareMode,
+                    pageModes = slideModes,
+                )
+            ) {
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize(),
+                    key = { it }
+                ) { page ->
+                    val active = pagerState.currentPage == page && !pagerState.isScrollInProgress
+                    val pageOffset = (pagerState.currentPage - page + pagerState.currentPageOffsetFraction)
+                        .coerceIn(-1f, 1f)
+                    val next: () -> Unit = {
+                        scope.launch {
+                            if (page < slides.lastIndex) {
                                 pagerState.animateScrollToPage(
-                                    0,
+                                    page + 1,
                                     animationSpec = tween(560, easing = FastOutSlowInEasing)
                                 )
                             }
                         }
-                    )
+                    }
+
+                    Box(
+                        Modifier.fillMaxSize().graphicsLayer {
+                            val distance = kotlin.math.abs(pageOffset)
+                            alpha = 1f - distance * 0.16f
+                            scaleX = 1f - distance * 0.035f
+                            scaleY = 1f - distance * 0.025f
+                            rotationY = pageOffset * 5f
+                            cameraDistance = 24f * density
+                        }
+                    ) {
+                        when (slides.getOrElse(page) { RewindSlide.Finale }) {
+                            RewindSlide.Intro -> RewindIntroCard(data, username, page, slides.size, active, next)
+                            RewindSlide.OpeningHype -> RewindHypeCard(
+                                data = data, page = page, pageCount = slides.size, active = active,
+                                moment = RewindHypeMoment.Opening, onNext = next,
+                            )
+                            RewindSlide.Holiday -> RewindHolidayCard(data.year, page, slides.size, active, next)
+                            RewindSlide.ListenerBadge -> RewindListenerBadgeCard(data, page, slides.size, active, next)
+                            RewindSlide.ListenerAlignment -> RewindListenerAlignmentCard(data, page, slides.size, active, next)
+                            RewindSlide.TotalTime -> RewindTotalTimeCard(data, page, slides.size, active, next)
+                            RewindSlide.NumberOneHype -> RewindHypeCard(
+                                data = data, page = page, pageCount = slides.size, active = active,
+                                moment = RewindHypeMoment.NumberOne,
+                                topSong = data.favoriteSong ?: data.topSongs.getOrNull(1),
+                                featuredFavorite = data.favoriteSong != null,
+                                onNext = next,
+                            )
+                            RewindSlide.TopSong -> RewindTopSongCard(data.topSongs, data.year, page, slides.size, active, next)
+                            RewindSlide.TopSongStory -> RewindTopSongStoryCard(
+                                topSong = data.topSongs.firstOrNull(),
+                                topArtist = data.topArtists.firstOrNull(),
+                                year = data.year,
+                                page = page,
+                                pageCount = slides.size,
+                                active = active,
+                                onNext = next,
+                            )
+                            RewindSlide.TopArtists -> RewindTopArtistsCard(data.topArtists, data.year, page, slides.size, active, next)
+                            RewindSlide.ArtistSpotlight -> RewindTopArtistSpotlightCard(
+                                data.topArtists.firstOrNull(), data.year, page, slides.size, active, next
+                            )
+                            RewindSlide.ArtistHype -> RewindHypeCard(
+                                data = data,
+                                page = page,
+                                pageCount = slides.size,
+                                active = active,
+                                moment = RewindHypeMoment.Artist,
+                                topArtist = data.topArtists.firstOrNull(),
+                                relatedSongs = data.topArtists.firstOrNull()?.artist?.cleanName()?.let { artistName ->
+                                    data.topSongs.filter { it.song.cleanArtistsText().contains(artistName, ignoreCase = true) }
+                                        .take(3)
+                                }.orEmpty(),
+                                onNext = next,
+                            )
+                            RewindSlide.TopSongs -> RewindTopSongsCard(data.topSongs, data.year, page, slides.size, active, next)
+                            RewindSlide.DeepCuts -> RewindDeepCutsCard(data.topSongs, data.year, page, slides.size, active, next)
+                            RewindSlide.TopTenInterlude -> RewindTopTenInterludeCard(data.topSongs, data.year, page, slides.size, active, next)
+                            RewindSlide.PeakTime -> RewindPeakTimeCard(data, page, slides.size, active, next)
+                            RewindSlide.ListeningDays -> RewindListeningDaysCard(data, page, slides.size, active, next)
+                            RewindSlide.Discovery -> RewindDiscoveryCard(data, page, slides.size, active, next)
+                            RewindSlide.TopAlbum -> RewindTopAlbumCard(
+                                data.topAlbums.firstOrNull(), data.year, page, slides.size, active, next
+                            )
+                            RewindSlide.Albums -> RewindAlbumsCard(data.topAlbums, data.year, page, slides.size, active, next)
+                            RewindSlide.Monthly -> RewindMonthlyCard(data, page, slides.size, active, next)
+                            RewindSlide.FinaleHype -> RewindHypeCard(
+                                data = data,
+                                page = page,
+                                pageCount = slides.size,
+                                active = active,
+                                moment = RewindHypeMoment.Finale,
+                                topArtist = data.topArtists.firstOrNull(),
+                                topSong = data.topSongs.firstOrNull(),
+                                onNext = next,
+                            )
+                            RewindSlide.Finale -> RewindFinaleCard(
+                                data = data,
+                                username = username,
+                                page = page,
+                                pageCount = slides.size,
+                                active = active,
+                                shareMode = shareMode,
+                                onShare = {
+                                    if (!shareMode) {
+                                        shareMode = true
+                                        scope.launch {
+                                            try {
+                                                withFrameNanos { }
+                                                withFrameNanos { }
+                                                val shared = shareRewindScreenshot(context, shareLayer, data.year)
+                                                if (!shared) {
+                                                    Toast.makeText(
+                                                        context,
+                                                        "Couldn't create the Rewind image.",
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                            } finally {
+                                                shareMode = false
+                                            }
+                                        }
+                                    }
+                                },
+                                onRestart = {
+                                    scope.launch {
+                                        pagerState.animateScrollToPage(
+                                            0,
+                                            animationSpec = tween(560, easing = FastOutSlowInEasing)
+                                        )
+                                    }
+                                }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -230,275 +514,62 @@ private fun RewindLoadingScreen(
     data: RewindData?
 ) {
     val timeline = remember(year) { Animatable(0f) }
-
     LaunchedEffect(year) {
-        timeline.snapTo(0f)
-        timeline.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(
-                durationMillis = MinimumOpeningRevealMs.toInt(),
-                easing = LinearEasing
-            )
-        )
+        timeline.animateTo(1f, tween(OpeningRevealMotionMs.toInt(), easing = LinearEasing))
     }
-
-    val p = timeline.value
+    val ink = Color(0xFF08070C)
     val cream = Color(0xFFFFF6E6)
-    val ink = Color(0xFF050507)
     val lime = Color(0xFFD9FF31)
-    val purple = Color(0xFF461CF4)
-    val pink = Color(0xFFFF4B98)
     val orange = Color(0xFFFF5A2E)
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ink)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-    ) {
-        Canvas(Modifier.fillMaxSize()) {
-            // Angular campaign fields only. The loader never spins or loops.
-            val purpleIn = segment(p, 0.02f, 0.18f)
-            val pinkIn = segment(p, 0.10f, 0.27f)
-            val orangeIn = segment(p, 0.18f, 0.34f)
-
-            val purpleShape = androidx.compose.ui.graphics.Path().apply {
-                moveTo(size.width * 0.66f, 0f)
-                lineTo(size.width, 0f)
-                lineTo(size.width, size.height * 0.40f)
-                lineTo(size.width * 0.88f, size.height * 0.32f)
-                close()
-            }
-            drawPath(purpleShape, purple.copy(alpha = purpleIn))
-
-            val pinkShape = androidx.compose.ui.graphics.Path().apply {
-                moveTo(0f, size.height * 0.72f)
-                lineTo(size.width * 0.52f, size.height)
-                lineTo(0f, size.height)
-                close()
-            }
-            drawPath(pinkShape, pink.copy(alpha = pinkIn))
-
-            val orangeShape = androidx.compose.ui.graphics.Path().apply {
-                moveTo(size.width * 0.84f, size.height * 0.56f)
-                lineTo(size.width, size.height * 0.50f)
-                lineTo(size.width, size.height * 0.76f)
-                close()
-            }
-            drawPath(orangeShape, orange.copy(alpha = orangeIn))
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 22.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "CUBIC MUSIC",
-                    color = cream.copy(alpha = segment(p, 0.02f, 0.14f)),
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 1.3.sp
-                )
+    Box(Modifier.fillMaxSize().background(ink).statusBarsPadding().navigationBarsPadding()) {
+        RewindMotionCanvas(mode = RewindRibbonMode.Opening, seed = year.toLong())
+        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 22.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("CUBIC MUSIC / ANNUAL EDITION", color = cream, fontSize = 10.sp,
+                    fontWeight = FontWeight.Black, letterSpacing = 1.1.sp)
                 Spacer(Modifier.weight(1f))
-                Text(
-                    text = year.toString(),
-                    color = lime.copy(alpha = segment(p, 0.08f, 0.20f)),
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 1.1.sp
-                )
+                Text("01", color = lime, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
             }
-
-            Spacer(Modifier.weight(1f))
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(286.dp)
-            ) {
-                val wordsOut = 1f - segment(p, 0.50f, 0.62f)
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .fillMaxWidth()
-                        .graphicsLayer { alpha = wordsOut },
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    LoadingWord("YOUR", lime, ink, segment(p, 0.11f, 0.22f), fromRight = false)
-                    LoadingWord("YEAR", pink, ink, segment(p, 0.19f, 0.30f), fromRight = true)
-                    LoadingWord("IN", orange, ink, segment(p, 0.27f, 0.38f), fromRight = false)
-                    LoadingWord("MUSIC", cream, ink, segment(p, 0.35f, 0.46f), fromRight = true)
-                }
-
-                RewindLoaderLockup(
-                    year = year,
-                    progress = segment(p, 0.56f, 0.80f),
-                    cream = cream,
-                    lime = lime,
-                    pink = pink,
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .fillMaxWidth()
-                )
-            }
-
-            Spacer(Modifier.weight(1f))
-
-            // Keep the understated status language: it worked better than the old giant
-            // "READY, username" message.
-            val finalMessage = when {
-                p < 0.68f -> "BUILDING YOUR REWIND"
-                p < 0.76f -> data?.let { "${formatRewindNumber(it.stats.totalPlays.toLong())} PLAYS" } ?: "COUNTING PLAYS"
-                p < 0.84f -> data?.let { "${formatRewindNumber(it.totalUniqueSongs.toLong())} UNIQUE SONGS" } ?: "COUNTING SONGS"
-                p < 0.91f -> data?.let { "${formatRewindNumber(it.stats.totalMinutes)} MINUTES" } ?: "COUNTING MINUTES"
-                p < 0.97f -> data?.let { "${formatRewindNumber(it.daysWithMusic.toLong())} LISTENING DAYS" } ?: "CHECKING LISTENING DAYS"
-                else -> "REWIND READY"
-            }
-
-            Text(
-                text = finalMessage,
-                color = if (p >= 0.97f) lime else cream.copy(alpha = 0.78f),
-                fontSize = 9.sp,
-                lineHeight = 12.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 1.1.sp
-            )
-
-            Spacer(Modifier.height(13.dp))
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .background(cream.copy(alpha = 0.14f), RoundedCornerShape(100.dp))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(p.coerceIn(0f, 1f))
-                        .height(3.dp)
-                        .background(if (p > 0.90f) lime else cream, RoundedCornerShape(100.dp))
-                )
+            Spacer(Modifier.weight(0.65f))
+            Text("THE YEAR IN SOUND", color = lime, fontSize = 11.sp,
+                fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+            Text("REWIND", color = cream, fontSize = 58.sp, lineHeight = 62.sp,
+                fontWeight = FontWeight.Black, letterSpacing = (-4).sp,
+                maxLines = 1, modifier = Modifier.graphicsLayer {
+                    val t = (timeline.value * 5f).coerceIn(0f, 1f)
+                    alpha = t; translationY = (1f-t)*28.dp.toPx()
+                })
+            Text(year.toString(), color = orange, fontSize = 78.sp, lineHeight = 82.sp,
+                fontWeight = FontWeight.Black, letterSpacing = (-5).sp,
+                modifier = Modifier.graphicsLayer {
+                    val t = ((timeline.value-.06f)*5f).coerceIn(0f,1f)
+                    alpha = t; translationY = (1f-t)*30.dp.toPx()
+                })
+            RewindVinylScene(data?.topSongs.orEmpty(), active = true, modifier = Modifier.fillMaxWidth().weight(1.5f))
+            Text("EVERY REPEAT. EVERY DISCOVERY.", color = cream, fontSize = 11.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Spacer(Modifier.height(10.dp))
+            Text(if (data == null) "Preparing your listening story…" else "Your listening story is ready.",
+                color = cream.copy(alpha = .70f), fontSize = 13.sp)
+            Spacer(Modifier.height(16.dp))
+            Box(Modifier.fillMaxWidth().height(3.dp).background(cream.copy(alpha=.14f), RoundedCornerShape(10.dp))) {
+                Box(Modifier.fillMaxWidth(timeline.value.coerceIn(0f,1f)).height(3.dp).background(lime, RoundedCornerShape(10.dp)))
             }
         }
     }
-}
-
-@Composable
-private fun LoadingWord(
-    text: String,
-    background: Color,
-    foreground: Color,
-    progress: Float,
-    fromRight: Boolean
-) {
-    Text(
-        text = text,
-        color = foreground,
-        fontSize = 42.sp,
-        lineHeight = 42.sp,
-        letterSpacing = (-2.2).sp,
-        fontWeight = FontWeight.Black,
-        modifier = Modifier
-            .graphicsLayer {
-                alpha = progress
-                val distance = 90.dp.toPx() * (1f - progress)
-                translationX = if (fromRight) distance else -distance
-            }
-            .background(background)
-            .padding(horizontal = 12.dp, vertical = 5.dp)
-    )
-}
-
-@Composable
-private fun RewindLoaderLockup(
-    year: Int,
-    progress: Float,
-    cream: Color,
-    lime: Color,
-    pink: Color,
-    modifier: Modifier = Modifier
-) {
-    Box(modifier = modifier.height(190.dp), contentAlignment = Alignment.CenterStart) {
-        // Colored shadow + compressed foreground makes a custom display lockup without requiring
-        // a bundled font file or a project-specific font resource.
-        Text(
-            text = "REWIND",
-            color = pink,
-            fontSize = 72.sp,
-            lineHeight = 68.sp,
-            letterSpacing = (-4.8).sp,
-            fontWeight = FontWeight.Black,
-            modifier = Modifier.graphicsLayer {
-                alpha = progress * 0.95f
-                translationX = (12f + (1f - progress) * 46f).dp.toPx()
-                translationY = 9.dp.toPx()
-                scaleX = 0.78f
-                scaleY = 1.04f
-                rotationZ = -2.3f
-            }
-        )
-
-        Text(
-            text = "REWIND",
-            color = cream,
-            fontSize = 72.sp,
-            lineHeight = 68.sp,
-            letterSpacing = (-4.8).sp,
-            fontWeight = FontWeight.Black,
-            modifier = Modifier.graphicsLayer {
-                alpha = progress
-                translationX = ((1f - progress) * -54f).dp.toPx()
-                scaleX = 0.78f
-                scaleY = 1.04f
-                rotationZ = -2.3f
-            }
-        )
-
-        Text(
-            text = year.toString(),
-            color = Color(0xFF050507),
-            fontSize = 43.sp,
-            lineHeight = 42.sp,
-            letterSpacing = (-2.3).sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .graphicsLayer {
-                    alpha = segment(progress, 0.42f, 1f)
-                    translationX = ((1f - segment(progress, 0.42f, 1f)) * 46f).dp.toPx()
-                    rotationZ = 2.5f
-                }
-                .background(lime, RoundedCornerShape(2.dp))
-                .padding(horizontal = 12.dp, vertical = 2.dp)
-        )
-    }
-}
-
-private fun segment(value: Float, start: Float, end: Float): Float {
-    if (end <= start) return if (value >= end) 1f else 0f
-    return ((value - start) / (end - start)).coerceIn(0f, 1f)
 }
 
 private suspend fun shareRewindScreenshot(
     context: Context,
-    view: View,
+    layer: GraphicsLayer,
     year: Int
 ): Boolean {
-    return runCatching {
-        val bitmap = withContext(Dispatchers.Main.immediate) {
-            val width = view.width.coerceAtLeast(1)
-            val height = view.height.coerceAtLeast(1)
-            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { target ->
-                view.draw(AndroidCanvas(target))
-            }
+    var bitmap: Bitmap? = null
+    return try {
+        val captured = withContext(Dispatchers.Main.immediate) {
+            layer.toImageBitmap().asAndroidBitmap()
         }
+        bitmap = captured
 
         val imageFile = withContext(Dispatchers.IO) {
             val shareDirectory = File(context.cacheDir, "shared_rewind").apply { mkdirs() }
@@ -512,13 +583,13 @@ private suspend fun shareRewindScreenshot(
                 "Cubic_Music_Rewind_${year}_${System.currentTimeMillis()}.png"
             ).also { outputFile ->
                 outputFile.outputStream().buffered().use { output ->
-                    check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+                    check(captured.compress(Bitmap.CompressFormat.PNG, 100, output)) {
                         "PNG compression failed"
                     }
                 }
             }
         }
-        bitmap.recycle()
+        coroutineContext.ensureActive()
 
         val uri = FileProvider.getUriForFile(
             context,
@@ -538,16 +609,30 @@ private suspend fun shareRewindScreenshot(
         }
         context.startActivity(chooser)
         true
-    }.getOrElse { error ->
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
         Timber.e(error, "Failed to share Rewind")
         false
+    } finally {
+        bitmap?.recycle()
     }
 }
 private fun createEmptyRewindData(year: Int): RewindData {
+    val today = LocalDate.now()
+    val daysInPeriod = when {
+        year < today.year -> LocalDate.of(year, 12, 31).dayOfYear
+        year == today.year -> today.dayOfYear
+        else -> 0
+    }
     return RewindData(
         topSongs = emptyList(),
+        favoriteSong = null,
         topArtists = emptyList(),
+        topArtistSong = null,
+        topArtistSongs = emptyList(),
         topAlbums = emptyList(),
+        topAlbumSongs = emptyMap(),
         topPlaylists = emptyList(),
         stats = ListeningStats(
             totalPlays = 0,
@@ -567,6 +652,8 @@ private fun createEmptyRewindData(year: Int): RewindData {
         totalUniqueAlbums = 0,
         totalUniquePlaylists = 0,
         year = year,
-        daysWithMusic = 0
+        daysWithMusic = 0,
+        daysInPeriod = daysInPeriod,
+        mostPlayedSongCount = 0
     )
 }

@@ -2,8 +2,11 @@ package app.it.fast4x.rimusic.ui.screens.home
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.SharedPreferences
+import android.widget.ImageView
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import android.content.Context
@@ -39,6 +42,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -58,10 +62,19 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.offline.Download
 import androidx.navigation.NavController
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.kreate.android.R
+import app.cubic.android.lastfm.LastFmResolvedArtist
+import app.cubic.android.lastfm.LastFmTasteRepository
+import app.cubic.android.lastfm.lastFmEnabledKey
+import app.cubic.android.lastfm.lastFmSessionKey
+import app.cubic.android.lastfm.lastFmUsernameKey
 import app.it.fast4x.compose.persist.persist
 import app.it.fast4x.compose.persist.persistList
 import it.fast4x.innertube.Innertube
@@ -86,6 +99,8 @@ import app.it.fast4x.rimusic.enums.PlayEventsType
 import app.it.fast4x.rimusic.enums.UiType
 import app.it.fast4x.rimusic.isVideoEnabled
 import app.it.fast4x.rimusic.models.Song
+import app.it.fast4x.rimusic.utils.BlockedArtists
+import app.it.fast4x.rimusic.utils.resolveDiscoverySong
 import app.it.fast4x.rimusic.service.MyDownloadHelper
 import app.it.fast4x.rimusic.typography
 import app.it.fast4x.rimusic.extensions.youtubelogin.YouTubeRequestThrottler
@@ -120,7 +135,6 @@ import app.it.fast4x.rimusic.ui.screens.settings.isYouTubeLoggedIn
 import app.it.fast4x.rimusic.ui.styling.Dimensions
 import app.it.fast4x.rimusic.ui.styling.px
 import app.it.fast4x.rimusic.utils.WelcomeMessage
-import app.it.fast4x.rimusic.utils.SecureApiConfig
 import app.it.fast4x.rimusic.utils.asMediaItem
 import app.it.fast4x.rimusic.utils.asSong
 import app.it.fast4x.rimusic.utils.bold
@@ -129,14 +143,17 @@ import app.it.fast4x.rimusic.utils.color
 import app.it.fast4x.rimusic.utils.disableScrollingTextKey
 import app.it.fast4x.rimusic.utils.forcePlay
 import app.it.fast4x.rimusic.utils.forcePlayAtIndex
+import app.it.fast4x.rimusic.utils.encryptedPreferences
 import app.it.fast4x.rimusic.utils.isLandscape
 import app.it.fast4x.rimusic.utils.isNowPlaying
 import app.it.fast4x.rimusic.utils.isYouTubeVideoId
 import app.it.fast4x.rimusic.utils.loadedDataKey
 import app.it.fast4x.rimusic.utils.parentalControlEnabledKey
 import app.it.fast4x.rimusic.utils.PlaybackContextStore
+import app.it.fast4x.rimusic.utils.MobileDataPolicy
 import app.it.fast4x.rimusic.utils.playEventsTypeKey
 import app.it.fast4x.rimusic.utils.playVideo
+import app.it.fast4x.rimusic.utils.preferences
 import app.it.fast4x.rimusic.utils.quickPicsDiscoverPageKey
 import app.it.fast4x.rimusic.utils.quickPicsHomePageKey
 import app.it.fast4x.rimusic.utils.quickPicsRelatedPageKey
@@ -159,6 +176,8 @@ import app.it.fast4x.rimusic.utils.showTipsKey
 import app.it.fast4x.rimusic.utils.ytAccountChannelHandleKey
 import app.it.fast4x.rimusic.utils.ytCookieKey
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -172,7 +191,6 @@ import app.kreate.android.service.findReplacementVideoId
 import timber.log.Timber
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.ColorFilter
 import coil.compose.AsyncImage
@@ -192,7 +210,9 @@ import com.mikepenz.hypnoticcanvas.shaderBackground
 import com.mikepenz.hypnoticcanvas.shaders.BlackCherryCosmos
 import com.mikepenz.hypnoticcanvas.shaders.GoldenMagma
 import kotlin.random.Random
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -210,7 +230,9 @@ data class NotificationData(
     val isUpdate: Boolean,
     val image_url: String? = null,
     val showImage: Boolean = true,
-    val showText: Boolean = true
+    val showText: Boolean = true,
+    val buttonTitle: String? = null,
+    val expiresAtEpochMillis: Long? = null,
 )
 
 private data class SimilarArtistShelf(
@@ -218,12 +240,57 @@ private data class SimilarArtistShelf(
     val artists: List<Innertube.ArtistItem>,
 )
 
-private fun notificationDataFromJson(notificationJson: org.json.JSONObject): NotificationData {
+private data class RelatedHomeEnrichment(
+    val page: Innertube.RelatedPage?,
+    val similarArtistShelves: List<SimilarArtistShelf>,
+)
+
+private data class CasualMix(
+    val songs: List<Song>,
+    val seed: Song?,
+)
+
+private data class QuickPicksCore(
+    val songs: List<Song>,
+    val seed: Song?,
+    val showNewUserMessage: Boolean = false,
+)
+
+private fun notificationExpiryMillis(notificationJson: org.json.JSONObject): Long? {
+    val rawValue = listOf("expires_at", "expiresAt", "expiry", "expires", "valid_until", "validUntil")
+        .firstNotNullOfOrNull { key ->
+            if (notificationJson.has(key) && !notificationJson.isNull(key)) notificationJson.opt(key) else null
+        }
+        ?: return null
+
+    fun normalizeEpoch(value: Long): Long =
+        if (value in 1 until 100_000_000_000L) value * 1_000L else value
+
+    return when (rawValue) {
+        is Number -> normalizeEpoch(rawValue.toLong())
+        is String -> {
+            val value = rawValue.trim()
+            value.toLongOrNull()?.let(::normalizeEpoch)
+                ?: runCatching { Instant.parse(value).toEpochMilli() }.getOrNull()
+                ?: runCatching {
+                    LocalDate.parse(value)
+                        .plusDays(1)
+                        .atStartOfDay(ZoneOffset.UTC)
+                        .toInstant()
+                        .toEpochMilli()
+                }.getOrNull()
+        }
+        else -> null
+    }
+}
+
+internal fun notificationDataFromJson(notificationJson: org.json.JSONObject): NotificationData? {
     val isForce = notificationJson.optBoolean(
         "is_force",
         notificationJson.optBoolean("force_update", false)
     )
     val forceUpdate = notificationJson.optBoolean("force_update", isForce)
+    val expiresAtEpochMillis = notificationExpiryMillis(notificationJson)
 
     return NotificationData(
         version = notificationJson.optString("version"),
@@ -237,12 +304,24 @@ private fun notificationDataFromJson(notificationJson: org.json.JSONObject): Not
         image_url = notificationJson.optString("image_url").takeUnless {
             it.isBlank() || it.equals("null", ignoreCase = true)
         },
-        showImage = notificationJson.optBoolean("show_image", true),
-        showText = notificationJson.optBoolean("show_text", true)
-    )
+        showImage = notificationJson.optBoolean(
+            "show_image",
+            notificationJson.optBoolean("showImage", true)
+        ),
+        showText = notificationJson.optBoolean(
+            "show_text",
+            notificationJson.optBoolean("showText", true)
+        ),
+        buttonTitle = notificationJson.optString("btn_title").ifBlank {
+            notificationJson.optString("btnTitle").ifBlank {
+                notificationJson.optString("button_title")
+            }
+        }.trim().takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) },
+        expiresAtEpochMillis = expiresAtEpochMillis,
+    ).takeUnless { expiresAtEpochMillis != null && System.currentTimeMillis() >= expiresAtEpochMillis }
 }
 
-private fun notificationDataFromRawJson(rawJson: String): NotificationData? =
+internal fun notificationDataFromRawJson(rawJson: String): NotificationData? =
     runCatching {
         if (rawJson.isBlank()) return@runCatching null
         val responseRoot = org.json.JSONObject(rawJson)
@@ -486,7 +565,22 @@ private fun YtmHomeFeedSections(
     onArtistClick: (String) -> Unit,
     onPlaylistClick: (String) -> Unit,
 ) {
-    sections
+    val blockedArtists by BlockedArtists.entries.collectAsState()
+    val blockedSongs by BlockedArtists.songs.collectAsState()
+    sections.map { section ->
+        section.copy(items = section.items.filterNot { item ->
+            BlockedArtists.blocksHomeItem(
+                type = item.type,
+                title = item.title,
+                artistsText = item.artistsText.ifBlank { item.subtitle },
+                songId = item.videoId.ifBlank { item.id },
+                artistId = item.artistId.ifBlank { item.browseId },
+                artistIds = item.artistIds,
+                artistSnapshot = blockedArtists,
+                songSnapshot = blockedSongs,
+            )
+        })
+    }
         .filter { section -> section.title.isNotBlank() && section.items.isNotEmpty() }
         .forEach { section ->
             BasicText(
@@ -584,15 +678,25 @@ fun HomeQuickPicks(
 ) {
     var showFindSheet by rememberSaveable { mutableStateOf(false) }
     val binder = LocalPlayerServiceBinder.current
+    val blockedArtists by BlockedArtists.entries.collectAsState()
+    val blockedSongs by BlockedArtists.songs.collectAsState()
     val menuState = LocalMenuState.current
     val windowInsets = LocalPlayerAwareWindowInsets.current
     var playEventType by rememberPreference(playEventsTypeKey, PlayEventsType.CasualPlayed)
 
     // ===== REWIND SECTION =====
-    // Check if current date is between Dec 6th and Dec 31st
-    val calendar = java.util.Calendar.getInstance()
-    val currentMonth = calendar.get(java.util.Calendar.MONTH) // 0-11, where 11=December
-    val currentDay = calendar.get(java.util.Calendar.DAY_OF_MONTH)
+    // Keep the December banner in sync even if Home remains open past midnight.
+    var rewindToday by remember { mutableStateOf(java.time.LocalDate.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val now = java.time.ZonedDateTime.now()
+            rewindToday = now.toLocalDate()
+            val nextMidnight = rewindToday.plusDays(1).atStartOfDay(now.zone)
+            delay(java.time.Duration.between(now, nextMidnight).toMillis().coerceAtLeast(1_000L))
+        }
+    }
+    val currentMonth = rewindToday.monthValue - 1 // 0-11, where 11=December
+    val currentDay = rewindToday.dayOfMonth
 
     var trendingList by persistList<Song>("home/quickpicks/trending_list")
     var trending by persist<Song?>("home/quickpicks/trending")
@@ -781,117 +885,68 @@ fun HomeQuickPicks(
             .joinToString(",")
     }
 
-    fun mergeRelatedPages(
-        current: Innertube.RelatedPage?,
-        incoming: Innertube.RelatedPage?
-    ): Innertube.RelatedPage? {
-        if (current == null) return incoming
-        if (incoming == null) return current
-
-        return Innertube.RelatedPage(
-            songs = (current.songs.orEmpty() + incoming.songs.orEmpty())
-                .distinctBy { item -> item.key }
-                .takeIf { items -> items.isNotEmpty() },
-            playlists = (current.playlists.orEmpty() + incoming.playlists.orEmpty())
-                .distinctBy { item -> item.key }
-                .takeIf { items -> items.isNotEmpty() },
-            albums = (current.albums.orEmpty() + incoming.albums.orEmpty())
-                .filter { item -> item.key.startsWith("MPR") }
-                .distinctBy { item -> item.key }
-                .takeIf { items -> items.isNotEmpty() },
-            artists = (current.artists.orEmpty() + incoming.artists.orEmpty())
-                .filter { item -> item.key.startsWith("UC") }
-                .distinctBy { item -> item.key }
-                .takeIf { items -> items.isNotEmpty() },
-        )
-    }
-
-    suspend fun loadRelatedForSeeds(seedSongs: List<Song>): Result<Innertube.RelatedPage?>? {
-        val pages = mutableListOf<Innertube.RelatedPage>()
-        val distinctSeeds = seedSongs
-            .filter { song -> song.id.isYouTubeVideoId() }
-            .distinctBy { song -> song.id }
-            .take(6)
-        for (seed in distinctSeeds) {
-            var page: Innertube.RelatedPage? = null
-            repeat(2) { attempt ->
-                if (page != null) return@repeat
-                page = runCatching { Innertube.relatedPage(NextBody(videoId = seed.id)) }
-                    .getOrNull()
-                    ?.getOrNull()
-                if (page == null && attempt == 0) delay(180L)
-            }
-            page?.let(pages::add)
-        }
-
-        if (pages.isEmpty()) return null
-
-        val merged = Innertube.RelatedPage(
-            songs = pages
-                .flatMap { page -> page.songs.orEmpty() }
-                .distinctBy { item -> item.key }
-                .takeIf { items -> items.isNotEmpty() },
-            playlists = pages
-                .flatMap { page -> page.playlists.orEmpty() }
-                .distinctBy { item -> item.key }
-                .takeIf { items -> items.isNotEmpty() },
-            albums = pages
-                .flatMap { page -> page.albums.orEmpty() }
-                .distinctBy { item -> item.key }
-                .takeIf { items -> items.isNotEmpty() },
-            artists = pages
-                .flatMap { page -> page.artists.orEmpty() }
-                .distinctBy { item -> item.key }
-                .takeIf { items -> items.isNotEmpty() },
-        )
-        val hasContent = !merged.songs.isNullOrEmpty() ||
-            !merged.playlists.isNullOrEmpty() ||
-            !merged.albums.isNullOrEmpty() ||
-            !merged.artists.isNullOrEmpty()
-
-        return merged
-            .takeIf { hasContent }
-            ?.let { Result.success<Innertube.RelatedPage?>(it) }
-    }
-
-    suspend fun loadSimilarArtistShelves(seedSongs: List<Song>): List<SimilarArtistShelf> {
+    suspend fun loadRelatedHomeEnrichment(seedSongs: List<Song>): RelatedHomeEnrichment = coroutineScope {
+        // One related seed is enough for the visible shelves. Launching three full
+        // related-page requests made Home churn and retained much more artwork/data.
+        val seedLimit = 1
         val seeds = seedSongs
             .filter { song -> song.id.isYouTubeVideoId() }
-            .distinctBy(Song::primaryArtistKey)
-            .take(4)
-
-        return seeds.mapNotNull { seed ->
-            var page: Innertube.RelatedPage? = null
-            repeat(2) { attempt ->
-                if (page != null) return@repeat
-                page = runCatching { Innertube.relatedPage(NextBody(videoId = seed.id)) }
-                    .getOrNull()
-                    ?.getOrNull()
-                if (page == null && attempt == 0) delay(180L)
+            .distinctBy { song -> song.primaryArtistKey() }
+            .take(seedLimit)
+        val seedPages = seeds.map { seed ->
+            async(Dispatchers.IO) {
+                val page = withTimeoutOrNull(7_000L) {
+                    runCatching { Innertube.relatedPage(NextBody(videoId = seed.id)) }
+                        .getOrNull()
+                        ?.getOrNull()
+                }
+                seed to page
             }
+        }.map { it.await() }
 
+        val pages = seedPages.mapNotNull { it.second }
+        val merged = pages.takeIf { it.isNotEmpty() }?.let {
+            Innertube.RelatedPage(
+                songs = it.flatMap { page -> page.songs.orEmpty() }
+                    .distinctBy { item -> item.key }
+                    .take(24)
+                    .takeIf { items -> items.isNotEmpty() },
+                playlists = it.flatMap { page -> page.playlists.orEmpty() }
+                    .distinctBy { item -> item.key }
+                    .take(16)
+                    .takeIf { items -> items.isNotEmpty() },
+                albums = it.flatMap { page -> page.albums.orEmpty() }
+                    .distinctBy { item -> item.key }
+                    .take(16)
+                    .takeIf { items -> items.isNotEmpty() },
+                artists = it.flatMap { page -> page.artists.orEmpty() }
+                    .distinctBy { item -> item.key }
+                    .take(16)
+                    .takeIf { items -> items.isNotEmpty() },
+            )
+        }
+        val shelves = seedPages.mapNotNull { (seed, page) ->
             val seedName = seed.primaryArtistName()
-            val artists = page
-                ?.artists
-                .orEmpty()
+            page?.artists.orEmpty()
                 .filter { artist ->
                     artist.key.startsWith("UC") &&
                         !artist.info?.name.isNullOrBlank() &&
                         !artist.info?.name.equals(seedName, ignoreCase = true)
                 }
-                .distinctBy(Innertube.ArtistItem::key)
+                .distinctBy { artist -> artist.key }
                 .take(14)
-
-            artists.takeIf(List<Innertube.ArtistItem>::isNotEmpty)
+                .takeIf { artists -> artists.isNotEmpty() }
                 ?.let { SimilarArtistShelf(seedName = seedName, artists = it) }
         }
+
+        RelatedHomeEnrichment(page = merged, similarArtistShelves = shelves)
     }
 
-    suspend fun buildCasualMix(
+    fun buildCasualMix(
         personalizedHomeSongs: List<Song>,
         favoriteSongs: List<Song>,
         discoverySongs: List<Song>
-    ): Pair<List<Song>, Result<Innertube.RelatedPage?>?> {
+    ): CasualMix {
         val recentIds = recentCasualIdsCsv
             .split(',')
             .filter { it.isNotBlank() }
@@ -911,21 +966,13 @@ fun HomeQuickPicks(
             .shuffled()
             .artistVariety(maxPerArtist = 1)
         val preferredSeed = seedCandidates.firstOrNull()
-        val seedSongs = seedCandidates.take(3).ifEmpty { listOfNotNull(preferredSeed) }
-
-        mostPopularSong = preferredSeed ?: favoriteSongs.firstOrNull()
         if (preferredSeed == null) {
             val freshFallback = ytmPool.filterNot { it.id in idsToAvoid }
-            return freshFallback.ifEmpty { ytmPool }.shuffled().take(localCount) to null
+            return CasualMix(
+                songs = freshFallback.ifEmpty { ytmPool }.shuffled().take(localCount),
+                seed = favoriteSongs.firstOrNull(),
+            )
         }
-
-        val relatedResult = loadRelatedForSeeds(seedSongs)
-        val relatedSongs = relatedResult
-            ?.getOrNull()
-            ?.songs
-            .orEmpty()
-            .map { it.asSong }
-            .filter { song -> song.id.isYouTubeVideoId() && song.title.isNotBlank() }
 
         val ytmQuota = if (personalizedHomeSongs.isNotEmpty()) {
             (localCount * 0.65f).toInt().coerceAtLeast(1)
@@ -941,7 +988,6 @@ fun HomeQuickPicks(
 
         val balancedCandidates = interleaveSongPools(
             listOf(
-                relatedSongs,
                 personalizedHomeSongs.take(ytmQuota * 2),
                 freshDiscoverySongs,
                 favoriteSongs.take(maxOf(favoriteQuota * 2, 2)),
@@ -959,7 +1005,7 @@ fun HomeQuickPicks(
             .distinctBy { it.id }
             .take(localCount)
 
-        return mixedSongs to relatedResult
+        return CasualMix(songs = mixedSongs, seed = preferredSeed)
     }
 
     var downloadState by remember {
@@ -967,6 +1013,50 @@ fun HomeQuickPicks(
     }
 
     val context = LocalContext.current
+    val preferences = remember { context.preferences }
+    val securePreferences = remember { context.encryptedPreferences }
+    var lastFmEnabled by remember {
+        mutableStateOf(preferences.getBoolean(lastFmEnabledKey, true))
+    }
+    var lastFmSession by remember {
+        mutableStateOf(securePreferences.getString(lastFmSessionKey, "").orEmpty())
+    }
+    var lastFmUsername by remember {
+        mutableStateOf(securePreferences.getString(lastFmUsernameKey, "").orEmpty())
+    }
+    val lastFmConnected = lastFmEnabled && lastFmSession.isNotBlank() && lastFmUsername.isNotBlank()
+    var lastFmTasteSongs by remember(lastFmUsername, lastFmConnected) {
+        mutableStateOf(
+            if (lastFmConnected) LastFmTasteRepository.cached(context, lastFmUsername)
+            else emptyList()
+        )
+    }
+    var lastFmTasteArtists by remember(lastFmUsername, lastFmConnected) {
+        mutableStateOf<List<LastFmResolvedArtist>>(
+            if (lastFmConnected) LastFmTasteRepository.cachedArtists(context, lastFmUsername)
+            else emptyList()
+        )
+    }
+
+    DisposableEffect(securePreferences) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { preferences, key ->
+            when (key) {
+                lastFmSessionKey -> lastFmSession = preferences.getString(key, "").orEmpty()
+                lastFmUsernameKey -> lastFmUsername = preferences.getString(key, "").orEmpty()
+            }
+        }
+        securePreferences.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { securePreferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    DisposableEffect(preferences) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { changed, key ->
+            if (key == lastFmEnabledKey) {
+                lastFmEnabled = changed.getBoolean(key, true)
+            }
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     val activeYouTubeCookie by rememberPreference(ytCookieKey, "")
     val activeYouTubeAccountHandle by rememberPreference(ytAccountChannelHandleKey, "")
     val activeYouTubeSession = YouTubeSessionStore.getCurrentSession(context)
@@ -995,15 +1085,49 @@ fun HomeQuickPicks(
     val cachedNotificationData = remember(cachedNotificationJson) {
         notificationDataFromRawJson(cachedNotificationJson)
     }
-    var notificationResult by remember { mutableStateOf<Result<NotificationData?>?>(null) }
     var notificationInit by remember { mutableStateOf(cachedNotificationData) }
     // ===== END NOTIFICATION MESSAGE =====
+    val refreshScope = rememberCoroutineScope()
 
     LaunchedEffect(cachedNotificationData) {
-        cachedNotificationData?.let { notificationInit = it }
+        notificationInit = cachedNotificationData
     }
 
-    val refreshScope = rememberCoroutineScope()
+    suspend fun refreshHomeNotification() {
+        val remoteNotification = withContext(Dispatchers.IO) {
+            runCatching {
+                app.it.fast4x.rimusic.notifications.AppNotificationConfig.fetch(
+                    key = "notification",
+                    forceRefresh = false,
+                )
+            }
+        }.onFailure { error ->
+            Timber.w(error, "HomeQuickPicks notification refresh failed")
+        }.getOrNull() ?: return
+
+        val remoteJson = remoteNotification.toString()
+        val parsedNotification = notificationDataFromJson(remoteNotification)
+        withContext(Dispatchers.Main.immediate) {
+            cachedNotificationJson = remoteJson
+            notificationInit = parsedNotification
+        }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, refreshScope) {
+        val lifecycle = lifecycleOwner.lifecycle
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshScope.launch { refreshHomeNotification() }
+            }
+        }
+        lifecycle.addObserver(observer)
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            refreshScope.launch { refreshHomeNotification() }
+        }
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+
     val last50Year: Duration = 18250.days
     val from = last50Year.inWholeMilliseconds
 
@@ -1012,6 +1136,8 @@ fun HomeQuickPicks(
     val parentalControlEnabled by rememberPreference(parentalControlEnabledKey, false)
 
     var loadedData by rememberPreference(loadedDataKey, false)
+    val homeLoadMutex = remember { Mutex() }
+    var loadedPlayEventType by remember { mutableStateOf<PlayEventsType?>(null) }
 
     val syncedLikedSongs by remember {
         Database.songTable
@@ -1073,6 +1199,9 @@ fun HomeQuickPicks(
             .take(limit)
             .ifEmpty { localLikedSongs(limit) }
     }
+
+    suspend fun playableDiscoverySong(song: Song): Song? =
+        song.resolveDiscoverySong()
 
     suspend fun preferredCachedSong(fallbackSong: Song): Song = withContext(Dispatchers.IO) {
         val storedSong = Database.songTable.findById(fallbackSong.id).first()
@@ -1207,9 +1336,106 @@ fun HomeQuickPicks(
         )
         binder?.player?.forcePlayAtIndex(queuedSongs.map { it.second }, startIndex)
     }
-    suspend fun loadData(forceReload: Boolean = false) {
+
+    suspend fun buildQuickPicksCore(
+        requestedType: PlayEventsType,
+        personalizedSongs: List<Song>,
+        accountLikedSongs: List<Song>,
+    ): QuickPicksCore = withContext(Dispatchers.IO) {
+        when (requestedType) {
+            PlayEventsType.MostPlayed -> {
+                val songs = Database.eventTable
+                    .findSongsMostPlayedBetween(from = from, limit = localCount)
+                    .distinctUntilChanged()
+                    .first()
+                    .distinctBy { it.id }
+                    .take(localCount)
+                QuickPicksCore(songs = songs, seed = songs.firstOrNull())
+            }
+
+            PlayEventsType.LastPlayed -> {
+                val songs = Database.eventTable
+                    .findSongsLastPlayed(limit = localCount)
+                    .distinctUntilChanged()
+                    .first()
+                    .distinctBy { it.id }
+                    .take(localCount)
+                QuickPicksCore(songs = songs, seed = songs.firstOrNull())
+            }
+
+            PlayEventsType.CasualPlayed -> {
+                val favoriteSongs = Database.eventTable
+                    .findSongsMostPlayedBetween(from = 0, limit = 10)
+                    .distinctUntilChanged()
+                    .first()
+                val discoverySongs = localDiscoverySongs()
+                val combinedPersonalizedSongs = (personalizedSongs + accountLikedSongs)
+                    .filter { song -> song.id.isNotBlank() && song.title.isNotBlank() }
+                    .distinctBy { song -> song.id }
+                val fallbackSongs = casualFallbackSongs(combinedPersonalizedSongs)
+                val mix = buildCasualMix(
+                    personalizedHomeSongs = combinedPersonalizedSongs,
+                    favoriteSongs = favoriteSongs,
+                    discoverySongs = discoverySongs,
+                )
+                QuickPicksCore(
+                    songs = mix.songs.ifEmpty {
+                        fallbackSongs.ifEmpty { discoverySongs }.shuffled().take(localCount)
+                    },
+                    seed = mix.seed,
+                    showNewUserMessage = combinedPersonalizedSongs.isEmpty() &&
+                        favoriteSongs.isEmpty() &&
+                        fallbackSongs.isEmpty() &&
+                        discoverySongs.isEmpty(),
+                )
+            }
+        }
+    }
+
+    suspend fun loadDataLocked(forceReload: Boolean = false) {
         if (appRunningInBackground) return
+        val requestedPlayEventType = playEventType
+        val cachedPersonalizedSongs = if (isYouTubeLoggedIn()) {
+            homePersonalizedSongs()
+        } else {
+            legacyHomePersonalizedSongs()
+        }
+        val shouldPublishImmediate = forceReload ||
+            loadedPlayEventType != requestedPlayEventType ||
+            trendingList.isEmpty()
+        if (shouldPublishImmediate) {
+            val immediate = buildQuickPicksCore(
+                requestedType = requestedPlayEventType,
+                personalizedSongs = interleaveSongPools(
+                    listOf(lastFmTasteSongs, cachedPersonalizedSongs)
+                ),
+                accountLikedSongs = sessionLikedSongsPreview,
+            )
+            if (requestedPlayEventType != playEventType) return
+            androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+                if (loadedPlayEventType != requestedPlayEventType) {
+                    relatedPageResult = null
+                    relatedInit = null
+                    similarArtistShelves = emptyList()
+                }
+                trendingList = immediate.songs
+                trending = immediate.songs.firstOrNull()
+                mostPopularSong = immediate.seed
+                showNewUserMessage = immediate.showNewUserMessage
+            }
+        }
         coroutineScope {
+            val lastFmTasteDeferred = async(Dispatchers.IO) {
+                if (requestedPlayEventType == PlayEventsType.CasualPlayed && lastFmConnected) {
+                    LastFmTasteRepository.load(
+                        context = context,
+                        username = lastFmUsername,
+                        forceRefresh = forceReload,
+                    )
+                } else {
+                    emptyList()
+                }
+            }
             val requestedChartsCountry = selectedCountryCode.name
             val shouldFetchCharts = showCharts && (
                 chartsPageResult == null ||
@@ -1221,40 +1447,6 @@ fun HomeQuickPicks(
                     Innertube.chartsPageComplete(countryCode = requestedChartsCountry)
                 } else {
                     chartsPageResult
-                }
-            }
-
-            val notificationDeferred = async(Dispatchers.IO) {
-                if (notificationResult == null || forceReload) {
-                    runCatching<Pair<NotificationData?, String?>> {
-                        val sources = listOf(
-                            SecureApiConfig.cubicNotificationConfigUrl,
-                            SecureApiConfig.cubicNotificationConfigFallbackUrl
-                        )
-                        sources.firstNotNullOfOrNull { url ->
-                            runCatching {
-                                val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-                                try {
-                                    connection.requestMethod = "GET"
-                                    connection.connectTimeout = 5_000
-                                    connection.readTimeout = 5_000
-                                    connection.setRequestProperty("Accept", "application/json")
-
-                                    if (connection.responseCode == java.net.HttpURLConnection.HTTP_OK) {
-                                        val response = connection.inputStream.bufferedReader().use { it.readText() }
-                                        val parsedNotification = notificationDataFromRawJson(response)
-                                        parsedNotification?.let { it to response }
-                                    } else {
-                                        null
-                                    }
-                                } finally {
-                                    connection.disconnect()
-                                }
-                            }.getOrNull()
-                        } ?: (null to null)
-                    }
-                } else {
-                    notificationResult?.map { notification -> Pair(notification, null as String?) }
                 }
             }
 
@@ -1299,8 +1491,8 @@ fun HomeQuickPicks(
                     ?: YtmSessionApi.fetchAllHomeFeed(
                         cookies = "",
                         guest = true,
-                        maxPages = 50,
-                        safetyCap = 5,
+                        maxPages = MobileDataPolicy.homeFeedPageLimit(context, forceReload),
+                        safetyCap = MobileDataPolicy.homeFeedPageLimit(context, forceReload),
                     ).map { feed -> feed.sections }
             }
 
@@ -1328,8 +1520,8 @@ fun HomeQuickPicks(
                                 cookies = cookie,
                                 authUser = session.authUser.ifBlank { null },
                                 pageId = session.pageId.ifBlank { null },
-                                maxPages = 50,
-                                safetyCap = 5
+                                maxPages = MobileDataPolicy.homeFeedPageLimit(context, forceReload),
+                                safetyCap = MobileDataPolicy.homeFeedPageLimit(context, forceReload),
                             ).map { it.sections }
                         }
                         if (fetched.isSuccess) fetched
@@ -1357,11 +1549,6 @@ fun HomeQuickPicks(
                     chartsPageCountryCode = requestedChartsCountry
                 }
             }
-            val notificationFetch = notificationDeferred.await()
-            notificationResult = notificationFetch?.map { it.first }
-            notificationFetch?.getOrNull()?.second
-                ?.takeIf { it.isNotBlank() }
-                ?.let { cachedNotificationJson = it }
             discoverPageResult = discoverDeferred.await()
             discoverPageResult?.getOrNull()?.let(HomeFeedSessionCache::storeDiscover)
             homePageResult = guestHomeDeferred.await()
@@ -1379,6 +1566,7 @@ fun HomeQuickPicks(
                 HomeFeedSessionCache.storeSigned(accountKey, sections)
             }
             sessionLikedSongsPreview = likedSongsDeferred.await()
+            lastFmTasteSongs = lastFmTasteDeferred.await()
         }
 
         if (!forceReload) {
@@ -1401,195 +1589,138 @@ fun HomeQuickPicks(
             }
         }
 
-        val isUiHydrated =
-            relatedInit != null &&
-                discoverPageInit != null &&
-                homePageInit != null &&
-                (!showCharts || chartsPageInit != null) &&
-                publicGuestHomeFeedResult != null &&
-                (!isYouTubeLoggedIn() || sessionHomeFeedInit != null || sessionHomeFeedResult != null)
-
-        if (loadedData && !forceReload && isUiHydrated) return
-
-        refreshScope.launch(Dispatchers.IO) {
-            runCatching {
-                when (playEventType) {
-                    PlayEventsType.MostPlayed -> {
-                        val songs = Database.eventTable
-                            .findSongsMostPlayedBetween(from = from, limit = localCount)
-                            .distinctUntilChanged()
-                            .first()
-
-                        trendingList = songs.distinctBy { it.id }.take(localCount)
-                        trending = trendingList.firstOrNull()
-                        mostPopularSong = trending
-
-                        relatedPageResult = loadRelatedForSeeds(trendingList.take(3))
-                    }
-
-                    PlayEventsType.LastPlayed -> {
-                        val songs = Database.eventTable
-                            .findSongsLastPlayed(limit = localCount)
-                            .distinctUntilChanged()
-                            .first()
-
-                        trendingList = songs.distinctBy { it.id }.take(localCount)
-                        trending = trendingList.firstOrNull()
-                        mostPopularSong = trending
-
-                        relatedPageResult = loadRelatedForSeeds(trendingList.take(3))
-                    }
-
-                    PlayEventsType.CasualPlayed -> {
-                        val favoriteSongs = Database.eventTable
-                            .findSongsMostPlayedBetween(from = 0, limit = 10)
-                            .distinctUntilChanged()
-                            .first()
-                        val accountLikedSongs = if (isYouTubeLoggedIn()) currentAccountLikedSongs() else emptyList()
-                        val discoverySongs = localDiscoverySongs()
-                        val personalizedHomeSongs = if (isYouTubeLoggedIn()) {
-                            (homePersonalizedSongs() + accountLikedSongs).distinctBy { it.id }
+        val refreshedCore = runCatching {
+            buildQuickPicksCore(
+                requestedType = requestedPlayEventType,
+                personalizedSongs = interleaveSongPools(
+                    listOf(
+                        lastFmTasteSongs,
+                        if (isYouTubeLoggedIn()) {
+                            homePersonalizedSongs()
                         } else {
                             legacyHomePersonalizedSongs()
-                        }
-                        val casualSongs = casualFallbackSongs(personalizedHomeSongs)
-                        showNewUserMessage = personalizedHomeSongs.isEmpty() && favoriteSongs.isEmpty() && casualSongs.isEmpty()
+                        },
+                    )
+                ),
+                accountLikedSongs = sessionLikedSongsPreview,
+            )
+        }.onFailure {
+            Timber.e(it, "Failed to refresh Quick Picks")
+        }.getOrNull()
 
-                        val (mixedSongs, relatedResult) = buildCasualMix(
-                            personalizedHomeSongs = personalizedHomeSongs,
-                            favoriteSongs = favoriteSongs,
-                            discoverySongs = discoverySongs
-                        )
-
-                        trendingList = mixedSongs.ifEmpty { casualSongs.shuffled().take(localCount) }
-                        rememberCasualMix(trendingList)
-                        trending = trendingList.firstOrNull()
-                        relatedPageResult = relatedResult
-
-                        if (relatedPageResult?.getOrNull() == null && trendingList.isNotEmpty()) {
-                            relatedPageResult = loadRelatedForSeeds(trendingList.take(3))
-                        }
-                    }
+        if (requestedPlayEventType != playEventType) return
+        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            refreshedCore?.let { core ->
+                // Local Casual content is displayed immediately. Background enrichment
+                // may fill gaps, but must not replace a full visible list a second later.
+                val publishedCore = if (
+                    requestedPlayEventType == PlayEventsType.CasualPlayed &&
+                    !forceReload &&
+                    trendingList.isNotEmpty()
+                ) {
+                    core.copy(
+                        songs = (trendingList + core.songs)
+                            .distinctBy { song -> song.id }
+                            .take(localCount),
+                        seed = mostPopularSong ?: core.seed,
+                    )
+                } else {
+                    core
                 }
-            }.onFailure {
-                Timber.e("Failed loadData in QuickPicsModern ${it.stackTraceToString()}")
-                loadedData = false
-            }.onSuccess {
-                Timber.d("Success loadData in QuickPicsModern")
+                trendingList = publishedCore.songs
+                trending = publishedCore.songs.firstOrNull()
+                mostPopularSong = publishedCore.seed
+                showNewUserMessage = publishedCore.showNewUserMessage
+                if (requestedPlayEventType == PlayEventsType.CasualPlayed) {
+                    rememberCasualMix(publishedCore.songs)
+                }
                 trendingPreference = trending
-                relatedInit = relatedPageResult?.getOrNull()
-                relatedPreference = relatedInit
-                discoverPageInit = discoverPageResult?.getOrNull() ?: discoverPageInit
-                discoverPagePreference = discoverPageInit
-                chartsPageInit = chartsPageResult?.getOrNull() ?: chartsPageInit
-                notificationInit = notificationResult?.getOrNull() ?: notificationInit
-
-                homePageResult?.getOrNull()?.let { fetchedHomePage ->
-                    homePageInit = fetchedHomePage
-                    homePagePreference = fetchedHomePage
-                    if (activeYouTubeSessionId.isNotBlank()) {
-                        homePageSessionId = activeYouTubeSessionId
-                    }
-                    homePageAccountHandle = activeYouTubeAccountIdentity
-                }
-                sessionHomeFeedResult?.getOrNull()?.let { fetchedHomeFeed ->
-                    sessionHomeFeedInit = fetchedHomeFeed
-                    if (activeYouTubeSessionId.isNotBlank()) {
-                        sessionHomeFeedSessionId = activeYouTubeSessionId
-                    }
-                    sessionHomeFeedAccountHandle = activeYouTubeAccountIdentity
-                }
-
-                loadedData = true
             }
+            loadedPlayEventType = requestedPlayEventType
+            discoverPageInit = discoverPageResult?.getOrNull() ?: discoverPageInit
+            discoverPagePreference = discoverPageInit
+            chartsPageInit = chartsPageResult?.getOrNull() ?: chartsPageInit
+            homePageResult?.getOrNull()?.let { fetchedHomePage ->
+                homePageInit = fetchedHomePage
+                homePagePreference = fetchedHomePage
+                if (activeYouTubeSessionId.isNotBlank()) {
+                    homePageSessionId = activeYouTubeSessionId
+                }
+                homePageAccountHandle = activeYouTubeAccountIdentity
+            }
+            sessionHomeFeedResult?.getOrNull()?.let { fetchedHomeFeed ->
+                sessionHomeFeedInit = fetchedHomeFeed
+                if (activeYouTubeSessionId.isNotBlank()) {
+                    sessionHomeFeedSessionId = activeYouTubeSessionId
+                }
+                sessionHomeFeedAccountHandle = activeYouTubeAccountIdentity
+            }
+            loadedData = refreshedCore != null || trendingList.isNotEmpty()
         }
+        Timber.d("Quick Picks loaded from local state first, then refreshed")
+    }
+
+    suspend fun loadData(forceReload: Boolean = false) {
+        homeLoadMutex.withLock { loadDataLocked(forceReload) }
     }
 
     LaunchedEffect(playEventType) {
-        val cachedRelatedPage = relatedPageResult?.getOrNull() ?: relatedInit
-        val hasRelatedContent = cachedRelatedPage?.let { page ->
-            !page.songs.isNullOrEmpty() ||
-                !page.playlists.isNullOrEmpty() ||
-                !page.albums.isNullOrEmpty() ||
-                !page.artists.isNullOrEmpty()
-        } == true
-        if (loadedData && trendingList.isNotEmpty() && hasRelatedContent) return@LaunchedEffect
+        if (selectedHomeChipTitle.isNotBlank() || selectedHomeChipParams.isNotBlank()) {
+            selectedHomeChipTitle = ""
+            selectedHomeChipParams = ""
+            homePageResult = null
+            homePageInit = null
+            homePagePreference = null
+        }
+        val needsGuestHomeFeed = HomeFeedSessionCache.directHomePage == null
+        val needsPublicGuestHomeFeed = publicGuestHomeFeedResult == null
+        val needsSignedInHomeFeed =
+            isYouTubeLoggedIn() && sessionHomeFeedInit == null && sessionHomeFeedResult == null
+        val shouldLoad =
+            !loadedData ||
+                relatedInit == null ||
+                discoverPageInit == null ||
+                needsGuestHomeFeed ||
+                needsPublicGuestHomeFeed ||
+                (showCharts && chartsPageInit == null) ||
+                needsSignedInHomeFeed
 
-        // Only reset trending-related data
-        trendingList = emptyList()
-        trending = null
-        relatedPageResult = null
-        relatedInit = null
-        mostPopularSong = null
-        showNewUserMessage = false
+        if (shouldLoad || loadedPlayEventType != playEventType) loadData(forceReload = false)
+    }
 
-        refreshScope.launch(Dispatchers.IO) {
-            runCatching {
-                when (playEventType) {
-                    PlayEventsType.MostPlayed -> {
-                        Database.eventTable
-                            .findSongsMostPlayedBetween(from = from, limit = localCount)
-                            .distinctUntilChanged()
-                            .collect { songs ->
-                                trendingList = songs.distinctBy { it.id }.take(localCount)
-                                trending = trendingList.firstOrNull()
-                                mostPopularSong = trending
-
-                                relatedPageResult = loadRelatedForSeeds(trendingList.take(3))
-                                return@collect
-                            }
-                    }
-
-                    PlayEventsType.LastPlayed -> {
-                        Database.eventTable
-                            .findSongsLastPlayed(limit = localCount)
-                            .distinctUntilChanged()
-                            .collect { songs ->
-                                trendingList = songs.distinctBy { it.id }.take(localCount)
-                                trending = trendingList.firstOrNull()
-                                mostPopularSong = trending
-
-                                relatedPageResult = loadRelatedForSeeds(trendingList.take(3))
-                                return@collect
-                            }
-                    }
-
-                    PlayEventsType.CasualPlayed -> {
-                        Database.eventTable
-                            .findSongsMostPlayedBetween(from = 0, limit = 10)
-                            .distinctUntilChanged()
-                            .collect { favoriteSongs ->
-                                val accountLikedSongs = if (isYouTubeLoggedIn()) currentAccountLikedSongs() else emptyList()
-                                val discoverySongs = localDiscoverySongs()
-                                val personalizedHomeSongs = if (isYouTubeLoggedIn()) {
-                                    (homePersonalizedSongs() + accountLikedSongs).distinctBy { it.id }
-                                } else {
-                                    legacyHomePersonalizedSongs()
-                                }
-                                val casualSongs = casualFallbackSongs(personalizedHomeSongs)
-                                showNewUserMessage = personalizedHomeSongs.isEmpty() && favoriteSongs.isEmpty() && casualSongs.isEmpty()
-
-                                val (mixedSongs, relatedResult) = buildCasualMix(
-                                    personalizedHomeSongs = personalizedHomeSongs,
-                                    favoriteSongs = favoriteSongs,
-                                    discoverySongs = discoverySongs
-                                )
-
-                                trendingList = mixedSongs.ifEmpty { casualSongs.shuffled().take(localCount) }
-                                rememberCasualMix(trendingList)
-                                trending = trendingList.firstOrNull()
-                                relatedPageResult = relatedResult
-
-                                if (relatedPageResult?.getOrNull() == null && trendingList.isNotEmpty()) {
-                                    relatedPageResult = loadRelatedForSeeds(trendingList.take(3))
-                                }
-                                relatedInit = relatedPageResult?.getOrNull()
-                                relatedPreference = relatedInit
-                                return@collect
-                            }
-                    }
+    LaunchedEffect(lastFmConnected, lastFmUsername) {
+        if (!lastFmConnected) {
+            lastFmTasteSongs = emptyList()
+            lastFmTasteArtists = emptyList()
+            return@LaunchedEffect
+        }
+        val (refreshedTaste, refreshedArtists) = withContext(Dispatchers.IO) {
+            coroutineScope {
+                val songs = async {
+                    LastFmTasteRepository.load(
+                        context = context,
+                        username = lastFmUsername,
+                        forceRefresh = false,
+                    )
                 }
+                val artists = async {
+                    LastFmTasteRepository.loadArtists(
+                        context = context,
+                        username = lastFmUsername,
+                        forceRefresh = false,
+                    )
+                }
+                songs.await() to artists.await()
             }
+        }
+        if (refreshedTaste.map(Song::id) != lastFmTasteSongs.map(Song::id)) {
+            lastFmTasteSongs = refreshedTaste
+            if (playEventType == PlayEventsType.CasualPlayed) {
+                loadData(forceReload = false)
+            }
+        }
+        if (refreshedArtists.map(LastFmResolvedArtist::id) != lastFmTasteArtists.map(LastFmResolvedArtist::id)) {
+            lastFmTasteArtists = refreshedArtists
         }
     }
 
@@ -1599,42 +1730,29 @@ fun HomeQuickPicks(
         showSimilarArtists,
         trendingList.joinToString(separator = ",") { song -> song.id }
     ) {
-        if (trendingList.isEmpty()) return@LaunchedEffect
-
-        val current = relatedPageResult?.getOrNull() ?: relatedInit
-        val albumsMissing = showRelatedAlbums && current?.albums.isNullOrEmpty()
-        val artistsMissing = showSimilarArtists && current?.artists.isNullOrEmpty()
-        if (!albumsMissing && !artistsMissing) return@LaunchedEffect
-
-        val refreshed = withContext(Dispatchers.IO) {
-            loadRelatedForSeeds(trendingList)
-        }?.getOrNull()
-        val merged = mergeRelatedPages(current, refreshed)
-        if (merged != null) {
-            relatedPageResult = Result.success(merged)
-            relatedInit = merged
-            relatedPreference = merged
-            Timber.d(
-                "Related home shelves refreshed albums=%s artists=%s seeds=%s",
-                merged.albums.orEmpty().size,
-                merged.artists.orEmpty().size,
-                trendingList.count { song -> song.id.isYouTubeVideoId() }
-            )
-        }
-    }
-
-    LaunchedEffect(
-        showSimilarArtists,
-        trendingList.joinToString(separator = ",") { song -> song.id }
-    ) {
-        if (!showSimilarArtists || trendingList.isEmpty()) {
-            similarArtistShelves = emptyList()
+        if (trendingList.isEmpty() || appRunningInBackground) {
+            if (trendingList.isEmpty()) similarArtistShelves = emptyList()
             return@LaunchedEffect
         }
 
-        similarArtistShelves = withContext(Dispatchers.IO) {
-            loadSimilarArtistShelves(trendingList)
+        val current = relatedPageResult?.getOrNull() ?: relatedInit
+        val enrichment = withContext(Dispatchers.IO) {
+            loadRelatedHomeEnrichment(trendingList)
         }
+        val refreshed = enrichment.page
+        val updated = refreshed ?: current
+        if (updated != null) {
+            relatedPageResult = Result.success(updated)
+            relatedInit = updated
+            relatedPreference = updated
+            Timber.d(
+                "Related home shelves refreshed albums=%s artists=%s seeds=%s",
+                updated.albums.orEmpty().size,
+                updated.artists.orEmpty().size,
+                trendingList.count { song -> song.id.isYouTubeVideoId() }
+            )
+        }
+        similarArtistShelves = if (showSimilarArtists) enrichment.similarArtistShelves else emptyList()
     }
 
     LaunchedEffect(activeYouTubeCookie, activeYouTubeSessionId, activeYouTubeAccountIdentity) {
@@ -1676,31 +1794,10 @@ fun HomeQuickPicks(
         }
     }
 
-    LaunchedEffect(Unit) {
-        if (selectedHomeChipTitle.isNotBlank() || selectedHomeChipParams.isNotBlank()) {
-            selectedHomeChipTitle = ""
-            selectedHomeChipParams = ""
-            homePageResult = null
-            homePageInit = null
-            homePagePreference = null
-        }
-        val needsGuestHomeFeed = HomeFeedSessionCache.directHomePage == null
-        val needsPublicGuestHomeFeed = publicGuestHomeFeedResult == null
-        val needsSignedInHomeFeed =
-            isYouTubeLoggedIn() && sessionHomeFeedInit == null && sessionHomeFeedResult == null
-        val shouldLoad =
-            !loadedData ||
-                relatedInit == null ||
-                discoverPageInit == null ||
-                needsGuestHomeFeed ||
-                needsPublicGuestHomeFeed ||
-                (showCharts && chartsPageInit == null) ||
-                needsSignedInHomeFeed
 
-        if (shouldLoad) loadData(forceReload = false)
-    }
 
     var refreshing by remember { mutableStateOf(false) }
+    var becauseRefreshGeneration by remember { mutableStateOf(0) }
     var lastManualRefreshMs by remember { mutableStateOf(0L) }
 
     fun refresh() {
@@ -1712,6 +1809,7 @@ fun HomeQuickPicks(
         refreshScope.launch(Dispatchers.IO) {
             if (appRunningInBackground) return@launch
             refreshing = true
+            val notificationRefresh = launch { refreshHomeNotification() }
 
             // Clear trending data
             trendingList = emptyList()
@@ -1719,11 +1817,13 @@ fun HomeQuickPicks(
             relatedPageResult = null
             relatedInit = null
             mostPopularSong = null
+            becauseRefreshGeneration++
 
             // DON'T reset loaded flag
 
             // Reload with force=true (only refreshes what's needed)
             loadData(forceReload = true)
+            notificationRefresh.join()
 
             delay(500)
             refreshing = false
@@ -1764,16 +1864,6 @@ fun HomeQuickPicks(
 
     val showSearchTab by rememberPreference(showSearchTabKey, false)
 
-    val downloadedSongs = remember {
-        MyDownloadHelper.downloads.value.filter {
-            it.value.state == Download.STATE_COMPLETED
-        }.keys.toList()
-    }
-    val cachedSongs = remember {
-        binder?.cache?.keys?.toMutableList()
-    }
-    cachedSongs?.addAll(downloadedSongs)
-
     val hapticFeedback = LocalHapticFeedback.current
 
     val disableScrollingText by rememberPreference(disableScrollingTextKey, false)
@@ -1787,6 +1877,7 @@ fun HomeQuickPicks(
         mergeYtmHomeSections(signedApiHomeSections, guestApiHomeSections)
     }
     val activeRelatedPage = relatedPageResult?.getOrNull() ?: relatedInit
+    val becauseYouListenedShelves = rememberBecauseYouListenedShelves(becauseRefreshGeneration)
     val newReleaseApiSections = remember(liveApiHomeSections) {
         liveApiHomeSections.filter { homeQuickSectionGroup(it.title) == HomeQuickSectionGroup.NEW_RELEASES }
     }
@@ -1799,26 +1890,39 @@ fun HomeQuickPicks(
     val similarArtistApiSections = remember(liveApiHomeSections) {
         liveApiHomeSections.filter { homeQuickSectionGroup(it.title) == HomeQuickSectionGroup.SIMILAR_ARTISTS }
     }
-    val tasteInnertubeArtists = remember(activeRelatedPage) {
+    val lastFmTasteArtistIds = remember(lastFmTasteArtists) {
+        lastFmTasteArtists.mapTo(mutableSetOf(), LastFmResolvedArtist::id)
+    }
+    val tasteInnertubeArtists = remember(activeRelatedPage, lastFmTasteArtistIds) {
         activeRelatedPage
             ?.artists
             .orEmpty()
             .filter { artist -> artist.key.isNotBlank() && !artist.info?.name.isNullOrBlank() }
             .distinctBy(Innertube.ArtistItem::key)
+            .filterNot { artist -> artist.key in lastFmTasteArtistIds }
     }
     val tasteInnertubeArtistIds = remember(tasteInnertubeArtists) {
         tasteInnertubeArtists.mapTo(mutableSetOf(), Innertube.ArtistItem::key)
     }
-    val tasteSessionArtistItems = remember(similarArtistApiSections, tasteInnertubeArtistIds) {
+    val tasteSessionArtistItems = remember(
+        similarArtistApiSections,
+        lastFmTasteArtistIds,
+        tasteInnertubeArtistIds,
+    ) {
         similarArtistApiSections
             .flatMap(YtmHomeSection::items)
             .filter { item -> item.type.equals("artist", ignoreCase = true) }
             .filter { item -> item.title.isNotBlank() && item.artistDestinationId().isNotBlank() }
             .distinctBy(YtmHomeSectionItem::artistDestinationId)
-            .filterNot { item -> item.artistDestinationId() in tasteInnertubeArtistIds }
+            .filterNot { item ->
+                item.artistDestinationId() in lastFmTasteArtistIds ||
+                    item.artistDestinationId() in tasteInnertubeArtistIds
+            }
     }
     val hasTasteArtistRecommendations =
-        tasteInnertubeArtists.isNotEmpty() || tasteSessionArtistItems.isNotEmpty()
+        lastFmTasteArtists.isNotEmpty() ||
+            tasteInnertubeArtists.isNotEmpty() ||
+            tasteSessionArtistItems.isNotEmpty()
     val guestQuickPickSections = remember(guestApiHomeSections) {
         guestApiHomeSections.filter { homeQuickSectionGroup(it.title) == HomeQuickSectionGroup.QUICK_PICKS }
     }
@@ -2050,11 +2154,26 @@ fun HomeQuickPicks(
                                 },
                                 modifier = Modifier.size(24.dp)
                             ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.equalizer),
-                                    contentDescription = "Find song",
-                                    tint = colorPalette().accent
-                                )
+                                Box(
+                                    modifier = Modifier.size(24.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    AndroidView(
+                                        factory = { viewContext ->
+                                            ImageView(viewContext).apply {
+                                                setBackgroundResource(R.drawable.bg_shazam_home_button)
+                                                setImageResource(R.drawable.ic_shazam_mark)
+                                                scaleType = ImageView.ScaleType.FIT_CENTER
+                                                val iconInset = (5 * resources.displayMetrics.density).toInt()
+                                                setPadding(iconInset, iconInset, iconInset, iconInset)
+                                                contentDescription = "Find song"
+                                                isClickable = false
+                                                isFocusable = false
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
                             }
 
                             // Play icon
@@ -2062,13 +2181,18 @@ fun HomeQuickPicks(
                                 onClick = {
                                     refreshScope.launch {
                                         val queue = buildList {
-                                            trending?.let { add(preferredCachedSong(it).asMediaItem) }
+                                            trending?.let { playableDiscoverySong(preferredCachedSong(it)) }
+                                                ?.let { add(it.asMediaItem) }
                                             addAll(
                                                 relatedInit?.songs
-                                                    ?.map { preferredCachedSong(it.asSong).asMediaItem }
+                                                    ?.mapNotNull { playableDiscoverySong(preferredCachedSong(it.asSong))?.asMediaItem }
                                                     .orEmpty()
                                             )
                                         }.distinctBy { it.mediaId }
+                                        if (queue.isEmpty()) {
+                                            app.kreate.android.me.knighthat.utils.Toaster.e(R.string.failed_to_fetch_original_property)
+                                            return@launch
+                                        }
                                         binder?.stopRadio()
                                         PlaybackContextStore.set(context.getString(R.string.playing_from_quick_picks), context.resources.getString(playEventType.textId))
                                         binder?.player?.forcePlayAtIndex(queue, 0)
@@ -2085,15 +2209,29 @@ fun HomeQuickPicks(
                         }
                     }
 
-                    BasicText(
-                        text = playEventType.text,
-                        style = typography().xxs.secondary,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .padding(horizontal = 16.dp)
                             .padding(bottom = 8.dp)
-                    )
+                    ) {
+                        BasicText(
+                            text = playEventType.text,
+                            style = typography().xxs.secondary,
+                        )
+                        if (playEventType == PlayEventsType.CasualPlayed && lastFmConnected) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_lastfm_marsh_up),
+                                contentDescription = stringResource(R.string.lastfm_connected),
+                                tint = Color.Unspecified,
+                                modifier = Modifier
+                                    .padding(start = 4.dp)
+                                    .size(12.dp),
+                            )
+                        }
+                    }
 
-                    if (relatedPageResult != null) {
+                    if (trendingList.isNotEmpty()) {
                         // Keep a compact 3 x 5 discovery set: three vertical rows and
                         // five horizontal columns of real recommendations.
 
@@ -2156,8 +2294,23 @@ fun HomeQuickPicks(
                                 (total + extra).shuffled(random).distinctBy { it.id }.take(15)
                             }
 
-                            // Update the persisted recommendations
-                            recommendations = newRecommendations
+                            // Related shelves can arrive in more than one background pass.
+                            // Keep the already-visible Casual order and only fill missing slots;
+                            // otherwise the grid appears to reshuffle while the user is reading it.
+                            val publishedRecommendations = if (
+                                playEventType == PlayEventsType.CasualPlayed &&
+                                recommendations.isNotEmpty()
+                            ) {
+                                val candidateIds = newRecommendations.mapTo(hashSetOf<String>()) { it.id }
+                                (recommendations.filter { it.id in candidateIds } + newRecommendations)
+                                    .distinctBy { it.id }
+                                    .take(15)
+                            } else {
+                                newRecommendations
+                            }
+                            if (recommendations.map { it.id } != publishedRecommendations.map { it.id }) {
+                                recommendations = publishedRecommendations
+                            }
                         }
 
                         LazyHorizontalGrid(
@@ -2169,13 +2322,25 @@ fun HomeQuickPicks(
                                 .fillMaxWidth()
                                 .height(Dimensions.itemsVerticalPadding * 3 * 9)
                         ) {
-                            items(recommendations, key = { it.id }) { song ->
+                            items(
+                                recommendations.filterNot {
+                                    BlockedArtists.blocksSong(it, blockedArtists, blockedSongs)
+                                },
+                                key = { it.id }
+                            ) { song ->
                                 app.kreate.android.me.knighthat.component.SongItem(
                                     song = song,
                                     navController = navController,
                                     onClick = {
-                                        PlaybackContextStore.set(context.getString(R.string.playing_from_quick_picks), context.resources.getString(playEventType.textId))
-                                        binder?.startRadio(song, true)
+                                        refreshScope.launch {
+                                            val playable = playableDiscoverySong(preferredCachedSong(song))
+                                            if (playable == null) {
+                                                app.kreate.android.me.knighthat.utils.Toaster.e(R.string.failed_to_fetch_original_property)
+                                                return@launch
+                                            }
+                                            PlaybackContextStore.set(context.getString(R.string.playing_from_quick_picks), context.resources.getString(playEventType.textId))
+                                            binder?.startRadio(playable, true)
+                                        }
                                     },
                                     modifier = Modifier.width(itemInHorizontalGridWidth),
                                     thumbnailOverlay = {
@@ -2198,7 +2363,7 @@ fun HomeQuickPicks(
                         }
                     }
 
-                    if (relatedPageResult == null) Loader()
+                    if (trendingList.isEmpty() && !loadedData) Loader()
                 }
 
                 // Add this message for new users
@@ -2225,8 +2390,9 @@ fun HomeQuickPicks(
 
                 notificationInit?.let { notification ->
                     val currentVersion = BuildConfig.VERSION_NAME
+                    // The same JSON slot can contain an advert. An older installed version
+                    // must see the local update notice before that advert, regardless of its flags.
                     val hasNewUpdate = isNewerVersion(notification.version, currentVersion)
-                    val showEmergency = notification.force_update && hasNewUpdate
 
                     fun openExternalUrl(targetUrl: String) {
                         runCatching {
@@ -2241,12 +2407,11 @@ fun HomeQuickPicks(
                         }
                     }
 
-                    if (notification.show || hasNewUpdate) {
+                    if (hasNewUpdate || notification.show) {
                         Spacer(modifier = Modifier.height(16.dp))
                         RemoteConfigQuickPicksCard(
                             notification = notification,
                             hasNewUpdate = hasNewUpdate,
-                            showEmergency = showEmergency,
                             onOpenUrl = ::openExternalUrl,
                             onOpenAboutUpdate = {
                                 navController.currentBackStackEntry
@@ -2296,7 +2461,9 @@ fun HomeQuickPicks(
 
                             LazyRow(contentPadding = endPaddingValues) {
                                 items(
-                                    items = newReleaseAlbumsFiltered.distinctBy { it.key },
+                                    items = newReleaseAlbumsFiltered
+                                        .filterNot { BlockedArtists.blocksInnertubeItem(it, blockedArtists, blockedSongs) }
+                                        .distinctBy { it.key },
                                     key = { homeQuickAlbumKey(it) }) {
                                     AlbumItem(
                                         album = it,
@@ -2320,7 +2487,9 @@ fun HomeQuickPicks(
 
                         LazyRow(contentPadding = endPaddingValues) {
                             items(
-                                items = page.newReleaseAlbums.distinctBy { it.key },
+                                items = page.newReleaseAlbums
+                                    .filterNot { BlockedArtists.blocksInnertubeItem(it, blockedArtists, blockedSongs) }
+                                    .distinctBy { it.key },
                                 key = { homeQuickAlbumKey(it) }) {
                                 AlbumItem(
                                     album = it,
@@ -2351,7 +2520,7 @@ fun HomeQuickPicks(
                 }
                 // Show only from December 6th (month=11, day>=6) to December 31st (month=11, day<=31)
                 if (currentMonth == 11 && currentDay in 6..31) {
-                    val currentYear = calendar.get(java.util.Calendar.YEAR)
+                    val currentYear = rewindToday.year
 
                     // Randomly select between BlackCherryCosmos and GoldenMagma
                     val selectedShader = remember {
@@ -2416,7 +2585,9 @@ fun HomeQuickPicks(
                 // ===== END REWIND SECTION =====
 
                 if (showRelatedAlbums)
-                    activeRelatedPage?.albums?.takeIf { it.isNotEmpty() }?.let { albums ->
+                    activeRelatedPage?.albums
+                        ?.filterNot { BlockedArtists.blocksInnertubeItem(it, blockedArtists, blockedSongs) }
+                        ?.takeIf { it.isNotEmpty() }?.let { albums ->
                         BasicText(
                             text = stringResource(R.string.related_albums),
                             style = typography().l.semiBold,
@@ -2452,16 +2623,73 @@ fun HomeQuickPicks(
                         onPlaylistClick = onPlaylistClick,
                     )
                 }
+                becauseYouListenedShelves.forEach { shelf ->
+                    BecauseYouListenedShelfRow(shelf = shelf, navController = navController) { selected ->
+                        refreshScope.launch {
+                            val queue = shelf.songs
+                                .filterNot { BlockedArtists.blocksSong(it) }
+                                .map { preferredCachedSong(it).asMediaItem }
+                            if (queue.isNotEmpty()) {
+                                val index = queue.indexOfFirst { it.mediaId == selected.id }
+                                    .takeIf { it >= 0 } ?: 0
+                                binder?.stopRadio()
+                                PlaybackContextStore.set(context.getString(R.string.home), shelf.seed.cleanTitle())
+                                binder?.player?.forcePlayAtIndex(queue, index)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
                 if (showSimilarArtists && hasTasteArtistRecommendations) {
-                    BasicText(
-                        text = stringResource(R.string.artists_for_your_taste),
-                        style = typography().l.semiBold,
-                        modifier = sectionTextModifier
-                    )
+                    if (lastFmTasteArtists.isNotEmpty()) {
+                        Row(
+                            modifier = sectionTextModifier,
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        ) {
+                            BasicText(
+                                text = stringResource(R.string.lastfm_artist_recommendations),
+                                style = typography().l.semiBold,
+                            )
+                            Image(
+                                painter = painterResource(R.drawable.logo_lastfm),
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    } else {
+                        BasicText(
+                            text = stringResource(R.string.artists_for_your_taste),
+                            style = typography().l.semiBold,
+                            modifier = sectionTextModifier
+                        )
+                    }
 
                     LazyRow(contentPadding = endPaddingValues) {
                         items(
-                            items = tasteInnertubeArtists.take(18),
+                            items = lastFmTasteArtists
+                                .filterNot { BlockedArtists.isBlocked(it.id, it.name, blockedArtists) }
+                                .take(18),
+                            key = { artist -> "taste_lastfm_${artist.id}" },
+                        ) { artist ->
+                            ArtistItem(
+                                thumbnailUrl = artist.thumbnailUrl,
+                                name = artist.name,
+                                subscribersCount = artist.subscribersText,
+                                thumbnailSizePx = artistThumbnailSizePx,
+                                thumbnailSizeDp = artistThumbnailSizeDp,
+                                alternative = true,
+                                modifier = Modifier.clickable { onArtistClick(artist.id) },
+                                disableScrollingText = disableScrollingText,
+                            )
+                        }
+
+                        items(
+                            items = tasteInnertubeArtists
+                                .filterNot { BlockedArtists.blocksInnertubeItem(it, blockedArtists, blockedSongs) }
+                                .take(
+                                    (18 - lastFmTasteArtists.size).coerceAtLeast(0)
+                                ),
                             key = { artist -> "taste_innertube_${artist.key}" },
                         ) { artist ->
                             ArtistItem(
@@ -2475,9 +2703,15 @@ fun HomeQuickPicks(
                         }
 
                         items(
-                            items = tasteSessionArtistItems.take(
-                                (18 - tasteInnertubeArtists.size).coerceAtLeast(0)
-                            ),
+                            items = tasteSessionArtistItems
+                                .filterNot { BlockedArtists.isBlocked(it.artistDestinationId(), it.title, blockedArtists) }
+                                .take(
+                                    (
+                                        18 -
+                                            lastFmTasteArtists.size -
+                                            tasteInnertubeArtists.size
+                                    ).coerceAtLeast(0)
+                                ),
                             key = { item -> "taste_session_${item.artistDestinationId()}" },
                         ) { item ->
                             YtmHomeCard(
@@ -2496,7 +2730,9 @@ fun HomeQuickPicks(
                 }
 
                 if (showSimilarArtists) {
-                    similarArtistShelves.forEach { shelf ->
+                    similarArtistShelves
+                        .filterNot { BlockedArtists.isBlocked("", it.seedName, blockedArtists) }
+                        .forEach { shelf ->
                         BasicText(
                             text = stringResource(R.string.similar_to_artist, shelf.seedName),
                             style = typography().l.semiBold,
@@ -2505,7 +2741,9 @@ fun HomeQuickPicks(
 
                         LazyRow(contentPadding = endPaddingValues) {
                             items(
-                                items = shelf.artists,
+                                items = shelf.artists.filterNot {
+                                    BlockedArtists.blocksInnertubeItem(it, blockedArtists, blockedSongs)
+                                },
                                 key = { artist -> "similar_${shelf.seedName}_${artist.key}" },
                             ) { artist ->
                                 ArtistItem(
@@ -2715,7 +2953,9 @@ fun HomeQuickPicks(
                             }
                         }
 
-                        page.songs?.let { songs ->
+                        page.songs
+                            ?.filterNot { BlockedArtists.blocksInnertubeItem(it, blockedArtists, blockedSongs) }
+                            ?.let { songs ->
                             if (songs.isNotEmpty()) {
                                 BasicText(
                                     text = stringResource(R.string.chart_top_songs),
@@ -2783,7 +3023,9 @@ fun HomeQuickPicks(
                             }
                         }
 
-                        page.videos?.let { videos ->
+                        page.videos
+                            ?.filterNot { BlockedArtists.blocksInnertubeItem(it, blockedArtists, blockedSongs) }
+                            ?.let { videos ->
                             if (videos.isNotEmpty()) {
                                 BasicText(
                                     text = "Top music videos",
@@ -2814,7 +3056,9 @@ fun HomeQuickPicks(
                             }
                         }
 
-                        page.artists?.let { artists ->
+                        page.artists
+                            ?.filterNot { BlockedArtists.blocksInnertubeItem(it, blockedArtists, blockedSongs) }
+                            ?.let { artists ->
                             if (artists.isNotEmpty()) {
                                 BasicText(
                                     text = stringResource(R.string.chart_top_artists),
@@ -2879,6 +3123,7 @@ fun HomeQuickPicks(
                 if (isYouTubeLoggedIn()) {
                     if (sessionLikedSongsPreview.isNotEmpty()) {
                         val likedSongsPreview = sessionLikedSongsPreview
+                            .filterNot { BlockedArtists.blocksSong(it, blockedArtists, blockedSongs) }
                             .distinctBy { it.id }
                             .take(14)
                         BasicText(
@@ -2947,7 +3192,9 @@ fun HomeQuickPicks(
 
                         LazyRow(contentPadding = endPaddingValues) {
                             items(
-                                items = syncedYtmArtists.take(16),
+                                items = syncedYtmArtists
+                                    .filterNot { BlockedArtists.isBlocked(it.id, it.name.orEmpty(), blockedArtists) }
+                                    .take(16),
                                 key = { artist -> artist.id }
                             ) { artist ->
                                 ArtistItem(
@@ -2974,7 +3221,9 @@ fun HomeQuickPicks(
 
                         LazyRow(contentPadding = endPaddingValues) {
                             items(
-                                items = syncedYtmAlbums.take(16),
+                                items = syncedYtmAlbums
+                                    .filterNot { BlockedArtists.blocksArtistText(it.authorsText.orEmpty(), blockedArtists) }
+                                    .take(16),
                                 key = { album -> album.id }
                             ) { album ->
                                 AlbumItem(
@@ -3013,7 +3262,10 @@ fun HomeQuickPicks(
                             title.isNotBlank() && title in apiSectionTitles
                         }
                         .forEach {
-                            if (it.items.isEmpty() || it.items.firstOrNull()?.key == null) return@forEach
+                            val visibleItems = it.items.filterNot { item ->
+                                BlockedArtists.blocksInnertubeItem(item, blockedArtists, blockedSongs)
+                            }
+                            if (visibleItems.isEmpty() || visibleItems.firstOrNull()?.key == null) return@forEach
 
                             Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -3052,7 +3304,7 @@ fun HomeQuickPicks(
 
                         LazyRow(contentPadding = endPaddingValues) {
                             itemsIndexed(
-                                items = it.items,
+                                items = visibleItems,
                                 key = { _, item -> ytmHomeItemKey(item) }
                             ) { _, item ->
                                 when (item) {
@@ -3063,7 +3315,7 @@ fun HomeQuickPicks(
                                             thumbnailUrl = item.thumbnail?.url,
                                             modifier = Modifier.clickable(onClick = {
                                                 refreshScope.launch {
-                                                    playHomeSectionItems(it.items, item)
+                                                    playHomeSectionItems(visibleItems, item)
                                                 }
                                             })
                                         )
@@ -3114,7 +3366,7 @@ fun HomeQuickPicks(
                                             imageHeight = 94.dp,
                                             modifier = Modifier.clickable(onClick = {
                                                 refreshScope.launch {
-                                                    playHomeSectionItems(it.items, item)
+                                                    playHomeSectionItems(visibleItems, item)
                                                 }
                                             })
                                         )
@@ -3216,27 +3468,31 @@ fun HomeQuickPicks(
 private fun RemoteConfigQuickPicksCard(
     notification: NotificationData,
     hasNewUpdate: Boolean,
-    showEmergency: Boolean,
     onOpenUrl: (String) -> Unit,
     onOpenAboutUpdate: () -> Unit,
 ) {
-    var contentExpanded by remember(notification.contents) { mutableStateOf(false) }
-    val showArtwork = hasNewUpdate || notification.showImage
+    val title = if (hasNewUpdate) stringResource(R.string.critical_update_artwork) else notification.title
+    val contents = if (hasNewUpdate) stringResource(R.string.critical_fixes_ready) else notification.contents
+    var contentExpanded by remember(contents) { mutableStateOf(false) }
+    val showArtwork = hasNewUpdate || (notification.showImage && !notification.image_url.isNullOrBlank())
+    val showText = hasNewUpdate || notification.showText
     val collapsedContentLines = if (showArtwork) 4 else 6
     val canExpandContent =
-        notification.contents.length > 140 ||
-            notification.contents.lineSequence().count() > collapsedContentLines
+        contents.length > 140 ||
+            contents.lineSequence().count() > collapsedContentLines
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(8.dp))
-            .clickable(enabled = notification.url.isNotBlank()) { onOpenUrl(notification.url) }
+            .clickable(enabled = hasNewUpdate || notification.url.isNotBlank()) {
+                if (hasNewUpdate) onOpenAboutUpdate() else onOpenUrl(notification.url)
+            }
             .background(
                 brush = androidx.compose.ui.graphics.Brush.linearGradient(
                     listOf(
-                        if (showEmergency) Color(0x33FF6B6B) else colorPalette().accent.copy(alpha = 0.16f),
+                        if (hasNewUpdate) Color(0x33FF6B6B) else colorPalette().accent.copy(alpha = 0.16f),
                         colorPalette().background1.copy(alpha = 0.96f),
                         colorPalette().background0.copy(alpha = 0.98f)
                     )
@@ -3248,37 +3504,36 @@ private fun RemoteConfigQuickPicksCard(
                 .fillMaxWidth()
                 .padding(16.dp)
         ) {
-            if (hasNewUpdate) {
-                Image(
-                    painter = painterResource(R.drawable.critical_update_cubic),
-                    contentDescription = stringResource(R.string.critical_update_artwork),
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(if (notification.showText) 164.dp else 204.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-            } else if (notification.showImage) {
-                notification.image_url?.takeIf { it.isNotBlank() }?.let { imageUrl ->
-                    ImageCacheFactory.AsyncImage(
-                        thumbnailUrl = imageUrl,
-                        contentDescription = notification.title,
+            if (showArtwork) {
+                if (hasNewUpdate) {
+                    Image(
+                        painter = painterResource(R.drawable.critical_update_cubic),
+                        contentDescription = title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(if (notification.showText) 156.dp else 196.dp)
+                            .height(156.dp)
                             .clip(RoundedCornerShape(8.dp))
                     )
-                    Spacer(modifier = Modifier.height(14.dp))
+                } else {
+                    ImageCacheFactory.AsyncImage(
+                        thumbnailUrl = notification.image_url,
+                        contentDescription = title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (showText) 156.dp else 196.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                    )
                 }
+                Spacer(modifier = Modifier.height(14.dp))
             }
 
-            if (notification.showText) {
+            if (showText) {
                 BasicText(
-                    text = notification.title,
+                    text = title,
                     style = typography().m.bold.color(
-                        if (showEmergency) Color(0xFFFFD5D5) else colorPalette().text
+                        if (hasNewUpdate) Color(0xFFFFD5D5) else colorPalette().text
                     ),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -3287,7 +3542,7 @@ private fun RemoteConfigQuickPicksCard(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 BasicText(
-                    text = notification.contents,
+                    text = contents,
                     style = typography().s.color(colorPalette().textSecondary),
                     maxLines = if (contentExpanded) Int.MAX_VALUE else collapsedContentLines,
                     overflow = TextOverflow.Ellipsis
@@ -3314,18 +3569,14 @@ private fun RemoteConfigQuickPicksCard(
                 maxLines = 1
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
-            BasicText(
-                text = if (showEmergency) {
-                    stringResource(R.string.critical_fixes_ready)
-                } else {
-                    stringResource(R.string.open_linked_announcement)
-                },
-                style = typography().xs.semiBold.color(
-                    if (showEmergency) Color(0xFFFF8C8C) else colorPalette().accent
-                ),
-                maxLines = 2
-            )
+            if (!hasNewUpdate) {
+                Spacer(modifier = Modifier.height(4.dp))
+                BasicText(
+                    text = stringResource(R.string.open_linked_announcement),
+                    style = typography().xs.semiBold.color(colorPalette().accent),
+                    maxLines = 2
+                )
+            }
 
             Spacer(modifier = Modifier.height(14.dp))
             Row(
@@ -3348,28 +3599,16 @@ private fun RemoteConfigQuickPicksCard(
                     contentAlignment = Alignment.Center
                 ) {
                     BasicText(
-                        text = stringResource(if (hasNewUpdate) R.string.update_now else R.string.open_notice),
+                        text = if (hasNewUpdate) {
+                            stringResource(R.string.update_now)
+                        } else {
+                            notification.buttonTitle ?: stringResource(R.string.open_notice)
+                        },
                         style = typography().s.semiBold.color(
                             if (hasNewUpdate) colorPalette().background0 else colorPalette().text
                         ),
                         maxLines = 1
                     )
-                }
-
-                if (hasNewUpdate && notification.url.isNotBlank()) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(colorPalette().background2.copy(alpha = 0.72f))
-                            .clickable { onOpenUrl(notification.url) }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        BasicText(
-                            text = stringResource(R.string.open_link),
-                            style = typography().s.semiBold.color(colorPalette().text)
-                        )
-                    }
                 }
             }
         }

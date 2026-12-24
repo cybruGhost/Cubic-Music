@@ -42,7 +42,8 @@ private fun isRecoverableError(error: PlaybackException?): Boolean {
 fun rememberDisplayedPlayerState(
     binder: PlayerServiceModern.Binder,
 ): PlayerDisplayState {
-    val sessionPlayer = binder.sessionPlayer
+    val casting by binder.service.casting.collectAsState()
+    val sessionPlayer = remember(binder, casting, binder.sessionPlayer) { binder.sessionPlayer }
     val playbackProgress by sessionPlayer.playbackProgressState()
     val crossfadeState by binder.service.crossfadeState.collectAsState()
     val publishedMediaItem by binder.service.currentMediaItem.collectAsState()
@@ -65,7 +66,12 @@ fun rememberDisplayedPlayerState(
     sessionPlayer.DisposableListener {
         object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                currentMediaItem = mediaItem ?: binder.displayedMediaItem
+                val nextItem = mediaItem ?: binder.displayedMediaItem
+                // Media3 can briefly publish a null item while rebuilding a session or
+                // switching tracks. Keep the visible player until the queue is truly empty.
+                if (nextItem != null || sessionPlayer.mediaItemCount == 0) {
+                    currentMediaItem = nextItem
+                }
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {

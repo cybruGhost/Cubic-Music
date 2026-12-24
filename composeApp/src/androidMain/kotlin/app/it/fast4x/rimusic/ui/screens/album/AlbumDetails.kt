@@ -134,6 +134,7 @@ fun AlbumDetails(
     navController: NavController,
     browseId: String,
     album: Album?,
+    isRefreshing: Boolean,
     thumbnailPainter: Painter,
     alternatives: List<Innertube.AlbumItem>,
 
@@ -152,7 +153,7 @@ fun AlbumDetails(
     val parentalControlEnabled by rememberPreference(parentalControlEnabledKey, false)
     val disableScrollingText by rememberPreference(disableScrollingTextKey, false)
 
-    val items by remember {
+    val items by remember(browseId) {
         Database.songAlbumMapTable
                 .allSongsOf( browseId )
                 .map { songs -> songs.deduplicateAlbumSongs() }
@@ -257,7 +258,7 @@ fun AlbumDetails(
                 .background( colorPalette().background0 ),
             contentAlignment = Alignment.Center
         ) {
-            if (items.isEmpty()) {
+            if (items.isEmpty() && isRefreshing) {
                 Loader()
             } else {
                 LazyColumn(
@@ -382,6 +383,14 @@ fun AlbumDetails(
                         text = stringResource(R.string.songs),
                         style = typography().m.semiBold.align(TextAlign.Start),
                         modifier = sectionTextModifier.fillMaxWidth()
+                    )
+                }
+
+                if (items.isEmpty()) item("emptySongs") {
+                    BasicText(
+                        text = stringResource(R.string.info_no_songs_yet),
+                        style = typography().s.secondary.center,
+                        modifier = Modifier.fillMaxWidth().padding(24.dp)
                     )
                 }
 

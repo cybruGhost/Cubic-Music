@@ -1,5 +1,6 @@
 package app.it.fast4x.rimusic.ui.screens.home
 
+import android.os.SystemClock
 import app.it.fast4x.rimusic.extensions.youtubelogin.YtmHomeSection
 import app.it.fast4x.rimusic.extensions.youtubelogin.YtmHomeSectionItem
 import app.it.fast4x.rimusic.utils.isYouTubeVideoId
@@ -8,26 +9,59 @@ import it.fast4x.innertube.requests.HomePage
 
 /** Process-lifetime cache for live Home feeds. No credentials are stored here. */
 internal object HomeFeedSessionCache {
+    private const val DEFAULT_FRESHNESS_MS = 5 * 60 * 1000L
+
     @Volatile
     var publicGuestSections: List<YtmHomeSection>? = null
         private set
+    @Volatile
+    private var publicGuestStoredAt = 0L
 
     @Volatile
     var directHomePage: HomePage? = null
         private set
+    @Volatile
+    private var directHomeStoredAt = 0L
 
     @Volatile
     var discoverPage: Innertube.DiscoverPage? = null
         private set
+    @Volatile
+    private var discoverStoredAt = 0L
 
     @Volatile
     private var signedAccountKey: String = ""
 
     @Volatile
     private var signedHomeSections: List<YtmHomeSection>? = null
+    @Volatile
+    private var signedHomeStoredAt = 0L
+
+    private fun isFresh(storedAt: Long, maxAgeMs: Long): Boolean =
+        storedAt > 0L && SystemClock.elapsedRealtime() - storedAt <= maxAgeMs
+
+    fun freshPublicGuestSections(maxAgeMs: Long = DEFAULT_FRESHNESS_MS): List<YtmHomeSection>? =
+        publicGuestSections.takeIf { isFresh(publicGuestStoredAt, maxAgeMs) }
+
+    fun freshDirectHomePage(maxAgeMs: Long = DEFAULT_FRESHNESS_MS): HomePage? =
+        directHomePage.takeIf { isFresh(directHomeStoredAt, maxAgeMs) }
+
+    fun freshDiscoverPage(maxAgeMs: Long = DEFAULT_FRESHNESS_MS): Innertube.DiscoverPage? =
+        discoverPage.takeIf { isFresh(discoverStoredAt, maxAgeMs) }
 
     fun signedSections(accountKey: String): List<YtmHomeSection>? = synchronized(this) {
         signedHomeSections.takeIf { accountKey.isNotBlank() && signedAccountKey == accountKey }
+    }
+
+    fun freshSignedSections(
+        accountKey: String,
+        maxAgeMs: Long = DEFAULT_FRESHNESS_MS,
+    ): List<YtmHomeSection>? = synchronized(this) {
+        signedHomeSections.takeIf {
+            accountKey.isNotBlank() &&
+                signedAccountKey == accountKey &&
+                isFresh(signedHomeStoredAt, maxAgeMs)
+        }
     }
 
     fun latestSignedSections(): List<YtmHomeSection>? = synchronized(this) {
@@ -36,26 +70,35 @@ internal object HomeFeedSessionCache {
 
     fun storePublicGuest(sections: List<YtmHomeSection>) = synchronized(this) {
         publicGuestSections = sections
+        publicGuestStoredAt = SystemClock.elapsedRealtime()
     }
 
     fun storeDirectHome(page: HomePage?) = synchronized(this) {
-        if (page != null) directHomePage = page
+        if (page != null) {
+            directHomePage = page
+            directHomeStoredAt = SystemClock.elapsedRealtime()
+        }
     }
 
     fun storeDiscover(page: Innertube.DiscoverPage?) = synchronized(this) {
-        if (page != null) discoverPage = page
+        if (page != null) {
+            discoverPage = page
+            discoverStoredAt = SystemClock.elapsedRealtime()
+        }
     }
 
     fun storeSigned(accountKey: String, sections: List<YtmHomeSection>) = synchronized(this) {
         if (accountKey.isNotBlank()) {
             signedAccountKey = accountKey
             signedHomeSections = sections
+            signedHomeStoredAt = SystemClock.elapsedRealtime()
         }
     }
 
     fun clearSigned() = synchronized(this) {
         signedAccountKey = ""
         signedHomeSections = null
+        signedHomeStoredAt = 0L
     }
 }
 

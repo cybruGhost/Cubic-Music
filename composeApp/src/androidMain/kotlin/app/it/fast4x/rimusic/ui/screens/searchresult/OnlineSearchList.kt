@@ -16,16 +16,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import androidx.media3.exoplayer.offline.Download
 import it.fast4x.innertube.Innertube
 import it.fast4x.innertube.models.bodies.ContinuationBody
 import it.fast4x.innertube.models.bodies.SearchBody
@@ -43,14 +47,15 @@ import app.kreate.android.R
 import app.it.fast4x.rimusic.Database
 import app.it.fast4x.rimusic.LocalPlayerServiceBinder
 import app.it.fast4x.rimusic.models.Song
+import app.it.fast4x.rimusic.service.MyDownloadHelper
 import app.it.fast4x.rimusic.ui.components.LocalMenuState
 import app.it.fast4x.rimusic.ui.components.SwipeablePlaylistItem
 import app.it.fast4x.rimusic.utils.addNext
 import app.it.fast4x.rimusic.utils.asMediaItem
 import app.it.fast4x.rimusic.utils.asSong
+import app.it.fast4x.rimusic.utils.BlockedArtists
 import app.it.fast4x.rimusic.utils.enqueue
 import app.it.fast4x.rimusic.utils.forcePlay
-import app.it.fast4x.rimusic.utils.isDownloadedSong
 import app.it.fast4x.rimusic.utils.manageDownload
 import app.it.fast4x.rimusic.utils.PlaybackContextStore
 import app.it.fast4x.rimusic.utils.playVideo
@@ -92,11 +97,11 @@ fun OnlineSearchList(
     val menuState = LocalMenuState.current
     val hapticFeedback = LocalHapticFeedback.current
     val isVideoEnabled = remember { context.preferences.getBoolean(showButtonPlayerVideoKey, false) }
+    val blockedArtists by BlockedArtists.entries.collectAsState()
 
     val itemContent: @Composable LazyItemScope.(Innertube.Item) -> Unit = { item ->
         when (item) {
             is Innertube.SongItem -> {
-                val isDownloaded = isDownloadedSong(item.asMediaItem.mediaId)
                 SwipeablePlaylistItem(
                     mediaItem = item.asMediaItem,
                     onPlayNext = { binder?.player?.addNext(item.asMediaItem) },
@@ -105,7 +110,9 @@ fun OnlineSearchList(
                         Database.asyncTransaction {
                             Database.formatTable.updateContentLengthOf(item.key ?: "")
                         }
-                        manageDownload(context, item.asMediaItem, isDownloaded)
+                        val downloaded = MyDownloadHelper.downloads.value[item.asMediaItem.mediaId]
+                            ?.state == Download.STATE_COMPLETED
+                        manageDownload(context, item.asMediaItem, downloaded)
                     },
                     onEnqueue = { binder?.player?.enqueue(item.asMediaItem) }
                 ) {
@@ -189,19 +196,37 @@ fun OnlineSearchList(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        BasicText(
-                            text = when (item) {
-                                is Innertube.AlbumItem -> item.title ?: ""
-                                is Innertube.PlaylistItem -> item.title ?: ""
-                                is Innertube.ArtistItem -> item.title ?: ""
-                                else -> ""
-                            },
-                            style = typography().s,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .conditional(!disableScrollingText) { basicMarquee(iterations = Int.MAX_VALUE) }
+                        val artistIsBlocked = item is Innertube.ArtistItem && BlockedArtists.isBlocked(
+                            item.info?.endpoint?.browseId.orEmpty().ifBlank { item.key.orEmpty() },
+                            item.title.orEmpty(),
+                            blockedArtists
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (artistIsBlocked) {
+                                Icon(
+                                    painter = painterResource(R.drawable.blocked_entity),
+                                    contentDescription = stringResource(R.string.blocked_artist_label),
+                                    tint = Color(0xFFFF3B30),
+                                    modifier = Modifier.padding(end = 6.dp).size(18.dp)
+                                )
+                            }
+                            BasicText(
+                                text = when (item) {
+                                    is Innertube.AlbumItem -> item.title ?: ""
+                                    is Innertube.PlaylistItem -> item.title ?: ""
+                                    is Innertube.ArtistItem -> item.title ?: ""
+                                    else -> ""
+                                },
+                                style = typography().s,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                                    .conditional(!disableScrollingText) { basicMarquee(iterations = Int.MAX_VALUE) }
+                            )
+                        }
+                        if (artistIsBlocked) BasicText(
+                            text = stringResource(R.string.blocked_artist_label),
+                            style = typography().xs.copy(color = Color(0xFFFF3B30))
                         )
                         if (item is Innertube.AlbumItem) {
                             item.authors?.joinToString(", ") { it.name ?: "" }?.let { authors ->

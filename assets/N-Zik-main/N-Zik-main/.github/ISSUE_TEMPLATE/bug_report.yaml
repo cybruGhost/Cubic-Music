@@ -1,0 +1,199 @@
+name: 👾 Bug report
+description: Make a bug report to help us improve N-Zik
+title: "[BUG]: "
+labels: ["bug"]
+assignees:
+  - NEVARLeVrai
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ****
+        ### ❗ READ BEFORE SUBMITTING ❗
+
+        Using a **Beta** or **Dev** build? Please use the dedicated Beta or Dev Bug report template instead if available.
+
+        * **Media cannot be played / Unknown Error / Login required:**
+        YouTube is likely blocking you. Please **do not** open a ticket for this.
+        * **Download unsuccessful:**
+        If *some* songs download but others fail, YouTube may be blocking you (try again later).
+        * **Playback issues?**
+        Try re-downloading the song, clearing the app cache, or playing a song physically stored before opening a ticket.
+        ****
+
+  - type: checkboxes
+    id: prerequisites
+    attributes:
+      label: 📝 Before submitting
+      description: Please verify the following steps before submitting your issue. Completing these steps may fix problems!
+      options:
+        - label: I have tested the latest stable version.
+          required: true
+        - label: I have checked for already existing issues.
+          required: true
+        - label: I have tried reinstalling/resetting the app, with all combinations (with/without database backup, with/without settings, or a full reset with nothing restored).
+          required: true
+
+  - type: input
+    id: version-number
+    attributes:
+      label: 🏷️ App Version
+      description: Please specify the exact version of N-Zik.
+      placeholder: 5.0.0-f
+    validations:
+      required: true
+
+  - type: dropdown
+    id: build-type
+    attributes:
+      label: 🏗️ Build Type
+      description: Select the build type you are currently using.
+      options:
+        - Dev
+        - Dev32
+        - Full
+        - Full32
+        - Minified
+        - Minified32
+        - Foss (N-Zik-Foss, com.nevar.nzik.foss)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: android-version
+    attributes:
+      label: 🤖 Platform
+      description: On which Android platform does the issue occur?
+      options:
+        - Android
+        - Android Auto
+        - Android Automotive
+        - Android TV
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: platform-version
+    attributes:
+      label: 🔢 Platform Version
+      description: Please specify the exact version of the platform selected above.
+      placeholder: Android X, Android Auto/Automotive X, ...
+    validations:
+      required: true
+
+  - type: input
+    id: device-model
+    attributes:
+      label: 📱 Device
+      description: Specify the phone/tablet, car model, or TV model. Specify multiple if needed.
+      placeholder: Smartphone Brand & Model, Car Brand & Model Year, ...
+    validations:
+      required: true
+
+  - type: markdown
+    attributes:
+      value: |
+        ****
+
+  - type: textarea
+    id: description
+    attributes:
+      label: 👾 Bug description
+      description: Clearly describe the bug you are experiencing.
+      placeholder: |
+        I want to use the '...' feature but '...'
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: 🔄 How to reproduce
+      description: Provide step-by-step instructions on how to trigger the bug.
+      placeholder: |
+        1. Open N-Zik
+        2. Click on '...'
+        3. Scroll down to '...'
+        4. Boom! Error happens
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected-behavior
+    attributes:
+      label: ✨ Expected Behavior
+      description: What do you expect to happen instead?
+      placeholder: |
+        I expected that the '...' feature would '...'
+    validations:
+      required: true
+
+  - type: textarea
+    id: media
+    attributes:
+      label: 📸 Media (Optional)
+      description: Add screenshots or screen recordings to help us see the bug in action.
+    validations:
+      required: false
+
+  - type: markdown
+    attributes:
+      value: |
+        ****
+
+  - type: dropdown
+    id: crash-occurred
+    attributes:
+      label: 💥 Did the app crash?
+      description: Select "Yes" if the app crashed or closed unexpectedly. If so, crash logs become mandatory below.
+      options:
+        - "No"
+        - "Yes"
+    validations:
+      required: true
+
+  - type: markdown
+    attributes:
+      value: |
+        ****
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 📜 Logs
+      description: |
+        To get your logs, go to Settings > Misc (at the bottom), enable Debug Mode, then restart the app and reproduce the issue.
+        You can export the logs from Settings > Misc, or by using the **Rescue Center** (accessible via the app shortcuts on your launcher) and tapping "Export logs".
+        **If you answered "Yes" above, crash logs are mandatory**: enable the "reproduce logs" option, reproduce the crash, then use the Rescue Center to export the crash logs.
+        If the logs are too large to paste directly, attach them as a file, or upload them to https://pastebin.com/ and share the link.
+      placeholder: |
+        Paste your logs here (operation logs and/or crash logs), or a file/Pastebin link if too large
+    validations:
+      required: false
+
+  - type: markdown
+    attributes:
+      value: |
+        ****
+
+  - type: textarea
+    id: db-settings-export
+    attributes:
+      label: 🗄️ Database & Settings export (Optional)
+      description: |
+        If relevant to the bug, you can attach a database and/or settings export to help us reproduce the issue.
+        You can do this from Settings > Backup, or by using the **Rescue Center** (accessible via the app shortcuts on your launcher).
+
+        > [!CAUTION]
+        > When exporting settings, **DO NOT check the options that include your YouTube/Discord/LastFM account credentials**. Leave them unchecked, otherwise your credentials/tokens will be leaked if attached here.
+      placeholder: |
+        Attach the exported .sqlite/.csv file(s) here, or a Pastebin/file-hosting link
+    validations:
+      required: false
+
+  - type: markdown
+    attributes:
+      value: |
+        ****

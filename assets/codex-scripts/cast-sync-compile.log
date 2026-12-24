@@ -1,0 +1,119 @@
+Calculating task graph as configuration cache cannot be reused because file 'composeApp\build.gradle.kts' has changed.
+Type-safe project accessors is an incubating feature.
+
+> Configure project :betterlyrics
+w: The `kotlin.mpp.androidGradlePluginCompatibility.nowarn` deprecated property is used in your build.
+Please, stop using it as it is unsupported and may apply no effect to your build.
+
+w: Detected multiple Kotlin daemon sessions at 
+
+> Task :invidious:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :ktor-client-brotli:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :ktor-client-brotli:compileKotlin UP-TO-DATE
+> Task :ktor-client-brotli:compileJava NO-SOURCE
+> Task :ktor-client-brotli:processResources NO-SOURCE
+> Task :ktor-client-brotli:classes UP-TO-DATE
+> Task :ktor-client-brotli:jar UP-TO-DATE
+> Task :invidious:compileKotlin UP-TO-DATE
+> Task :invidious:compileJava NO-SOURCE
+> Task :invidious:processResources NO-SOURCE
+> Task :invidious:classes UP-TO-DATE
+> Task :invidious:jar UP-TO-DATE
+> Task :oldtube:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :piped:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :piped:compileKotlin UP-TO-DATE
+> Task :piped:compileJava NO-SOURCE
+> Task :piped:processResources NO-SOURCE
+> Task :piped:classes UP-TO-DATE
+> Task :piped:jar UP-TO-DATE
+> Task :oldtube:compileKotlin UP-TO-DATE
+> Task :oldtube:compileJava NO-SOURCE
+> Task :oldtube:processResources NO-SOURCE
+> Task :oldtube:classes UP-TO-DATE
+> Task :oldtube:jar UP-TO-DATE
+> Task :kugou:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :kugou:compileKotlin UP-TO-DATE
+> Task :kugou:compileJava NO-SOURCE
+> Task :kugou:processResources NO-SOURCE
+> Task :kugou:classes UP-TO-DATE
+> Task :kugou:jar UP-TO-DATE
+> Task :lrclib:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :lrclib:compileKotlin UP-TO-DATE
+> Task :lrclib:compileJava NO-SOURCE
+> Task :lrclib:processResources NO-SOURCE
+> Task :lrclib:classes UP-TO-DATE
+> Task :lrclib:jar UP-TO-DATE
+> Task :betterlyrics:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :betterlyrics:preBuild UP-TO-DATE
+> Task :betterlyrics:preReleaseBuild UP-TO-DATE
+> Task :betterlyrics:generateReleaseResValues UP-TO-DATE
+> Task :betterlyrics:generateReleaseResources UP-TO-DATE
+> Task :betterlyrics:packageReleaseResources UP-TO-DATE
+> Task :betterlyrics:parseReleaseLocalResources UP-TO-DATE
+> Task :betterlyrics:generateReleaseRFile UP-TO-DATE
+> Task :betterlyrics:compileReleaseKotlin UP-TO-DATE
+> Task :betterlyrics:javaPreCompileRelease UP-TO-DATE
+> Task :betterlyrics:compileReleaseJavaWithJavac NO-SOURCE
+> Task :betterlyrics:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :composeApp:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :composeApp:convertXmlValueResourcesForAndroidMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForAndroidMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForAndroidMain NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForAndroidMain NO-SOURCE
+> Task :composeApp:convertXmlValueResourcesForCommonMain UP-TO-DATE
+> Task :composeApp:copyNonXmlValueResourcesForCommonMain UP-TO-DATE
+> Task :composeApp:prepareComposeResourcesTaskForCommonMain UP-TO-DATE
+> Task :composeApp:generateResourceAccessorsForCommonMain UP-TO-DATE
+> Task :composeApp:generateActualResourceCollectorsForAndroidMain UP-TO-DATE
+> Task :composeApp:generateComposeResClass UP-TO-DATE
+> Task :composeApp:generateExpectResourceCollectorsForCommonMain UP-TO-DATE
+> Task :composeApp:preBuild UP-TO-DATE
+> Task :composeApp:preFullBuild UP-TO-DATE
+> Task :composeApp:generateFullBuildConfig UP-TO-DATE
+> Task :composeApp:convertXmlValueResourcesForAndroidFull NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForAndroidFull NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForAndroidFull NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForAndroidFull NO-SOURCE
+> Task :betterlyrics:compileReleaseLibraryResources UP-TO-DATE
+> Task :betterlyrics:writeReleaseAarMetadata UP-TO-DATE
+> Task :composeApp:checkFullAarMetadata UP-TO-DATE
+> Task :composeApp:generateFullResValues UP-TO-DATE
+> Task :composeApp:mapFullSourceSetPaths UP-TO-DATE
+> Task :betterlyrics:extractReleaseSupportedLocales UP-TO-DATE
+> Task :composeApp:extractFullSupportedLocales UP-TO-DATE
+> Task :composeApp:generateFullLocaleConfig UP-TO-DATE
+> Task :composeApp:generateFullResources UP-TO-DATE
+> Task :composeApp:mergeFullResources UP-TO-DATE
+> Task :composeApp:packageFullResources UP-TO-DATE
+> Task :composeApp:parseFullLocalResources UP-TO-DATE
+> Task :composeApp:createFullCompatibleScreenManifests UP-TO-DATE
+> Task :betterlyrics:extractDeepLinksRelease UP-TO-DATE
+> Task :betterlyrics:processReleaseManifest UP-TO-DATE
+> Task :composeApp:extractDeepLinksFull UP-TO-DATE
+> Task :composeApp:processFullMainManifest UP-TO-DATE
+> Task :composeApp:processFullManifest UP-TO-DATE
+> Task :composeApp:processFullManifestForPackage UP-TO-DATE
+> Task :composeApp:processFullResources UP-TO-DATE
+> Task :composeApp:kspFullKotlinAndroid
+> Task :composeApp:copyRoomSchemas NO-SOURCE
+> Task :composeApp:compileFullKotlinAndroid
+
+> Task :composeApp:compileFullKotlinAndroid FAILED
+e: file:///C:/Users/User/Desktop/backupcubic-main/composeApp/src/androidMain/kotlin/app/cubic/android/cast/CastStreamRelay.kt:75:64 Unresolved reference 'BAD_GATEWAY'.
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':composeApp:compileFullKotlinAndroid'.
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
+   > Compilation error. See log for more details
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 4m 30s
+50 actionable tasks: 2 executed, 48 up-to-date
+Configuration cache entry stored.

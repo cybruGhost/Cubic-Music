@@ -1,0 +1,51 @@
+diff --git a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
+--- a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
++++ b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
+@@ -270,12 +270,22 @@ internal fun LiquidPlayerSurface(
+                 onLike = onLike,
+             )
+ 
+-            // The radial control around the artwork is now the ONLY seeker.
+-            // Keep the useful timestamps without drawing a second timeline.
++            RingLinearSeekBar(
++                mediaId = mediaItem.mediaId,
++                positionMs = positionMs,
++                durationMs = durationMs,
++                activeColor = palette.accent,
++                trackColor = foreground.copy(alpha = 0.18f),
++                onSeek = onSeek,
++                modifier = Modifier
++                    .fillMaxWidth()
++                    .padding(horizontal = 6.dp),
++            )
+             PlaybackTimeRow(
+                 positionMs = positionMs,
+                 durationMs = durationMs,
+-                timeColor = muted,
++                timeColor = foreground,
+             )
+ 
+             Spacer(Modifier.height(6.dp))
+@@ -291,6 +301,7 @@ internal fun LiquidPlayerSurface(
+                 canSkipNext = canSkipNext,
+                 shuffleEnabled = shuffleEnabled,
+                 repeatIconRes = repeatIconRes,
++                repeatEnabled = repeatEnabled,
+                 onPrevious = onPrevious,
+                 onPlayPause = onPlayPause,
+                 onNext = onNext,
+@@ -300,6 +311,14 @@ internal fun LiquidPlayerSurface(
+ 
+             Spacer(Modifier.height(4.dp))
+ 
++            RingBottomActions(
++                foreground = foreground,
++                accent = palette.accent,
++                crossfadeEnabled = crossfadeEnabled,
++                onSleepTimer = onSleepTimer,
++                onMore = onMore,
++            )
++
+             // Compact live lyrics dock. No fake expand state: tapping it opens
+             // the real lyrics action supplied by the host, just like the
+             // FuckSpotify player.

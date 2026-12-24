@@ -106,7 +106,7 @@ fun SearchMoodCard(
 
     // Get drawable resource for this mood
     val imageResource = remember(mood.title) {
-        MoodImages.getImageResource(mood.title)
+        MoodImages.getImageResourceOrNull(mood.title)
     }
 
     Box(
@@ -117,10 +117,10 @@ fun SearchMoodCard(
             .background(moodColor)
             .clickable { onClick() }
     ) {
-        Image(
-            painter = painterResource(id = imageResource),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
+        MoodCardArtwork(
+            title = mood.title,
+            imageResource = imageResource,
+            foreground = Color.White,
             modifier = Modifier
                 .size(80.dp)
                 .align(Alignment.BottomEnd)

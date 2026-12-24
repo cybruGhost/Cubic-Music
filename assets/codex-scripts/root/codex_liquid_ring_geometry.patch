@@ -1,0 +1,45 @@
+diff --git a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
+--- a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
++++ b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
+@@ -449,7 +449,7 @@ private fun RingStyleArtwork(
+     val palette = colorPalette()
+     // Ring rides almost flush against the artwork edge — matches the
+     // reference screenshot, no loose floating gap.
+-    val ringBoxSize = artWidth + 40.dp
++    val ringBoxSize = artWidth + 36.dp
+@@ -1020,8 +1020,8 @@ private fun ClassicRingSeekBar(
+-    val startAngle = -90f + 6f
+-    val sweepAngle = 348f
++    val startAngle = -90f
++    val sweepAngle = 360f
+@@ -1070,10 +1070,11 @@ private fun ClassicRingSeekBar(
+             }
+     ) {
+         val center = Offset(size.width / 2f, size.height / 2f)
+-        val radius = size.width * 0.46f
++        val ringStrokeWidth = 7.dp.toPx()
++        val diameter = size.minDimension - ringStrokeWidth
++        val radius = diameter / 2f
+         val topLeft = Offset(center.x - radius, center.y - radius)
+-        val arcSize = Size(radius * 2f, radius * 2f)
++        val arcSize = Size(diameter, diameter)
+         val activeSweep = sweepAngle * visibleProgress
+-        val ringStrokeWidth = 15.dp.toPx()
+ 
+         drawArc(
+@@ -1101,13 +1102,8 @@ private fun ClassicRingSeekBar(
+             x = center.x + radius * cos(angle).toFloat(),
+             y = center.y + radius * sin(angle).toFloat(),
+         )
+-        val thumbRadius = if (isDragging && dragAccepted) 15.dp.toPx() else 13.dp.toPx()
+-        drawCircle(Color.White, radius = thumbRadius, center = scrubber)
+-        drawCircle(
+-            color = scrubberColor,
+-            radius = thumbRadius,
+-            center = scrubber,
+-            style = Stroke(width = 2.5.dp.toPx())
+-        )
++        drawCircle(Color.White, radius = ringStrokeWidth * 0.9f, center = scrubber)
++        drawCircle(scrubberColor, radius = ringStrokeWidth * 0.6f, center = scrubber)
+     }
+ }

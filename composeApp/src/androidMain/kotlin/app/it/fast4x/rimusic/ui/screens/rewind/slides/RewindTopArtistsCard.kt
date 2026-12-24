@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -87,7 +88,7 @@ fun RewindTopArtistsCard(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(RewindCream.copy(alpha = 0.07f), RoundedCornerShape(8.dp))
+                            .background(Color(0xFF11111A).copy(alpha = 0.82f), RoundedCornerShape(8.dp))
                             .padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -123,7 +124,7 @@ fun RewindTopArtistsCard(
                             Spacer(Modifier.height(7.dp))
                             Text(
                                 text = compactMetaMinutes(top.minutes),
-                                color = RewindCream.copy(alpha = 0.50f),
+                                color = RewindCream.copy(alpha = 0.72f),
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -148,6 +149,7 @@ fun RewindTopArtistsCard(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .background(Color(0xFF11111A).copy(alpha = 0.72f), RoundedCornerShape(8.dp))
                                     .padding(vertical = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -179,7 +181,7 @@ fun RewindTopArtistsCard(
                                     )
                                     Text(
                                         text = compactMetaMinutes(artist.minutes),
-                                        color = RewindCream.copy(alpha = 0.42f),
+                                        color = RewindCream.copy(alpha = 0.68f),
                                         fontSize = 8.sp,
                                         maxLines = 1
                                     )

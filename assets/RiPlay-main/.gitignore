@@ -1,0 +1,34 @@
+/captures
+.externalNativeBuild
+.cxx
+
+###      IDEA
+.idea
+.gradle
+
+###      BUILDS
+**build/
+
+###      BINS
+*/bin/
+
+###      ANDROID
+androidApp/APK keystore/
+.DS_Store
+
+###      PROPERTIES
+**local.properties
+**crowdin.properties
+**__crowdin.properties
+
+
+
+###     DEPENDENCIES
+/Api python/
+/.kotlin/
+/fastlane/it.fast4x.riplay.yml
+/Api Keys/
+/fastlane/it.fast4x.riplay.txt
+/androidApp/full/
+/androidApp/foss/
+/gradle/gradle-daemon-jvm.properties

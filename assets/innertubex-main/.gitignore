@@ -1,0 +1,15 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+.kotlin/
+out/
+*.keystore
+*.jks
+*.asc
+secrets.properties
+innertube_cookie.txt
+*.har
+*.pcap
+*.log

@@ -23,12 +23,15 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -40,6 +43,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -103,6 +107,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -166,7 +171,6 @@ import app.it.fast4x.rimusic.utils.expandedplayerKey
 import app.it.fast4x.rimusic.utils.fetchSimpMusicLyrics
 import app.cubic.android.core.network.NetworkClientFactory
 import app.it.fast4x.rimusic.utils.isShowingSynchronizedLyricsKey
-import app.it.fast4x.rimusic.utils.jumpPreviousKey
 import app.it.fast4x.rimusic.utils.landscapeControlsKey
 import app.it.fast4x.rimusic.utils.languageDestination
 import app.it.fast4x.rimusic.utils.languageDestinationName
@@ -223,15 +227,65 @@ val textFieldColors: TextFieldColors
         focusedIndicatorColor = colorPalette().text
     )
 
+/** Small bridge so alternate player surfaces can use Cubic's existing lyric providers. */
+data class AppleLyricsSourceRequest(
+    val mediaId: String,
+    val source: String,
+    val requestId: Long,
+)
+
+object AppleLyricsSourceBridge {
+    var selectedMediaId by mutableStateOf<String?>(null)
+        private set
+    var selectedSource by mutableStateOf("lrclib")
+        private set
+    var loadingMediaId by mutableStateOf<String?>(null)
+        private set
+    var sourceRequest by mutableStateOf<AppleLyricsSourceRequest?>(null)
+        private set
+
+    private var nextRequestId = 0L
+    private var activeFetchCount = 0
+
+    fun publishSelection(mediaId: String, source: String) {
+        selectedMediaId = mediaId
+        selectedSource = source
+    }
+
+    fun requestSource(mediaId: String, source: String) {
+        sourceRequest = AppleLyricsSourceRequest(mediaId, source, ++nextRequestId)
+    }
+
+    fun consumeSourceRequest(requestId: Long) {
+        if (sourceRequest?.requestId == requestId) sourceRequest = null
+    }
+
+    fun beginFetch(mediaId: String) {
+        if (loadingMediaId != mediaId) activeFetchCount = 0
+        loadingMediaId = mediaId
+        activeFetchCount++
+    }
+
+    fun endFetch(mediaId: String) {
+        if (loadingMediaId != mediaId) return
+        activeFetchCount = (activeFetchCount - 1).coerceAtLeast(0)
+        if (activeFetchCount == 0) loadingMediaId = null
+    }
+}
+
 private fun karaokeAnnotatedString(
     text: String,
     progress: Float,
     activeColor: Color,
-    inactiveColor: Color
+    inactiveColor: Color,
+    glowEnabled: Boolean = false,
 ): AnnotatedString {
     val activeCount = (text.length * progress.coerceIn(0f, 1f)).toInt().coerceIn(0, text.length)
     return buildAnnotatedString {
-        withStyle(SpanStyle(color = activeColor)) {
+        withStyle(SpanStyle(
+            color = activeColor,
+            shadow = if (glowEnabled) Shadow(activeColor.copy(alpha = 0.5f), Offset.Zero, 12f) else null,
+        )) {
             append(text.take(activeCount))
         }
         withStyle(SpanStyle(color = inactiveColor)) {
@@ -336,11 +390,12 @@ private fun wordKaraokeAnnotatedString(
     fallbackProgress: Float,
     activeColor: Color,
     inactiveColor: Color,
+    glowEnabled: Boolean = false,
     slowActiveColor: Color = Color(0xFFFF8A00),
     slowWordThresholdMs: Long = 900L
 ): AnnotatedString {
     if (words.isEmpty()) {
-        return karaokeAnnotatedString(text, fallbackProgress, activeColor, inactiveColor)
+        return karaokeAnnotatedString(text, fallbackProgress, activeColor, inactiveColor, glowEnabled)
     }
 
     return buildAnnotatedString {
@@ -366,13 +421,30 @@ private fun wordKaraokeAnnotatedString(
                 } else {
                     activeColor
                 }
-            val activeCount = (word.text.length * wordProgress).toInt().coerceIn(0, word.text.length)
-            withStyle(SpanStyle(color = wordActiveColor)) {
-                append(word.text.take(activeCount))
+            // Sweep continuously across the timed word or syllable instead of
+            // switching one character at a time. The glow only lives on the
+            // syllable currently being sung, as in word-timed Apple-style lyrics.
+            val wordStyle = when {
+                wordProgress <= 0f -> SpanStyle(color = inactiveColor)
+                wordProgress >= 1f -> SpanStyle(
+                    color = wordActiveColor,
+                    shadow = if (glowEnabled) Shadow(wordActiveColor.copy(alpha = 0.5f), Offset.Zero, 12f) else null,
+                )
+                else -> SpanStyle(
+                    brush = Brush.horizontalGradient(
+                        0f to wordActiveColor,
+                        wordProgress to wordActiveColor,
+                        (wordProgress + 0.075f).coerceAtMost(1f) to inactiveColor,
+                        1f to inactiveColor,
+                    ),
+                    shadow = if (glowEnabled) Shadow(
+                        color = wordActiveColor.copy(alpha = 0.35f),
+                        offset = Offset.Zero,
+                        blurRadius = 8f,
+                    ) else null,
+                )
             }
-            withStyle(SpanStyle(color = inactiveColor)) {
-                append(word.text.drop(activeCount))
-            }
+            withStyle(wordStyle) { append(word.text) }
             cursor = matchIndex + word.text.length
         }
 
@@ -380,6 +452,116 @@ private fun wordKaraokeAnnotatedString(
             withStyle(SpanStyle(color = inactiveColor)) {
                 append(text.substring(cursor))
             }
+        }
+    }
+}
+
+private data class TimedDisplayPiece(
+    val leading: String,
+    val timing: KaraokeWordTiming,
+)
+
+/** Groups adjacent timed syllables so a line never wraps in the middle of a word. */
+private fun timedWordGroups(text: String, words: List<KaraokeWordTiming>): Pair<List<List<TimedDisplayPiece>>, String> {
+    val groups = mutableListOf<List<TimedDisplayPiece>>()
+    var current = mutableListOf<TimedDisplayPiece>()
+    var cursor = 0
+    for (word in words) {
+        val at = text.indexOf(word.text, cursor, ignoreCase = true)
+        if (at < 0) continue
+        val leading = text.substring(cursor, at)
+        if (leading.any { it.isWhitespace() } && current.isNotEmpty()) {
+            groups += current
+            current = mutableListOf()
+        }
+        current += TimedDisplayPiece(leading, word)
+        cursor = at + word.text.length
+    }
+    if (current.isNotEmpty()) groups += current
+    return groups to text.substring(cursor)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AppleStyleTimedLine(
+    text: String,
+    words: List<KaraokeWordTiming>,
+    positionMs: Long,
+    fontSize: TextUnit,
+    alignment: LyricsAlignment,
+    activeColor: Color,
+    inactiveColor: Color,
+    glowEnabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val (groups, tail) = remember(text, words) { timedWordGroups(text, words) }
+    val arrangement = when (alignment) {
+        LyricsAlignment.Left -> Arrangement.Start
+        LyricsAlignment.Center -> Arrangement.Center
+        LyricsAlignment.Right -> Arrangement.End
+    }
+    FlowRow(
+        horizontalArrangement = arrangement,
+        verticalArrangement = Arrangement.spacedBy(0.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp, horizontal = 32.dp)
+            .clickable(onClick = onClick),
+    ) {
+        groups.forEach { group ->
+            // Reserve the same jump/glow room as Square's word renderer. Scaling a
+            // glyph must not paint over the line above or the next lyric line.
+            Row(modifier = Modifier.padding(vertical = 10.dp)) {
+                group.forEach { piece ->
+                    if (piece.leading.isNotEmpty()) {
+                        BasicText(
+                            text = piece.leading,
+                            style = TextStyle(
+                                fontSize = fontSize,
+                                fontWeight = FontWeight.Bold,
+                                color = if (positionMs >= piece.timing.startMs) activeColor else inactiveColor,
+                            ),
+                        )
+                    }
+                    val word = piece.timing
+                    val progress = ((positionMs - word.startMs).toFloat() /
+                        (word.endMs - word.startMs).coerceAtLeast(1L)).coerceIn(0f, 1f)
+                    val singing = positionMs in word.startMs until word.endMs
+                    val lift = if (singing) kotlin.math.sin(Math.PI * progress).toFloat() else 0f
+                    val color = if (word.endMs - word.startMs >= 900L && singing) Color(0xFFFF8A00) else activeColor
+                    val glow = if (glowEnabled && progress > 0f)
+                        Shadow(color.copy(alpha = 0.45f), Offset.Zero, 12f + 8f * lift)
+                    else null
+                    val style = when {
+                        progress <= 0f -> SpanStyle(color = inactiveColor)
+                        progress >= 1f -> SpanStyle(color = color, shadow = glow)
+                        else -> SpanStyle(
+                            brush = Brush.horizontalGradient(
+                                0f to color,
+                                progress to color,
+                                (progress + 0.075f).coerceAtMost(1f) to inactiveColor,
+                                1f to inactiveColor,
+                            ),
+                            shadow = glow,
+                        )
+                    }
+                    BasicText(
+                        text = buildAnnotatedString { withStyle(style) { append(word.text) } },
+                        style = TextStyle(fontSize = fontSize, fontWeight = FontWeight.Bold),
+                        modifier = Modifier.graphicsLayer {
+                            scaleX = 1f + 0.045f * lift
+                            scaleY = 1f + 0.045f * lift
+                            translationY = -3.dp.toPx() * lift
+                        },
+                    )
+                }
+            }
+        }
+        if (tail.isNotEmpty()) {
+            BasicText(
+                text = tail,
+                style = TextStyle(fontSize = fontSize, fontWeight = FontWeight.Bold, color = inactiveColor),
+            )
         }
     }
 }
@@ -506,7 +688,14 @@ fun Lyrics(
         val binder = LocalPlayerServiceBinder.current
 
         var showlyricsthumbnail by rememberPreference(showlyricsthumbnailKey, false)
-        var isShowingSynchronizedLyrics by rememberPreference(isShowingSynchronizedLyricsKey, true)
+        var preferredSynchronizedLyrics by rememberPreference(isShowingSynchronizedLyricsKey, true)
+        var isShowingSynchronizedLyrics by remember(mediaId) {
+            mutableStateOf(preferredSynchronizedLyrics)
+        }
+        // The saved preference is only a startup default. A fixed-only result must not leave the
+        // next song stuck in unsynchronized mode, while an explicit choice should still be
+        // respected for the song currently on screen.
+        var userSelectedLyricsMode by remember(mediaId) { mutableStateOf(false) }
         var invalidLrc by remember(mediaId, isShowingSynchronizedLyrics) { mutableStateOf(false) }
         var isPicking by remember(mediaId, isShowingSynchronizedLyrics) { mutableStateOf(false) }
         var lyricsColor by rememberPreference(
@@ -530,7 +719,7 @@ fun Lyrics(
             mutableStateOf(false)
         }
 
-        var showPlaceholder by remember {
+        var showPlaceholder by remember(mediaId) {
             mutableStateOf(false)
         }
 
@@ -675,16 +864,13 @@ fun Lyrics(
         var checkedLyricsInnertube by remember(mediaId) {
             mutableStateOf(false)
         }
-        var checkedBetterLyricsKaraoke by remember(mediaId) {
-            mutableStateOf(false)
-        }
         var checkLyrics by remember(mediaId) {
             mutableStateOf(false)
         }
         var lyricsHighlight by rememberPreference(lyricsHighlightKey, LyricsHighlight.None)
-        var lyricsAlignment by rememberPreference(lyricsAlignmentKey, LyricsAlignment.Center)
+        var lyricsAlignment by rememberPreference(lyricsAlignmentKey, LyricsAlignment.Left)
         var lyricsSizeAnimate by rememberPreference(lyricsSizeAnimateKey, true)
-        var lyricsKaraokeEnabled by rememberPreference(lyricsKaraokeEnabledKey, false)
+        var lyricsKaraokeEnabled by rememberPreference(lyricsKaraokeEnabledKey, true)
         val mediaMetadata = mediaMetadataProvider()
         var artistName by rememberSaveable(mediaId) { mutableStateOf(cleanPrefix(mediaMetadata.artist?.toString().orEmpty()))}
         var title by rememberSaveable(mediaId) { mutableStateOf(cleanPrefix(mediaMetadata.title?.toString().orEmpty()))}
@@ -715,7 +901,6 @@ fun Lyrics(
         val lightTheme = colorPaletteMode == ColorPaletteMode.Light || (colorPaletteMode == ColorPaletteMode.System && (!isSystemInDarkTheme()))
         val effectRotationEnabled by rememberPreference(effectRotationKey, true)
         var landscapeControls by rememberPreference(landscapeControlsKey, true)
-        var jumpPrevious by rememberPreference(jumpPreviousKey,"3")
         var isRotated by rememberSaveable { mutableStateOf(false) }
         val rotationAngle by animateFloatAsState(
             targetValue = if (isRotated) 360F else 0f,
@@ -737,11 +922,12 @@ fun Lyrics(
         }
 
         LaunchedEffect(mediaId, mediaMetadata.title, mediaMetadata.artist) {
+            isShowingSynchronizedLyrics = preferredSynchronizedLyrics
+            userSelectedLyricsMode = false
             lyrics = null
             checkedLyricsLrc = false
             checkedLyricsKugou = false
             checkedLyricsInnertube = false
-            checkedBetterLyricsKaraoke = false
             checkLyrics = false
             invalidLrc = false
             isError = false
@@ -754,12 +940,12 @@ fun Lyrics(
             shareLineCount = 6f
         }
 
-        suspend fun fetchLyricsFromSource(
+        suspend fun fetchLyricsFromSourceInternal(
             source: String,
             allowSimpFallback: Boolean = true,
             preferBetterLyrics: Boolean = false
         ): Boolean {
-            selectedLyricsSource = source
+            if (source != "appleword") selectedLyricsSource = source
             isError = false
             showPlaceholder = true
 
@@ -772,17 +958,23 @@ fun Lyrics(
 
             suspend fun awaitPlaybackDurationMs(): Long {
                 var duration = withContext(Dispatchers.Main) { durationProvider() }
-                while (duration == C.TIME_UNSET) {
+                var checks = 0
+                while (duration == C.TIME_UNSET && checks++ < 20) {
                     delay(100)
                     duration = withContext(Dispatchers.Main) { durationProvider() }
                 }
-                return duration
+                return duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
             }
 
             fun applyLyrics(updatedLyrics: Lyrics) {
                 appliedLyrics = true
                 lyrics = updatedLyrics
-                if (isShowingSynchronizedLyrics && updatedLyrics.synced.isNullOrBlank() && !updatedLyrics.fixed.isNullOrBlank()) {
+                if (source == "appleword" &&
+                    parseBetterLyricsWordTimings(updatedLyrics.synced.orEmpty()).any { it.words.isNotEmpty() }
+                ) selectedLyricsSource = source
+                if (!userSelectedLyricsMode && !updatedLyrics.synced.isNullOrBlank()) {
+                    isShowingSynchronizedLyrics = true
+                } else if (isShowingSynchronizedLyrics && updatedLyrics.synced.isNullOrBlank() && !updatedLyrics.fixed.isNullOrBlank()) {
                     isShowingSynchronizedLyrics = false
                 }
                 showPlaceholder = false
@@ -817,6 +1009,9 @@ fun Lyrics(
 
             suspend fun fetchFallbackSources(excluded: Set<String>): Boolean {
                 val fallbackSources = when {
+                    source == "appleword" ->
+                        listOf("betterlyrics", "simpmusic", "kugou", "lrclib")
+
                     preferBetterLyrics || source == "betterlyrics" ->
                         listOf("betterlyrics", "simpmusic", "kugou", "lrclib")
 
@@ -838,7 +1033,7 @@ fun Lyrics(
 
                 for (fallbackSource in fallbackSources) {
                     if (
-                        fetchLyricsFromSource(
+                        fetchLyricsFromSourceInternal(
                             fallbackSource,
                             allowSimpFallback = false,
                             preferBetterLyrics = preferBetterLyrics
@@ -851,6 +1046,26 @@ fun Lyrics(
             }
 
             when (source) {
+                "appleword" -> {
+                    val duration = awaitPlaybackDurationMs()
+                    val wordTimed = AppleStyleWordLyrics.find(
+                        title = metadataTitle,
+                        artist = metadataArtist,
+                        durationMs = duration,
+                    )
+                    if (!wordTimed.isNullOrBlank()) {
+                        val updatedLyrics = Lyrics(
+                            songId = mediaId,
+                            fixed = plainLyricsFromTimedText(wordTimed),
+                            synced = wordTimed,
+                        )
+                        applyLyrics(updatedLyrics)
+                        persistLyricsSafely(updatedLyrics)
+                    } else {
+                        markFailure()
+                    }
+                }
+
                 "lrclib" -> {
                     val duration = awaitPlaybackDurationMs()
 
@@ -993,6 +1208,43 @@ fun Lyrics(
             return appliedLyrics
         }
 
+        suspend fun fetchLyricsFromSource(
+            source: String,
+            allowSimpFallback: Boolean = true,
+            preferBetterLyrics: Boolean = false,
+        ): Boolean {
+            AppleLyricsSourceBridge.beginFetch(mediaId)
+            return try {
+                fetchLyricsFromSourceInternal(source, allowSimpFallback, preferBetterLyrics)
+            } finally {
+                AppleLyricsSourceBridge.endFetch(mediaId)
+            }
+        }
+
+        LaunchedEffect(mediaId, selectedLyricsSource) {
+            AppleLyricsSourceBridge.publishSelection(mediaId, selectedLyricsSource)
+        }
+
+        LaunchedEffect(mediaId, AppleLyricsSourceBridge.sourceRequest?.requestId) {
+            val request = AppleLyricsSourceBridge.sourceRequest ?: return@LaunchedEffect
+            if (request.mediaId != mediaId) return@LaunchedEffect
+
+            userSelectedLyricsSource = true
+            showSimpMusicOptions = false
+            if (request.source != "appleword") selectedLyricsSource = request.source
+            try {
+                fetchLyricsFromSource(
+                    source = request.source,
+                    allowSimpFallback = false,
+                    preferBetterLyrics = request.source == "betterlyrics",
+                )
+            } finally {
+                if (AppleLyricsSourceBridge.sourceRequest?.requestId == request.requestId) {
+                    AppleLyricsSourceBridge.consumeSourceRequest(request.requestId)
+                }
+            }
+        }
+
         fun translateLyricsWithRomanization(output: MutableState<String>, textToTranslate: String, isSync: Boolean, destinationLanguage: Language = Language.AUTO) = @Composable{
             LaunchedEffect(showSecondLine, romanization, textToTranslate, destinationLanguage){
                 var destLanguage = destinationLanguage
@@ -1061,25 +1313,44 @@ fun Lyrics(
             lyricsKaraokeEnabled,
             mediaId,
             isShowingSynchronizedLyrics,
-            lyrics?.synced
+            lyrics?.synced,
+            userSelectedLyricsSource,
         ) {
             if (!lyricsKaraokeEnabled ||
                 !isShowingSynchronizedLyrics ||
-                checkedBetterLyricsKaraoke ||
-                (userSelectedLyricsSource && selectedLyricsSource != "betterlyrics")
+                userSelectedLyricsSource
             ) {
                 return@LaunchedEffect
             }
 
             val syncedText = lyrics?.synced.orEmpty()
+            // Wait for the selected source's base lyrics first. Starting a Word
+            // lookup while Lrc/KuGou/Better are still loading made their results
+            // race and visibly replace one another on every song change.
+            if (syncedText.isBlank()) return@LaunchedEffect
             val hasWordTimings = parseBetterLyricsWordTimings(syncedText).any { it.words.isNotEmpty() }
-            if (syncedText.isBlank() || !hasWordTimings) {
-                checkedBetterLyricsKaraoke = true
-                fetchLyricsFromSource(
-                    source = "betterlyrics",
-                    allowSimpFallback = true,
-                    preferBetterLyrics = true
-                )
+            if (hasWordTimings) return@LaunchedEffect
+
+            val duration = durationProvider().takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
+            val wordTimed = AppleStyleWordLyrics.find(
+                title = cleanPrefix(mediaMetadata.title?.toString().orEmpty()),
+                artist = cleanPrefix(mediaMetadata.artist?.toString().orEmpty()),
+                durationMs = duration,
+            ) ?: return@LaunchedEffect
+            if (userSelectedLyricsSource ||
+                !parseBetterLyricsWordTimings(wordTimed).any { it.words.isNotEmpty() }
+            ) return@LaunchedEffect
+
+            val updatedLyrics = Lyrics(
+                songId = mediaId,
+                fixed = lyrics?.fixed ?: plainLyricsFromTimedText(wordTimed),
+                synced = wordTimed,
+            )
+            lyrics = updatedLyrics
+            selectedLyricsSource = "appleword"
+            Database.asyncTransaction {
+                ensureSongInserted()
+                lyricsTable.upsert(updatedLyrics)
             }
         }
 
@@ -1088,6 +1359,14 @@ fun Lyrics(
             Database.lyricsTable
                     .findBySongId( mediaId )
                     .collect { currentLyrics ->
+                        if (!userSelectedLyricsMode &&
+                            !currentLyrics?.synced.isNullOrBlank() &&
+                            !isShowingSynchronizedLyrics
+                        ) {
+                            lyrics = currentLyrics
+                            isShowingSynchronizedLyrics = true
+                            return@collect
+                        }
                         if (!showLyricsSourceSwitcher || !userSelectedLyricsSource) {
                             if (isShowingSynchronizedLyrics && currentLyrics?.synced.isNullOrBlank()) {
                                 fetchLyricsFromSource(defaultLyricsSource, allowSimpFallback = true)
@@ -1840,6 +2119,7 @@ fun SelectLyricFromTrack(
                     else -> 12.dp
                 }
                 val selectedLyricsSourceLabel = when (selectedLyricsSource) {
+                    "appleword" -> "Word"
                     "kugou" -> "Kg"
                     "simpmusic" -> "Simp"
                     "betterlyrics" -> "Better"
@@ -1853,10 +2133,12 @@ fun SelectLyricFromTrack(
                         .zIndex(10f)
                         .padding(top = sourceSwitcherTopPadding, end = 14.dp)
                 ) {
+                    val sourceSwitcherMaxWidth = (LocalConfiguration.current.screenWidthDp.dp - 28.dp)
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
+                            .widthIn(max = sourceSwitcherMaxWidth)
                             .clip(RoundedCornerShape(18.dp))
                             .background(Color.Black.copy(alpha = 0.36f))
                             .clickable {
@@ -1876,10 +2158,14 @@ fun SelectLyricFromTrack(
                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                         )
 
-                        AnimatedVisibility(visible = sourceSwitcherExpanded) {
+                        AnimatedVisibility(
+                            visible = sourceSwitcherExpanded,
+                            modifier = Modifier.weight(1f, fill = false)
+                        ) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.horizontalScroll(rememberScrollState())
                             ) {
                                 if (isShowingSynchronizedLyrics) {
                                     Row(
@@ -1910,6 +2196,7 @@ fun SelectLyricFromTrack(
 
                                 listOf(
                                     "lrclib" to "Lrc",
+                                    "appleword" to "Word",
                                     "kugou" to "Kg",
                                     "betterlyrics" to "Better",
                                     "simpmusic" to "Simp"
@@ -1932,7 +2219,9 @@ fun SelectLyricFromTrack(
                                                     showSimpMusicOptions = !showSimpMusicOptions
                                                 } else {
                                                     showSimpMusicOptions = false
-                                                    selectedLyricsSource = sourceKey
+                                                    // Word timing is optional; do not label plain lyrics
+                                                    // as word-by-word until a timed result exists.
+                                                    if (sourceKey != "appleword") selectedLyricsSource = sourceKey
                                                     coroutineScope.launch {
                                                         fetchLyricsFromSource(
                                                             source = sourceKey,
@@ -2023,6 +2312,19 @@ fun SelectLyricFromTrack(
                             }
 
                             BasicText(
+                                text = if (lyricsKaraokeEnabled) "Live lyrics · On" else "Live lyrics · Off",
+                                style = typography().xxs.semiBold.copy(
+                                    color = if (lyricsKaraokeEnabled) colorPalette().accent else Color.White.copy(alpha = 0.86f)
+                                ),
+                                modifier = Modifier
+                                    .padding(top = 8.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color.Black.copy(alpha = 0.36f))
+                                    .clickable { lyricsKaraokeEnabled = !lyricsKaraokeEnabled }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+
+                            BasicText(
                                 text = "Share Card",
                                 style = typography().xxs.semiBold.copy(
                                     color = if (text.isNullOrBlank()) Color.White.copy(alpha = 0.45f) else colorPalette().accent
@@ -2041,9 +2343,6 @@ fun SelectLyricFromTrack(
                     }
                 }
             }
-
-            if (text?.isEmpty() == true && !checkedLyricsLrc && !checkedLyricsKugou && !checkedLyricsInnertube)
-                checkLyrics = !checkLyrics
 
             if (text?.isNotEmpty() == true) {
                 if (isShowingSynchronizedLyrics) {
@@ -2081,7 +2380,9 @@ fun SelectLyricFromTrack(
                         while (isActive) {
                             karaokePosition = liveLyricsPositionMs() + 100L
                             synchronizedLyrics.update()
-                            delay(24L)
+                            // The line still follows playback closely, without waking the UI
+                            // forty times a second when lyrics are paused.
+                            delay(if (player.isPlaying) 50L else 250L)
                         }
                     }
 
@@ -2135,14 +2436,13 @@ fun SelectLyricFromTrack(
                             items = synchronizedLyrics.sentences,
                             key = { index, sentence -> "${sentence.first}:$index" },
                         ) { index, sentence ->
-                            var translatedText by remember { mutableStateOf("") }
                             val trimmedSentence = cleanKaraokeDisplayText(sentence.second)
-                            if (showSecondLine || translateEnabled || romanization != Romanization.Off) {
+                            val translatedText = if (showSecondLine || translateEnabled || romanization != Romanization.Off) {
                                 val mutState = remember { mutableStateOf("") }
                                 translateLyricsWithRomanization(mutState, trimmedSentence, true, languageDestination)()
-                                translatedText = mutState.value.takeIf { it.isNotBlank() } ?: trimmedSentence
+                                mutState.value.takeIf { it.isNotBlank() } ?: trimmedSentence
                             } else {
-                                    translatedText = trimmedSentence
+                                trimmedSentence
                             }
                             val karaokeWords = karaokeLineIndexes
                                 .getOrNull(index)
@@ -2171,7 +2471,8 @@ fun SelectLyricFromTrack(
                             ) { relation ->
                                 when (relation) {
                                     0, 1 -> 1f
-                                    else -> 0.50f
+                                    -1 -> 0.40f
+                                    else -> 0.58f
                                 }
                             }
                             val karaokeLineScale by karaokeLineTransition.animateFloat(
@@ -2180,8 +2481,8 @@ fun SelectLyricFromTrack(
                             ) { relation ->
                                 when (relation) {
                                     0 -> 1f
-                                    1 -> 1.01f
-                                    else -> 0.985f
+                                    1 -> 1.025f
+                                    else -> 0.98f
                                 }
                             }
                             val karaokeLineTranslation by karaokeLineTransition.animateFloat(
@@ -2378,7 +2679,9 @@ fun SelectLyricFromTrack(
                                     contentAlignment = Alignment.Center
                                 ) {
                                 ////Lyrics Outline Synced
-                                if (!showlyricsthumbnail) {
+                                if (!showlyricsthumbnail &&
+                                    !(lyricsKaraokeEnabled && index == synchronizedLyrics.index && !timedKaraokeWords.isNullOrEmpty())
+                                ) {
                                     if (lyricsOutline == LyricsOutline.None) {
 
                                     } else if ((lyricsOutline == LyricsOutline.White) || (lyricsOutline == LyricsOutline.Black) || (lyricsOutline == LyricsOutline.Thememode))
@@ -2506,62 +2809,32 @@ fun SelectLyricFromTrack(
                                                     alpha = animateOpacity
                                                 }
                                         )
-                                    else //For Glow Outline//
-                                        BasicText(
-                                            text = translatedText,
-                                            style = TextStyle(
-                                                fontSize = if (fontSize == LyricsFontSize.Light) typography().m.fontSize
-                                                else if (fontSize == LyricsFontSize.Medium) typography().l.fontSize
-                                                else if (fontSize == LyricsFontSize.Heavy) typography().xl.fontSize
-                                                else if (fontSize == LyricsFontSize.Large) typography().xlxl.fontSize
-                                                else customSize.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                textAlign = lyricsAlignment.selected,
-                                                color = if ((lyricsColor == LyricsColor.Thememode || lyricsColor == LyricsColor.White || lyricsColor == LyricsColor.Black) || lyricsColor == LyricsColor.Accent)
-                                                    Color.White.copy(0.3f) else Color.Transparent,
-                                                shadow = Shadow(
-                                                    color = if (index == synchronizedLyrics.index)
-                                                        if (lyricsColor == LyricsColor.Thememode) Color.White.copy(
-                                                            0.3f
-                                                        ).compositeOver(colorPalette().text)
-                                                        else if (lyricsColor == LyricsColor.White) Color.White.copy(
-                                                            0.3f
-                                                        ).compositeOver(Color.White)
-                                                        else if (lyricsColor == LyricsColor.Black) Color.White.copy(
-                                                            0.3f
-                                                        ).compositeOver(Color.Black)
-                                                        else if (lyricsColor == LyricsColor.Accent) Color.White.copy(
-                                                            0.3f
-                                                        ).compositeOver(colorPalette().accent)
-                                                        else Color.Transparent
-                                                    else Color.Transparent,
-                                                    offset = Offset(0f, 0f), blurRadius = 25f
-                                                ),
-                                            ),
-                                            modifier = Modifier
-                                                .padding(vertical = 4.dp, horizontal = 32.dp)
-                                                .conditional(lyricsSizeAnimate) { padding(vertical = 4.dp) }
-                                                .align(if (lyricsAlignment == LyricsAlignment.Left) Alignment.CenterStart else if (lyricsAlignment == LyricsAlignment.Right) Alignment.CenterEnd else Alignment.Center)
-                                                .conditional(lyricsSizeAnimate) {
-                                                    graphicsLayer {
-                                                        transformOrigin =
-                                                            if (lyricsAlignment == LyricsAlignment.Center) TransformOrigin(
-                                                                0.5f,
-                                                                0.5f
-                                                            )
-                                                            else if (lyricsAlignment == LyricsAlignment.Left) TransformOrigin(
-                                                                0f,
-                                                                0.5f
-                                                            )
-                                                            else TransformOrigin(1f, 0.5f)
-                                                        scaleY = animateSizeText
-                                                        scaleX = animateSizeText
-                                                    }
-                                                }
-
-                                        )
+                                    // Glow is part of the text's own style below. A separate
+                                    // white glyph layer flashed before the new line received
+                                    // its karaoke color during line changes.
                                 }
-                                if (showlyricsthumbnail) {
+                                if (lyricsKaraokeEnabled && index == synchronizedLyrics.index && !timedKaraokeWords.isNullOrEmpty()) {
+                                    AppleStyleTimedLine(
+                                        text = trimmedSentence,
+                                        words = timedKaraokeWords.orEmpty(),
+                                        positionMs = karaokePosition,
+                                        fontSize = if (fontSize == LyricsFontSize.Light) typography().m.fontSize
+                                            else if (fontSize == LyricsFontSize.Medium) typography().l.fontSize
+                                            else if (fontSize == LyricsFontSize.Heavy) typography().xl.fontSize
+                                            else if (fontSize == LyricsFontSize.Large) typography().xlxl.fontSize
+                                            else customSize.sp,
+                                        alignment = lyricsAlignment,
+                                        activeColor = colorPalette().accent,
+                                        inactiveColor = if (showlyricsthumbnail) PureBlackColorPalette.textDisabled
+                                            else colorPalette().textSecondary.copy(alpha = 0.46f),
+                                        glowEnabled = lyricsOutline == LyricsOutline.Glow,
+                                        onClick = {
+                                            if (clickLyricsText) binder?.player?.seekTo(sentence.first)
+                                            else onDismiss()
+                                        },
+                                    )
+                                }
+                                else if (showlyricsthumbnail) {
                                     BasicText(
                                         text = if (lyricsKaraokeEnabled && index == synchronizedLyrics.index) {
                                             timedKaraokeWords?.let { words ->
@@ -2583,7 +2856,7 @@ fun SelectLyricFromTrack(
                                             AnnotatedString(translatedText)
                                         },
                                         style = TextStyle(
-                                            fontWeight = FontWeight.Medium,
+                                            fontWeight = if (lyricsKaraokeEnabled && index == synchronizedLyrics.index) FontWeight.Bold else FontWeight.Medium,
                                             color = if (lyricsKaraokeEnabled && index == synchronizedLyrics.index) {
                                                 Color.Unspecified
                                             } else if (index == synchronizedLyrics.index) PureBlackColorPalette.text else PureBlackColorPalette.textDisabled,
@@ -2618,19 +2891,21 @@ fun SelectLyricFromTrack(
                                                     positionMs = karaokePosition,
                                                     fallbackProgress = karaokeProgress,
                                                     activeColor = colorPalette().accent,
-                                                    inactiveColor = colorPalette().textSecondary.copy(alpha = 0.46f)
+                                                    inactiveColor = colorPalette().textSecondary.copy(alpha = 0.46f),
+                                                    glowEnabled = lyricsOutline == LyricsOutline.Glow,
                                                 )
                                             } ?: karaokeAnnotatedString(
                                                 text = translatedText,
                                                 progress = karaokeProgress,
                                                 activeColor = colorPalette().accent,
-                                                inactiveColor = colorPalette().textSecondary.copy(alpha = 0.46f)
+                                                inactiveColor = colorPalette().textSecondary.copy(alpha = 0.46f),
+                                                glowEnabled = lyricsOutline == LyricsOutline.Glow,
                                             )
                                         } else {
                                             AnnotatedString(translatedText)
                                         },
                                         style = TextStyle(
-                                            fontWeight = FontWeight.Medium,
+                                            fontWeight = if (lyricsKaraokeEnabled && index == synchronizedLyrics.index) FontWeight.Bold else FontWeight.Medium,
                                             color = if (lyricsKaraokeEnabled && index == synchronizedLyrics.index) Color.Unspecified
                                             else if (lyricsColor == LyricsColor.White) Color.White
                                             else if (lyricsColor == LyricsColor.Black) Color.Black
@@ -2642,6 +2917,18 @@ fun SelectLyricFromTrack(
                                             else if (fontSize == LyricsFontSize.Large) typography().xlxl.fontSize
                                             else customSize.sp,
                                             textAlign = lyricsAlignment.selected,
+                                            shadow = if (lyricsOutline == LyricsOutline.Glow &&
+                                                !lyricsKaraokeEnabled && index == synchronizedLyrics.index
+                                            ) Shadow(
+                                                color = when (lyricsColor) {
+                                                    LyricsColor.White -> Color.White
+                                                    LyricsColor.Black -> Color.Black
+                                                    LyricsColor.Thememode -> colorPalette().text
+                                                    else -> colorPalette().accent
+                                                }.copy(alpha = 0.5f),
+                                                offset = Offset.Zero,
+                                                blurRadius = 12f,
+                                            ) else null,
                                         ),
                                         modifier = Modifier
                                             .padding(vertical = 4.dp, horizontal = 32.dp)
@@ -3167,12 +3454,7 @@ fun SelectLyricFromTrack(
                                 indication = ripple(bounded = false),
                                 interactionSource = remember { MutableInteractionSource() },
                                 onClick = {
-                                    if (jumpPrevious == "") jumpPrevious = "0"
-                                    if(binder?.player?.hasPreviousMediaItem() == false || (jumpPrevious != "0" && (binder?.player?.currentPosition ?: 0) > jumpPrevious.toInt() * 1000)
-                                    ){
-                                        binder?.player?.seekTo(0)
-                                    }
-                                    else binder?.player?.playPrevious()
+                                    binder?.playPreviousOrReplay()
                                     if (effectRotationEnabled) isRotated = !isRotated
                                 }
                             )
@@ -3611,9 +3893,6 @@ fun SelectLyricFromTrack(
                                                 enabled = true,
                                                 onClick = {
                                                     menuState.hide()
-                                                    if (!lyricsKaraokeEnabled) {
-                                                        checkedBetterLyricsKaraoke = false
-                                                    }
                                                     lyricsKaraokeEnabled = !lyricsKaraokeEnabled
                                                 }
                                             )
@@ -3726,8 +4005,10 @@ fun SelectLyricFromTrack(
                                             ) + " kugou.com and LrcLib.net",
                                             onClick = {
                                                 menuState.hide()
+                                                userSelectedLyricsMode = true
                                                 isShowingSynchronizedLyrics =
                                                     !isShowingSynchronizedLyrics
+                                                preferredSynchronizedLyrics = isShowingSynchronizedLyrics
                                             }
                                         )
 

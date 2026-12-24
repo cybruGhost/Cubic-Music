@@ -1,0 +1,69 @@
+Android için çok dilli YouTube Music frontend'i: performans, UI/UX iyileştirmeleri, özellik genişletme ve uzun vadeli destek.
+
+<b>N-Zik</b>, <a href="https://github.com/knighthat/Kreate">Kreate</a>'nin açık kaynaklı bir çatalıdır.
+
+<b>Not:</b> N-Zik bir yan proje olarak başladı. Daha olgun alternatifler için <a href="https://github.com/MetrolistGroup/Metrolist">Metrolist</a>, <a href="https://github.com/vivizzz007/vivi-music">VIVI Music</a> veya <a href="https://github.com/fast4x/RiPlay">RiPlay</a>'e göz atın.
+
+<b>AI Kullanımı:</b> Kod için üretken AI kullanıyorum (<a href="https://github.com/bmad-code-org/BMAD-METHOD">BMAD Method</a> aracılığıyla), her şey yayına alınmadan önce incelenir ve test edilir.
+
+Sıradan dinleyici ya da odyofil olun, N-Zik gizliliğinizden ödün vermeden müziğiniz üzerinde tam kontrol sağlar.
+
+✨ <b>NEDEN N-ZIK?</b> Reklamsız, arka plan oynatma, çevrimdışı önbellekleme, ayarlanabilir arayüz - her zaman ücretsiz.
+
+🎨 <b>Ayarlanabilir Arayüz</b>
+- Klasik ViMusic modu geçişli Jetpack Compose
+- Temalar: AMOLED, Deep Dark, Crisp Light + renkli vurgular
+- 3D Carousel Player, ana ekran widget'ları, birleşik ve mini-oynatıcı
+- Sanatçı profilleri, Keşif/ruh halleri, katlanabilir ana ekran başlıkları
+
+🎵 <b>Ses Deneyimi</b>
+- YouTube Music Premium aracılığıyla premium ses, otomatik uygulanır
+- Düzenleme, gerçek zamanlı çeviriyle senkronize sözler
+- Şarkı tanıma (Shazam benzeri), sesli arama, görselleştirici
+- Pro kontroller: hız, perde, normalleştirme, crossfade, ses/bas artırma, yankı
+- Kesin navigasyon için Audio Bar dalga formu kaydırma çubuğu
+
+💾 <b>Çevrimdışı, Meta Veriler ve Gizlilik</b>
+- Parçalar ve listeler için akıllı önbellekleme/indirme, seçilebilir indirme kalitesi
+- Tam meta veriyle FFmpeg destekli dışa aktarma (yalnız 64-bit)
+- Uygulama içi meta veri düzenleyici (AAC/Opus, kapak)
+- Yerel dinleme istatistikleri ve geçmişi
+- Özel aralıklı ve saklama süreli otomatik yedekleme
+
+🔗 <b>Entegrasyonlar</b>
+- Öneriler ve video oynatma için YouTube girişi; deneysel çift yönlü senkronizasyon motoru
+- Last.fm scrobbling: Now Playing, love/unlove
+- MusicBrainz sanatçı ve albüm bilgileri
+- Discord Rich Presence; canlı önizlemeli gelişmiş mod
+- Alternatif YouTube akışı için Invidious
+- Çalma listesi içe/dışa aktarma: RiPlay, Spotify, YouTube Music, N-Zik
+
+👥 <b>Birlikte Dinleyin</b>
+- Kod veya davet bağlantısıyla canlı dinleme oturumlarına katılın ya da ev sahipliği yapın
+
+🗓️ <b>Rewind</b>
+- Otomatik Rewind listeleriyle yıllık/aylık dinleme özetleri
+
+📱 <b>Her Yerde Oynatın:</b> Android Auto, Automotive, TV ve Tablets
+
+🛠️ <b>Gelişmiş Kullanıcı Özellikleri</b>
+- Çoklu profil: profil başına izole veritabanı ve ayarlar
+- Bluetooth bağlantısında otomatik devam, kalıcı kuyruk, otomatik doldurma
+- Akıllı çöp kutusu, gizli şarkılar, beğenmeme sistemi, ebeveyn denetimi
+- Proxy desteği, ağ kalitesi uyarlama, günlük dışa aktarma
+- Rescue Center, bakım ekranı, başlangıç rehberi, uygulama kısayolları
+- GitHub'dan OTA güncellemeleri, uyku zamanlayıcısı, arka plan oynatma
+
+🛡️ %100 açık kaynaklı (FOSS). Temel izinler: INTERNET, RECORD_AUDIO (yalnızca görselleştirici), STORAGE (dışa aktarma/yedekleme), FOREGROUND_SERVICE, NOTIFICATIONS, REQUEST_INSTALL_PACKAGES (OTA), BLUETOOTH, WAKE_LOCK.
+
+📦 <b>Mevcut Yapılar</b>
+- Full/Beta: Tam yapı (64-bit)
+- Full32/Beta32: FFmpeg içermeyen (32/64-bit)
+- Minified: Düşük özellikli cihazlar için hafif (64-bit)
+- Minified32: FFmpeg içermeyen hafif (32/64-bit)
+- FOSS: Otomatik güncelleyici içermeyen, F-Droid için (64-bit)
+- Dev/Dev32: Geliştirme yapıları, yalnızca test için
+
+Standart yapılar 64-bit (FFmpeg); "32" yapılar her iki mimaride de FFmpeg'i çıkartır. F-Droid'de yalnızca FOSS var.
+
+<b>Ocak 2027</b>'den itibaren Google, tüm geliştiricilerden kimlik doğrulaması gerektiriyor. FOSS olarak N-Zik buna karşı çıkıyor. <a href="https://keepandroidopen.org">Daha fazla bilgi</a> · <a href="https://www.change.org/p/stop-google-from-limiting-apk-file-usage/">Petisyonu imzalayın</a>

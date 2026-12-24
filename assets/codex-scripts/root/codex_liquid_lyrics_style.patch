@@ -1,0 +1,19 @@
+diff --git a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
+--- a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
++++ b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
+@@ -718,7 +718,3 @@
+     val compactLines = remember(lines) {
+-        if (lines.isEmpty()) {
+-            emptyList()
+-        } else {
+-            val currentIndex = lines.indexOfFirst { it.isCurrent }.let { if (it < 0) 0 else it }
+-            lines.drop(currentIndex).take(2).ifEmpty { lines.takeLast(2) }
+-        }
++        lines.take(3)
+     }
+@@ -729,3 +725,3 @@
+-        color = Color.Black.copy(alpha = 0.94f),
++        color = Color.Black.copy(alpha = 0.55f),
+         contentColor = Color.White,
+-        shape = RoundedCornerShape(22.dp),
++        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),

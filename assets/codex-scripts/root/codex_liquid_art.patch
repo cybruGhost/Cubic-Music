@@ -1,0 +1,69 @@
+diff --git a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
+--- a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
++++ b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
+@@ -206,51 +206,25 @@ internal fun LiquidPlayerSurface(
+                     modifier = Modifier.fillMaxSize(),
+                     contentAlignment = Alignment.Center,
+                 ) {
+-                    val artWidth = artworkSizeFor(
+-                        style = layoutStyle,
+-                        availableWidth = maxWidth,
+-                        availableHeight = maxHeight,
+-                    )
+-                    val artHeight = (artWidth * 1.28f)
+-                    val artworkAreaHeight = artHeight + 30.dp
+-
+-                    // Key the animation by BOTH layout and artwork URL so a new
+-                    // song swaps cleanly instead of leaving the old cover hanging
+-                    // for a frame. This mirrors the update behaviour of the
+-                    // FuckSpotify surface.
++                    val ringSize = min(maxWidth.value, maxHeight.value).dp * 0.92f
+                     AnimatedContent(
+-                        targetState = layoutStyle to artworkUrl,
++                        targetState = artworkUrl,
+                         transitionSpec = {
+                             (fadeIn(tween(240)) togetherWith fadeOut(tween(170)))
+                         },
+-                        label = "liquid_artwork",
+-                    ) { (style, displayedArtworkUrl) ->
+-                        val displayedPainter = ImageCacheFactory.Painter(displayedArtworkUrl)
+-                        when (style) {
+-                            PlayerLayoutStyle.Arc -> ArcStyleArtwork(
+-                                mediaId = mediaItem.mediaId,
+-                                artworkPainter = displayedPainter,
+-                                artWidth = artWidth,
+-                                artHeight = artHeight,
+-                                artworkAreaHeight = artworkAreaHeight,
+-                                positionMs = positionMs,
+-                                durationMs = durationMs,
+-                                onSeek = onSeek,
+-                            )
+-                            PlayerLayoutStyle.Ring -> RingStyleArtwork(
+-                                mediaId = mediaItem.mediaId,
+-                                artworkPainter = displayedPainter,
+-                                artWidth = artWidth,
+-                                accent = palette.accent,
+-                                trackColor = foreground.copy(alpha = 0.22f),
+-                                positionMs = positionMs,
+-                                durationMs = durationMs,
+-                                onSeek = onSeek,
+-                            )
+-                        }
++                        label = "ring_artwork",
++                    ) { displayedArtworkUrl ->
++                        BlazifyAlbumRing(
++                            mediaId = mediaItem.mediaId,
++                            artworkPainter = ImageCacheFactory.Painter(displayedArtworkUrl),
++                            positionMs = positionMs,
++                            durationMs = durationMs,
++                            ringColor = palette.accent,
++                            trackColor = foreground.copy(alpha = 0.16f),
++                            onSeek = onSeek,
++                            modifier = Modifier.size(ringSize),
++                        )
+                     }
+                 }
+             }
+ 
+-            Spacer(Modifier.height(4.dp))
++            Spacer(Modifier.height(8.dp))

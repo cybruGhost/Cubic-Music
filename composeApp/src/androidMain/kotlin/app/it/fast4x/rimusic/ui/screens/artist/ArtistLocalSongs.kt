@@ -88,6 +88,7 @@ import app.it.fast4x.rimusic.utils.fadingEdge
 import app.it.fast4x.rimusic.utils.isLandscape
 import app.it.fast4x.rimusic.utils.semiBold
 import app.kreate.android.me.knighthat.component.artist.FollowButton
+import app.it.fast4x.rimusic.ui.screens.artist.BlockedArtistNotice
 import app.it.fast4x.rimusic.utils.addNext
 import app.kreate.android.me.knighthat.component.SongItem
 
@@ -138,6 +139,9 @@ fun ArtistLocalSongs(
         state = lazyListState,
         modifier = Modifier.fillMaxSize()
     ) {
+        item {
+            BlockedArtistNotice(browseId, localArtist.name.orEmpty())
+        }
         item {
             ArtistHeader(
                 localArtist = localArtist,

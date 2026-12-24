@@ -1,0 +1,245 @@
+[versions]
+nzikSuffixAppNameDebug = "-debug"
+nzikSuffixAppIdDebug = ".debug"
+nzikSuffixVersionDebug = "-debug"
+nzikSuffixVersionFull = "-f"
+nzikSuffixVersionFull32 = "-f32"
+nzikSuffixVersionMinified = "-m"
+nzikSuffixVersionMinified32 = "-m32"
+nzikSuffixVersionBeta = "-beta"
+nzikSuffixVersionBeta32 = "-beta32"
+nzikSuffixAppNameFoss = "-Foss"
+nzikSuffixAppIdFoss = ".foss"
+nzikSuffixAppNameDev = "-dev"
+nzikSuffixAppIdDev = ".dev"
+nzikSuffixVersionDev = "-dev-"
+nzikSuffixAppNameDev32 = "-dev32"
+nzikSuffixVersionDev32 = "-dev32-"
+nzikNamespace = "app.n_zik.android"
+nzikResClassPackage = "rimusic.composeapp.generated.resources"
+nzikAppName = "N-Zik"
+nzikApplicationId = "com.nevar.nzik"
+nzikVersionCode = "93"
+nzikVersionName = "8.4.0"
+androidCompileSdk = "37"
+androidMinSdk = "24"
+androidTargetSdk = "37"
+
+
+
+
+compose-plugin = "1.12.1"
+agp = "9.4.1"
+hilt = "2.60.1"
+composeMarkdownVersion = "0.7.2"
+kotlin = "2.4.20"
+kotlin-ksp = "2.3.6"
+kotlin-datetime = "0.8.0-0.6.x-compat"
+compose = "1.11.4"
+compose-activity = "1.13.0"
+shimmer = "1.5.0"
+coil3 = "3.6.3"
+room = "2.8.5"
+sqlite = "2.7.0"
+media3 = "1.10.1"
+ffmpegkit = "6.0.1"
+ktor = "3.6.0"
+zxingAndroidEmbedded = "4.3.0"
+brotli = "0.1.2"
+palette = "1.0.0"
+desugaring = "2.1.5"
+appcompat = "1.8.0"
+material3 = "1.5.0-alpha29"
+androidmaterial = "1.14.0"
+graphicsShapes = "1.1.0"
+constraintlayout = "1.1.2"
+translator = "1.1.2"
+kotlin-csv = "1.10.0"
+monetcompat = "0.4.1"
+timber = "5.0.1"
+crypto = "1.1.0"
+okhttp3 = "5.5.0"
+math3 = "3.6.1"
+toasty = "1.5.2"
+androidyoutubeplayer = "13.0.0"
+glance = "1.1.1"
+gson = "2.14.0"
+mediaPlayerKMP = "2.1.0"
+navigationKMP = "2.9.2"
+kotlinxCoroutines = "1.11.0"
+hypnoticcanvas = "0.4.1"
+ksoup = "0.6.0"
+uiToolingPreviewAndroid = "1.11.4"
+jetbrains-annotations = "26.1.0"
+lombok = "1.18.48"
+junit5 = "6.1.3"
+mockk = "1.14.11"
+robolectric = "4.17"
+androidx-test = "1.7.0"
+webkit = "1.17.0"
+koin = "4.2.2"
+kermit = "2.2.0"
+kotlinx-serialization = "1.11.0"
+protobufVersion = "4.36.2"
+protobuf-gradle-plugin = "0.10.0"
+composeReorderable = "3.1.0"
+work = "2.12.0"
+carapp = "1.4.0"
+innertubex = "v0.8.4"
+
+[libraries]
+# Kotlinx
+github-jeziellago-compose-markdown = { module = "com.github.jeziellago:compose-markdown", version.ref = "composeMarkdownVersion" }
+gradle = { module = "com.android.tools.build:gradle", version.ref = "agp" }
+kotlinx-coroutines = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
+kotlinx-coroutines-guava = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-guava", version = "kotlinxCoroutines" }
+kotlinx-datetime = { group = "org.jetbrains.kotlinx", name = "kotlinx-datetime", version.ref = "kotlin-datetime" }
+kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
+
+# Compose
+compose-foundation = { group = "androidx.compose.foundation", name = "foundation", version.ref = "compose" }
+compose-ui = { group = "androidx.compose.ui", name = "ui", version.ref = "compose" }
+compose-ui-test = { group = "androidx.compose.ui", name = "ui-test-junit4", version.ref = "compose" }
+compose-activity = { group = "androidx.activity", name = "activity-compose", version.ref = "compose-activity" }
+compose-animation = { group = "androidx.compose.animation", name = "animation", version.ref = "compose" }
+compose-runtime-livedata = {  group = "androidx.compose.runtime", name = "runtime-livedata", version.ref = "compose" }
+
+# Room
+room = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
+room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
+room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
+room-sqlite-bundled = { group = "androidx.sqlite", name = "sqlite-bundled", version.ref = "sqlite" }
+
+# Media
+media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", version.ref = "media3" }
+media3-session = { group = "androidx.media3", name = "media3-session", version.ref = "media3" }
+media3-datasource-okhttp = { group = "androidx.media3", name = "media3-datasource-okhttp", version.ref = "media3" }
+
+# Material
+material3 = { group = "androidx.compose.material3", name = "material3-android", version.ref = "material3" }
+
+# Androidx
+androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
+androidx-appcompat-resources = { group = "androidx.appcompat", name = "appcompat-resources", version.ref = "appcompat" }
+androidx-palette = { group = "androidx.palette", name = "palette", version.ref = "palette" }
+androidx-graphics-shapes = { group = "androidx.graphics", name = "graphics-shapes", version.ref = "graphicsShapes" }
+androidx-constraintlayout = { group = "androidx.constraintlayout", name = "constraintlayout-compose", version.ref = "constraintlayout" }
+androidx-crypto = {  group = "androidx.security", name = "security-crypto", version.ref = "crypto" }
+androidx-glance-widgets = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }
+androidx-webkit = { group = "androidx.webkit", name = "webkit", version.ref = "webkit" }
+work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "work" }
+androidx-car-app = { group = "androidx.car.app", name = "app", version.ref = "carapp" }
+
+# Ktor
+ktor-core = { group = "io.ktor", name = "ktor-client-core", version.ref = "ktor" }
+ktor-okhttp = { group = "io.ktor", name = "ktor-client-okhttp", version.ref = "ktor" }
+ktor-content-negotiation = { group = "io.ktor", name = "ktor-client-content-negotiation", version.ref = "ktor" }
+ktor-encoding = { group = "io.ktor", name = "ktor-client-encoding", version.ref = "ktor" }
+ktor-serialization = { group = "io.ktor", name = "ktor-client-serialization", version.ref = "ktor" }
+ktor-serialization-json = { group = "io.ktor", name = "ktor-serialization-kotlinx-json", version.ref = "ktor" }
+ktor-serialization-kotlinx-xml = { group = "io.ktor", name = "ktor-serialization-kotlinx-xml", version.ref = "ktor" }
+ktor-serialization-kotlinx-protobuf = { group = "io.ktor", name = "ktor-serialization-kotlinx-protobuf", version.ref = "ktor" }
+
+# Local PC bridge server
+ktor-server-core = { group = "io.ktor", name = "ktor-server-core", version.ref = "ktor" }
+ktor-server-cio = { group = "io.ktor", name = "ktor-server-cio", version.ref = "ktor" }
+ktor-server-websockets = { group = "io.ktor", name = "ktor-server-websockets", version.ref = "ktor" }
+ktor-server-content-negotiation = { group = "io.ktor", name = "ktor-server-content-negotiation", version.ref = "ktor" }
+ktor-server-test-host = { group = "io.ktor", name = "ktor-server-test-host", version.ref = "ktor" }
+# QR scan for PC bridge pairing (Apache-2.0, no GMS)
+zxing-android-embedded = { group = "com.journeyapps", name = "zxing-android-embedded", version.ref = "zxingAndroidEmbedded" }
+
+# Jetbrains Compose
+navigation-kmp = {  group = "org.jetbrains.androidx.navigation", name = "navigation-compose", version.ref = "navigationKMP" }
+
+# OkHttp
+okhttp3-okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp3" }
+okhttp3-logging-interceptor = { group = "com.squareup.okhttp3", name = "logging-interceptor", version.ref = "okhttp3" }
+
+# Coil
+coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil3" }
+coil-compose-core = { group = "io.coil-kt.coil3", name = "coil-compose-core", version.ref = "coil3" }
+coil-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp", version.ref = "coil3" }
+coil-mp = { module = "io.coil-kt.coil3:coil", version.ref = "coil3" }
+
+# KSoup
+ksoup-html = { group = "com.mohamedrejeb.ksoup", name = "ksoup-html", version.ref = "ksoup" }
+ksoup-entities = { group = "com.mohamedrejeb.ksoup", name = "ksoup-entities", version.ref = "ksoup" }
+
+# Hypnotic canvas
+hypnoticcanvas = { group = "com.mikepenz.hypnoticcanvas", name = "hypnoticcanvas", version.ref = "hypnoticcanvas" }
+hypnoticcanvas-shaders = { group = "com.mikepenz.hypnoticcanvas", name = "hypnoticcanvas-shaders", version.ref = "hypnoticcanvas" }
+
+# Protobuf (Listen Together wire format — Metrolist port). Full runtime: the
+# MetrolistExtractor JitPack dep (via :oldtube) already ships protobuf-java, and
+# the full runtime is a superset of the lite one (avoids duplicate classes).
+protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "protobufVersion" }
+
+# Koin
+koin-bom = { module = "io.insert-koin:koin-bom", version.ref = "koin" }
+koin-core = { module = "io.insert-koin:koin-core" }
+kermit = { module = "co.touchlab:kermit", version.ref = "kermit" }
+extractor = { group = "com.github.MetrolistGroup", name = "MetrolistExtractor", version = "f0a00f5" }
+innertubex = { module = "com.github.MetrolistGroup.innertubex:innertubex", version.ref = "innertubex" }
+nanojson = { group = "com.github.TeamNewPipe", name = "nanojson", version = "1d9e1aea9049fc9f85e68b43ba39fe7be1c1f751" }
+
+# Annotations
+lombok = { group = "org.projectlombok", name = "lombok", version.ref = "lombok" }
+jetbrains-annotations = { group = "org.jetbrains", name = "annotations", version.ref = "jetbrains-annotations" }
+
+# Testing
+ui-tooling-preview-android = { group = "androidx.compose.ui", name = "ui-tooling-preview-android", version.ref = "uiToolingPreviewAndroid" }
+junit5-jupiter-api = { group = "org.junit.jupiter", name = "junit-jupiter-api", version.ref = "junit5" }
+junit5-jupiter-engine = { group = "org.junit.jupiter", name = "junit-jupiter-engine", version.ref = "junit5" }
+junit5-jupiter-params = { group = "org.junit.jupiter", name = "junit-jupiter-params", version.ref = "junit5" }
+junit-platform = { group = "org.junit.platform", name = "junit-platform-launcher", version.ref = "junit5" }
+junit-vintage-engine = { group = "org.junit.vintage", name = "junit-vintage-engine", version.ref = "junit5" }
+kotlin-reflect = { group = "org.jetbrains.kotlin", name = "kotlin-reflect", version.ref = "kotlin" }
+kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "kotlinxCoroutines" }
+mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+room-testing = { group = "androidx.room", name = "room-testing", version.ref = "room" }
+androidx-test-core = { group = "androidx.test", name = "core", version.ref = "androidx-test" }
+
+# MonetCompat
+monetcompat = {  group = "com.github.KieronQuinn", name = "MonetCompat", version.ref = "monetcompat" }
+androidmaterial = { group = "com.google.android.material", name = "material", version.ref = "androidmaterial" }     # Required by MonetCompat for some reason
+
+# Extras
+translator = {  group = "com.github.rebelonion", name = "translator", version.ref = "translator" }
+kotlin-csv = {  group = "com.github.doyaaaaaken", name = "kotlin-csv-jvm", version.ref = "kotlin-csv" }
+timber = {  group = "com.jakewharton.timber", name = "timber", version.ref = "timber" }
+math3 = { group = "org.apache.commons", name = "commons-math3", version.ref = "math3" }
+toasty = { group = "com.github.GrenderG", name = "Toasty", version.ref = "toasty" }
+androidyoutubeplayer = { group = "com.pierfrancescosoffritti.androidyoutubeplayer", name = "core", version.ref = "androidyoutubeplayer" }
+gson = { group = "com.google.code.gson", name = "gson", version.ref = "gson" }
+mediaplayer-kmp = { group = "io.github.khubaibkhan4", name = "mediaplayer-kmp", version.ref = "mediaPlayerKMP" }
+brotli = { group = "org.brotli", name = "dec", version.ref = "brotli" }
+desugaring-nio = { group = "com.android.tools", name = "desugar_jdk_libs_nio", version.ref = "desugaring" }
+compose-shimmer = { group = "com.valentinilk.shimmer", name = "compose-shimmer", version.ref = "shimmer" }
+compose-reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "composeReorderable" }
+media3-muxer = { group = "androidx.media3", name = "media3-muxer", version.ref = "media3" }
+media3-transformer = { group = "androidx.media3", name = "media3-transformer", version.ref = "media3" }
+ffmpeg-kit-audio = { group = "io.github.maxrave-dev", name = "ffmpeg-kit-audio", version.ref = "ffmpegkit" }
+
+[plugins]
+# Multiplatform
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+jetbrains-compose = { id = "org.jetbrains.compose", version.ref = "compose-plugin" }
+hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
+
+# Android
+android-application = { id = "com.android.application", version.ref = "agp" }
+room = { id = "androidx.room", version.ref = "room" }
+
+# Others
+kotlin-ksp = { id = "com.google.devtools.ksp", version.ref = "kotlin-ksp" }
+protobuf = { id = "com.google.protobuf", version.ref = "protobuf-gradle-plugin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin"}
+serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin"}
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+
+[bundles]
+ktor = ["ktor-core", "ktor-okhttp", "ktor-content-negotiation", "ktor-encoding", "ktor-serialization", "ktor-serialization-json", "ktor-serialization-kotlinx-xml", "ktor-serialization-kotlinx-protobuf"]
+junit5 = ["junit5-jupiter-api", "junit5-jupiter-engine", "junit5-jupiter-params"]

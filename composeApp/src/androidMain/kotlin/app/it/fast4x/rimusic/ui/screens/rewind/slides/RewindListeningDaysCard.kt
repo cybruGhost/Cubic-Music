@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.it.fast4x.rimusic.ui.screens.rewind.RewindData
 import kotlinx.coroutines.delay
+import java.time.LocalDate
 import java.time.Year
 import kotlin.math.roundToInt
 
@@ -40,7 +41,10 @@ fun RewindListeningDaysCard(
     onNext: () -> Unit
 ) {
     val daysInYear = Year.of(data.year).length()
-    val ratio = (data.daysWithMusic.toFloat() / daysInYear.toFloat()).coerceIn(0f, 1f)
+    val daysCovered = data.daysInPeriod.coerceIn(0, daysInYear)
+    val currentYearSoFar = data.year == LocalDate.now().year && daysCovered < daysInYear
+    val ratio = if (daysCovered > 0)
+        (data.daysWithMusic.toFloat() / daysCovered.toFloat()).coerceIn(0f, 1f) else 0f
     val bar = remember(data.daysWithMusic, data.year) { Animatable(0f) }
 
     LaunchedEffect(active, ratio) {
@@ -126,7 +130,7 @@ fun RewindListeningDaysCard(
                                 letterSpacing = 0.8.sp
                             )
                             Text(
-                                text = "${(ratio * 100f).roundToInt()}% OF THE YEAR",
+                                text = "${(ratio * 100f).roundToInt()}% ${if (currentYearSoFar) "OF DAYS SO FAR" else "OF THE YEAR"}",
                                 color = RewindLime,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Black
@@ -148,7 +152,7 @@ fun RewindListeningDaysCard(
                         }
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            text = "${formatRewindNumber((daysInYear - data.daysWithMusic).coerceAtLeast(0).toLong())} days without listening.",
+                            text = "${formatRewindNumber((daysCovered - data.daysWithMusic).coerceAtLeast(0).toLong())} days without listening${if (currentYearSoFar) " so far" else ""}.",
                             color = RewindCream.copy(alpha = 0.52f),
                             fontSize = 9.sp,
                             lineHeight = 13.sp,

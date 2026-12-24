@@ -1,0 +1,69 @@
+YouTube Musici mitmekeelne esiosa Androidile: jõudlus, UI/UX lihvimine, funktsioonide laiendamine, pikaajaline tugi.
+
+<b>N-Zik</b> on avatud lähtekoodiga <a href="https://github.com/knighthat/Kreate">Kreate</a> haru.
+
+<b>Märkus:</b> N-Zik sai alguse kõrvalprojektina. Küpsemad alternatiivid: <a href="https://github.com/MetrolistGroup/Metrolist">Metrolist</a>, <a href="https://github.com/vivizzz007/vivi-music">VIVI Music</a> või <a href="https://github.com/fast4x/RiPlay">RiPlay</a>.
+
+<b>KI kasutus:</b> Koodi loon genereeriva KI-ga (kud <a href="https://github.com/bmad-code-org/BMAD-METHOD">BMAD Method</a>), vaatan üle ja testin enne avalikustamist.
+
+Oled harrastajakuulaja või audiofiil? N-Zik annab täieliku kontrolli muusika üle, privaatsuse kahjustamata.
+
+✨ <b>MIKS N-ZIK?</b> Ilma reklaamita, esitus taustal, võrguta vahemälu, kohandatav UI - alati tasuta.
+
+🎨 <b>Kohandatav UI</b>
+- Jetpack Compose, klassikalise ViMusic režiimi lülitus
+- Teemad: AMOLED, Deep Dark, Crisp Light + värvilised aktsendid
+- 3D Carousel Player, avakuva vidinad, ühtne mängija ja minimängija
+- Artisti profiilid, avastamine ja meeleolud, kokkupandavad avakuva päised
+
+🎵 <b>Helikogemus</b>
+- Premiumkvaliteet YouTube Music Premiumi kaudu, automaatselt
+- Sünkroonitud laulusõnad redigeerimis- ja reaalajatõlkega
+- Laulude tuvastamine (Shazam-sarnane), häälotsing, helivisualiseerija
+- Pro-kontrollid: kiirus, toon, normaliseerimine, crossfade, helitugevus- ja bassivõimendus, reverb
+- Audio Bar lainevormi liugur täpseks navigeerimiseks
+
+💾 <b>Võrguta, metaandmed ja privaatsus</b>
+- Nutikas vahemälu ja allalaadimised laulude ja esitusloendile, kvaliteet valitav
+- FFmpegil põhinev eksport, täis metaandmed (ainult 64-bit)
+- Metaandmete redaktor rakenduses (AAC/Opus, kaanepilt)
+- Kohalikud kuulamisstatistikad ja ajalugu
+- Automaatne varundamine, kohandatud vahemikud ja säilitus
+
+🔗 <b>Integratsioonid</b>
+- YouTube sisselogimine soovituste ja video esitamiseks, lisaks eksperimentaalne kahesuunaline sünkroonmootor
+- Last.fm scrobbling Now Playing ja love/unlove toel
+- MusicBrainzi esitajate ja albumite teave
+- Discord Rich Presence, sealhulgas tõhustatud režiim otsevaatega
+- Invidiousi integratsioon YouTube'i alternatiivseks vooesituseks
+- Esitusloendite import/eksport: RiPlay, Spotify, YouTube Music, N-Zik
+
+👥 <b>Koos kuulamine</b>
+- Liitu või korralda teiste kasutajatega reaalajas sessioone, koodi või kutsulinki kaudu
+
+🗓️ <b>Rewind</b>
+- Aasta- ja kuumekokkuvõtted automaatselt loodud Rewindi esitusloenditega
+
+📱 <b>Esita igal pool:</b> Android Auto, Automotive, TV ja Tablets
+
+🛠️ <b>Kogenud kasutaja funktsioonid</b>
+- Mitme profiili tugi: eraldatud andmebaas ja seaded iga profiili kohta
+- Automaatne jätkamine Bluetoothi ühendumisel, püsiv ja automaatselt täituv esitusjärjekord
+- Nutikas prügikast, peidetud laulud, mittemeeldmise süsteem, vanemkontroll
+- Proksitugi, kohastumine võrgukvaliteedile, logide eksport
+- Rescue Center, hoolduskuvar, sisseviimine, rakenduse lühendid
+- OTA uuendused GitHubist, unetaimer, esitus taustal
+
+🛡️ 100% avatud lähtekoodiga (FOSS). Peamised lubad: INTERNET, RECORD_AUDIO (ainult visualiseerijaks), STORAGE (eksport/varundamine), FOREGROUND_SERVICE, NOTIFICATIONS, REQUEST_INSTALL_PACKAGES (OTA), BLUETOOTH, WAKE_LOCK.
+
+📦 <b>Saadaval olevad versioonid</b>
+- Full/Beta: Täielik versioon (64-bit)
+- Full32/Beta32: Ilma FFmpegita (32/64-bit)
+- Minified: Kerge, madala võimekusega seadmetele (64-bit)
+- Minified32: Kerge, ilma FFmpegita (32/64-bit)
+- FOSS: Ilma automaatse uuendajata, F-Droidi jaoks (64-bit)
+- Dev/Dev32: Arendusversioonid, ainult testimiseks
+
+Standardversioonid on 64-bitised (FFmpeg); "32" versioonid on FFmpegita mõlemas arhitektuuris. Ainult FOSS on F-Droidis.
+
+Alates <b>jaanuarist 2027</b> nõuab Google arendajatelt isikutuvastust. FOSS projektina on N-Zik selle vastu. <a href="https://keepandroidopen.org">Loe lähemalt</a> · <a href="https://www.change.org/p/stop-google-from-limiting-apk-file-usage/">Kirjuta petitsiooni alla</a>

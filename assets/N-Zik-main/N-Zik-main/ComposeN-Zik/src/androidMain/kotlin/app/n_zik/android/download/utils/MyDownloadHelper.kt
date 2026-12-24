@@ -1,0 +1,722 @@
+package app.n_zik.android.download.utils
+
+import app.n_zik.android.core.database.Database
+import app.n_zik.android.core.profiles.ProfileDataDirNames
+import app.n_zik.android.core.profiles.cacheDatabaseProvider
+import app.n_zik.android.core.profiles.downloadsDir
+import app.n_zik.android.core.profiles.profileSharedItems
+import app.n_zik.android.core.profiles.resolveProfileDataDirNames
+import java.io.File
+
+import app.n_zik.android.download.services.MyDownloadService
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.SharedPreferences
+import android.net.Uri
+import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.database.DatabaseProvider
+import androidx.media3.datasource.cache.Cache
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.NoOpCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.exoplayer.offline.Download
+import androidx.media3.exoplayer.offline.DownloadManager
+import androidx.media3.exoplayer.offline.DownloadNotificationHelper
+import androidx.media3.exoplayer.offline.DownloadRequest
+import androidx.media3.exoplayer.offline.DownloadService
+import androidx.media3.exoplayer.scheduler.Requirements
+import app.n_zik.android.utils.artistTextOrDb
+import app.n_zik.android.playback.services.createDataSourceFactory
+import app.n_zik.android.playback.services.createDownloadDataSourceFactory
+
+import app.n_zik.android.enums.DownloadQualityFormat
+import app.n_zik.android.enums.downloadQualityFormatKey
+import app.it.fast4x.rimusic.enums.ExoPlayerDiskCacheMaxSize
+import app.it.fast4x.rimusic.models.Song
+import app.n_zik.android.playback.services.isLocal
+import app.it.fast4x.rimusic.utils.asMediaItem
+import app.it.fast4x.rimusic.utils.asSong
+import app.n_zik.android.appContext
+import app.it.fast4x.rimusic.utils.autoDownloadSongKey
+import app.it.fast4x.rimusic.utils.autoDownloadSongWhenAlbumBookmarkedKey
+import app.it.fast4x.rimusic.utils.autoDownloadSongWhenLikedKey
+import app.it.fast4x.rimusic.utils.download
+import app.it.fast4x.rimusic.utils.downloadSyncedLyrics
+import app.it.fast4x.rimusic.utils.exoPlayerCustomCacheKey
+import app.it.fast4x.rimusic.utils.exoPlayerDiskDownloadCacheMaxSizeKey
+import app.it.fast4x.rimusic.utils.getActiveProfile
+import app.it.fast4x.rimusic.utils.getEnum
+import app.it.fast4x.rimusic.utils.isNetworkConnected
+import app.it.fast4x.rimusic.utils.preferences
+import app.it.fast4x.rimusic.utils.removeDownload
+import app.n_zik.android.core.coil.thumbnail
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import app.it.fast4x.rimusic.utils.ExternalUris
+import app.n_zik.android.core.coil.ImageCacheFactory
+import app.n_zik.android.core.notifications.channelId
+
+import app.kreate.android.me.knighthat.utils.Toaster
+import app.n_zik.android.utils.coroutines.NzikDispatchers
+import kotlinx.coroutines.asExecutor
+import timber.log.Timber
+import kotlin.io.path.createTempDirectory
+import app.it.fast4x.rimusic.EXPLICIT_PREFIX
+import app.n_zik.android.R
+import kotlinx.coroutines.cancel
+import app.it.fast4x.rimusic.utils.parentalControlEnabledKey
+
+@UnstableApi
+/**
+ * The resolved (cache dir, index DB name) of a profile's downloads
+ * (spec-profile-data-separation): [dir] is null when the download cache is Disabled —
+ * the caller then uses a process-local temp dir named [tempDirName] that deletes itself
+ * after close. [indexDbName] is the base `exoplayer_internal.db` when the downloads are
+ * shared, the suffixed `exoplayer_internal_<id>.db` when they are separate.
+ */
+internal data class DownloadCacheLocation(
+    val dir: File?,
+    val tempDirName: String,
+    val indexDbName: String,
+)
+
+object MyDownloadHelper {
+    private val coroutineScope = NzikDispatchers.fireAndForget(
+        NzikDispatchers.DATA +
+                CoroutineName("MyDownloadService-Executor-Scope")
+    )
+
+    // Semaphore to limit concurrent download preparation (avoids overwhelming the API)
+    private val downloadPreparationSemaphore = Semaphore(3)
+
+    // While the class is not a singleton (lifecycle), there should only be one download state at a time
+//    private val mutableDownloadState = MutableStateFlow(false)
+//    val downloadState = mutableDownloadState.asStateFlow()
+//    private val downloadQueue =
+//        Channel<DownloadManager>(onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    const val DOWNLOAD_NOTIFICATION_CHANNEL_ID = "download_channel"
+
+    /** The base (unsuffixed) downloads directory name — see [ProfileDataDirNames.DOWNLOADS_DIR]. */
+    const val CACHE_DIRNAME = ProfileDataDirNames.DOWNLOADS_DIR
+
+    private lateinit var databaseProvider: DatabaseProvider
+    lateinit var downloadCache: Cache
+
+    private lateinit var downloadNotificationHelper: DownloadNotificationHelper
+    private lateinit var downloadManager: DownloadManager
+    lateinit var downloadQualityFormat: DownloadQualityFormat
+
+    /**
+     * Kept as a weak reference so the helper does not prevent the preferences
+     * [SharedPreferences.OnSharedPreferenceChangeListener] from being garbage collected
+     * after [release].
+     */
+    private var downloadQualityPreferenceListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+
+    // URL cache with LRU eviction (max 500 entries): uses StreamUrlCache for headers/client tracking
+    internal val songUrlCache = app.n_zik.android.playback.services.StreamUrlCache()
+
+    /**
+     * Checks if a download failure was caused by an expired/forbidden stream URL (403/410/416).
+     * Used to trigger URL cache invalidation and retry.
+     */
+    fun isExpiredStreamError(exception: Exception?): Boolean {
+        if (exception == null) return false
+        // Walk the cause chain looking for HTTP response code errors
+        var current: Throwable? = exception
+        while (current != null) {
+            if (current is androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) {
+                val code = current.responseCode
+                if (code == 403 || code == 410 || code == 416) return true
+            }
+            current = current.cause
+        }
+        return false
+    }
+
+
+    var downloads = MutableStateFlow<Map<String, Download>>(emptyMap())
+    private val mutableProgresses = MutableStateFlow<Map<String, Float>>(emptyMap())
+    val progresses = mutableProgresses.asStateFlow()
+
+    // Batch download tracking for "download all" progress notification
+    var batchTotal = 0
+        private set
+    var batchCompleted = 0
+        private set
+    var isBatchActive = false
+        private set
+
+    fun isSongDownloaded(songId: String): Boolean {
+        return downloads.value.values.any {
+            it.state == Download.STATE_COMPLETED && it.request.id == songId
+        }
+    }
+
+    @Synchronized
+    fun startBatchDownload(total: Int) {
+        batchTotal = total
+        batchCompleted = 0
+        isBatchActive = true
+        Timber.tag("MyDownloadHelper").d("startBatchDownload: total=$total")
+    }
+
+    @Synchronized
+    fun incrementBatchCompleted() {
+        if (!isBatchActive) return
+        batchCompleted += 1
+    }
+
+    @Synchronized
+    fun skipBatchCompleted(count: Int) {
+        if (!isBatchActive) return
+        batchCompleted += count
+        Timber.tag("MyDownloadHelper").d("skipBatchCompleted: skipped=$count, completed=$batchCompleted")
+    }
+
+    @Synchronized
+    fun resetBatch() {
+        batchTotal = 0
+        batchCompleted = 0
+        isBatchActive = false
+    }
+
+    fun getDownload(songId: String): Flow<Download?> {
+        return downloads.map { it[songId] }
+
+    }
+
+    @SuppressLint("LongLogTag")
+    @Synchronized
+    fun getDownloads() {
+        val result = mutableMapOf<String, Download>()
+        val cursor = downloadManager.downloadIndex.getDownloads()
+        while (cursor.moveToNext()) {
+            result[cursor.download.request.id] = cursor.download
+        }
+        downloads.value = result
+
+    }
+
+
+    @Synchronized
+    fun getDownloadNotificationHelper(context: Context?): DownloadNotificationHelper {
+        if (!MyDownloadHelper::downloadNotificationHelper.isInitialized) {
+            val appContext = context ?: return downloadNotificationHelper
+            downloadNotificationHelper =
+                DownloadNotificationHelper(appContext, channelId(DOWNLOAD_NOTIFICATION_CHANNEL_ID, getActiveProfile(appContext)))
+        }
+        return downloadNotificationHelper
+    }
+
+    @Synchronized
+    fun getDownloadManager(context: Context): DownloadManager {
+        ensureDownloadManagerInitialized(context)
+        return downloadManager
+    }
+
+    /**
+     * The (cache dir, index DB name) of the ACTIVE profile's downloads
+     * (spec-profile-data-separation): the profile's own suffixed folder + suffixed index
+     * when the downloads are separate, the base folder + base index when they are shared
+     * (governed by the BASE profile's settings — see [downloadsDir]); [DownloadCacheLocation.dir]
+     * is null when the (effective) download cache is Disabled — the caller then uses a
+     * process-local temp dir named [DownloadCacheLocation.tempDirName] that deletes itself
+     * after close. Extracted from [initDownloadCache] so the resolution is unit-testable.
+     */
+    internal fun downloadCacheLocation( context: Context ): DownloadCacheLocation {
+        val profileId = getActiveProfile( context )
+        val names = resolveProfileDataDirNames( profileId, context.profileSharedItems( profileId ) )
+        return DownloadCacheLocation( downloadsDir( context, profileId ), names.downloadsDir, names.downloadsIndexDb )
+    }
+
+    @Synchronized
+    private fun initDownloadCache( context: Context ): SimpleCache {
+        val location = downloadCacheLocation( context )
+        val cacheSize = context.preferences.getEnum( exoPlayerDiskDownloadCacheMaxSizeKey, ExoPlayerDiskCacheMaxSize.`2GB` )
+
+        val cacheEvictor = when( cacheSize ) {
+            ExoPlayerDiskCacheMaxSize.Unlimited -> NoOpCacheEvictor()
+
+            ExoPlayerDiskCacheMaxSize.Custom    -> {
+                val customCacheSize = context.preferences.getInt( exoPlayerCustomCacheKey, 32 ) * 1000 * 1000L
+                LeastRecentlyUsedCacheEvictor( customCacheSize )
+            }
+
+            else                                -> LeastRecentlyUsedCacheEvictor( cacheSize.bytes )
+        }
+
+        val cacheDir = location.dir ?:
+            // Temporary directory deletes itself after close
+            // It means songs remain on device as long as it's open
+            createTempDirectory( location.tempDirName ).toFile()
+
+        // Ensure this location exists
+        cacheDir.mkdirs()
+
+        return SimpleCache( cacheDir, cacheEvictor, getDatabaseProvider( context, location.indexDbName ) )
+    }
+
+    @Synchronized
+    fun getDownloadCache( context: Context ): Cache {
+        if ( !MyDownloadHelper::downloadCache.isInitialized )
+            downloadCache = initDownloadCache( context )
+
+        return downloadCache
+    }
+
+    @Synchronized
+    private fun ensureDownloadManagerInitialized(context: Context) {
+        downloadQualityFormat =
+            context.preferences.getEnum(downloadQualityFormatKey, DownloadQualityFormat.Auto)
+
+        registerDownloadQualityPreferenceListener(context)
+
+        if (!MyDownloadHelper::downloadManager.isInitialized) {
+            downloadManager = DownloadManager(
+                context,
+                getDatabaseProvider( context, downloadIndexDbName( context ) ),
+                getDownloadCache(context),
+                createDownloadDataSourceFactory(), // Use dedicated download resolver
+                NzikDispatchers.DATA.asExecutor()
+            ).apply {
+                maxParallelDownloads = 3
+                minRetryCount = 2
+                requirements = Requirements(Requirements.NETWORK)
+
+                val wasPaused = app.n_zik.android.appContext().getSharedPreferences("download_prefs", Context.MODE_PRIVATE).getBoolean("downloads_paused_state", false)
+                if (wasPaused) {
+                    pauseDownloads()
+                }
+
+                addListener(
+                    object : DownloadManager.Listener {
+
+                        override fun onInitialized(downloadManager: DownloadManager) {
+                            wipeStuckDownloadsOnStart(downloadManager)
+                        }
+
+                        override fun onDownloadChanged(
+                            downloadManager: DownloadManager,
+                            download: Download,
+                            finalException: Exception?
+                        ) = run {
+                            syncDownloads(download)
+
+                            // Handle expired stream errors: invalidate URL cache and retry
+                            if (download.state == Download.STATE_FAILED && isExpiredStreamError(finalException)) {
+                                Timber.tag("MyDownloadHelper").w("Download failed due to expired stream for ${download.request.id}, invalidating caches")
+                                songUrlCache.invalidate(download.request.id)
+                                app.n_zik.android.playback.services.streamUrlCache.invalidate(download.request.id)
+                            }
+
+                            // Remove player cache after successful download to avoid stale cached streams
+                            if (download.state == Download.STATE_COMPLETED) {
+                                try {
+                                    val playerCache = app.n_zik.android.playback.services.streamUrlCache
+                                    playerCache.invalidate(download.request.id)
+                                    Timber.tag("MyDownloadHelper").d("Invalidated player URL cache for completed download: ${download.request.id}")
+                                } catch (e: Exception) {
+                                    Timber.tag("MyDownloadHelper").w(e, "Failed to invalidate player cache for ${download.request.id}")
+                                }
+                            }
+                        }
+
+                        override fun onDownloadRemoved(
+                            downloadManager: DownloadManager,
+                            download: Download
+                        ) = run {
+                            syncDownloads(download)
+                            // Clean up progress when removed
+                            mutableProgresses.update { it.toMutableMap().apply { remove(download.request.id) } }
+                        }
+                    }
+                )
+            }
+
+            // Centralized polling job
+            coroutineScope.launch {
+                while (isActive) {
+                    val currentDownloads = try {
+                        downloadManager.currentDownloads
+                    } catch (e: Exception) {
+                        emptyList<Download>()
+                    }
+
+                    if (currentDownloads.isNotEmpty()) {
+                        mutableProgresses.update { progresses ->
+                            val newMap = progresses.toMutableMap()
+                            var changed = false
+                            currentDownloads.forEach { download ->
+                                val progress = if (download.contentLength > 0) {
+                                    download.bytesDownloaded.toFloat() / download.contentLength
+                                } else {
+                                    0f
+                                }
+                                if (newMap[download.request.id] != progress) {
+                                    newMap[download.request.id] = progress
+                                    changed = true
+                                }
+                            }
+                            if (changed) newMap else progresses
+                        }
+                    }
+
+                    // Battery optimization: slower polling if nothing is active
+                    // Actually, we could potentially stop and restart based on onDownloadChanged,
+                    // but a 2s delay when idle is much better than 1s constantly.
+                    val delayTime = if (currentDownloads.isNotEmpty()) 1000L else 5000L
+                    delay(delayTime)
+                }
+            }
+            getDownloads()
+        }
+    }
+
+    /**
+     * The startup download cleanup (run from the DownloadManager `onInitialized`
+     * listener): the stuck (non-terminal) records are removed one by one — queued,
+     * in progress or canceled downloads can never resume across a restart because
+     * the stream URLs they were built from are expired. The completed (offline)
+     * library is NEVER touched: [DownloadManager.getCurrentDownloads] excludes the
+     * terminal states (completed / failed) by contract, and a full
+     * `removeAllDownloads()` would destroy the downloaded data with them.
+     */
+    internal fun wipeStuckDownloadsOnStart(downloadManager: DownloadManager) {
+        val ids = downloadManager.currentDownloads.map { it.request.id }
+        if (ids.isEmpty()) return
+        Timber.tag("MyDownloadHelper").d("Removing the ${ids.size} stuck download record(s) on app start")
+        ids.forEach { id -> downloadManager.removeDownload(id) }
+    }
+
+    @Synchronized
+    private fun syncDownloads(download: Download) {
+        downloads.update { map ->
+            map.toMutableMap().apply {
+                if (download.state == Download.STATE_REMOVING) {
+                    remove(download.request.id)
+                } else {
+                    set(download.request.id, download)
+                }
+            }
+        }
+        if (download.state == Download.STATE_COMPLETED || download.state == Download.STATE_FAILED) {
+            mutableProgresses.update { it.toMutableMap().apply { remove(download.request.id) } }
+        }
+    }
+
+    /**
+     * The Media3 index database of the ACTIVE profile's downloads (spec-profile-data-separation):
+     * the base `exoplayer_internal.db` when the downloads are shared (or the profile is the base),
+     * the suffixed `exoplayer_internal_<id>.db` when they are separate — same resolution as
+     * [downloadCacheLocation].
+     */
+    private fun downloadIndexDbName(context: Context): String = downloadCacheLocation(context).indexDbName
+
+    @Synchronized
+    private fun getDatabaseProvider(context: Context, dbName: String): DatabaseProvider {
+        if (!MyDownloadHelper::databaseProvider.isInitialized) databaseProvider =
+            cacheDatabaseProvider(context, dbName)
+        return databaseProvider
+    }
+
+    fun addDownload(context: Context, mediaItem: MediaItem) {
+        if (mediaItem.isLocal) return
+
+        if( !isNetworkConnected( context ) ) {
+            Toaster.noInternet()
+            return
+        }
+
+        val parentalControlEnabled = context.preferences.getBoolean(parentalControlEnabledKey, false)
+        if (parentalControlEnabled) {
+            val isExplicit = mediaItem.mediaMetadata.title?.startsWith(EXPLICIT_PREFIX, true) == true
+            if (isExplicit) {
+                Toaster.w(R.string.parental_control_is_enabled)
+                return
+            }
+        }
+
+        Database.asyncTransaction {
+            insertIgnore( mediaItem, autoFix = false )
+        }
+
+        coroutineScope.launch {
+            addDownloadInternal( context, mediaItem )
+        }
+
+
+    }
+
+    /**
+     * Suspended core of [addDownload]: prepares the download request under the
+     * preparation semaphore, schedules it on [MyDownloadService], then preloads
+     * lyrics and artwork outside the semaphore so they don't block other downloads.
+     */
+    private suspend fun addDownloadInternal( context: Context, mediaItem: MediaItem ) {
+        downloadPreparationSemaphore.withPermit {
+            val artistTextRaw = mediaItem.artistTextOrDb()
+            val artistText = if (artistTextRaw == "null" || artistTextRaw.isBlank()) context.getString(R.string.unknown_artist) else artistTextRaw
+            val titleTextRaw = mediaItem.mediaMetadata.title?.toString() ?: ""
+            val titleText = if (titleTextRaw == "null" || titleTextRaw.isBlank()) context.getString(R.string.unknown_title) else titleTextRaw
+            val notificationTitle = "$artistText - $titleText"
+
+            val downloadRequest = DownloadRequest
+                .Builder(
+                    /* id      = */ mediaItem.mediaId,
+                    /* uri     = */ mediaItem.requestMetadata.mediaUri
+                        ?: Uri.parse(ExternalUris.youtubeMusic(mediaItem.mediaId))
+                )
+                .setCustomCacheKey(mediaItem.mediaId)
+                .setData(notificationTitle.encodeToByteArray()) // Title in notification
+                .build()
+
+            val imageUrl = mediaItem.mediaMetadata.artworkUri.thumbnail(1000)
+
+            context.download<MyDownloadService>(downloadRequest).exceptionOrNull()?.let {
+                if (it is CancellationException) throw it
+
+                Timber.tag("MyDownloadHelper").e("scheduleDownload exception ${it.stackTraceToString()}")
+                Toaster.e(R.string.error_playback_failed)
+            }
+        }
+        // Lyrics and image preload OUTSIDE semaphore - don't block download preparation
+        downloadSyncedLyrics( mediaItem.asSong )
+        ImageCacheFactory.preloadImage(mediaItem.mediaMetadata.artworkUri.toString())
+    }
+
+    fun removeDownload(context: Context, mediaItem: MediaItem) {
+        if (mediaItem.isLocal) return
+        coroutineScope.launch {
+            removeDownloadInternal( context, mediaItem )
+        }
+    }
+
+    /**
+     * Suspended core of [removeDownload]: sends the removal intent to [MyDownloadService].
+     */
+    private suspend fun removeDownloadInternal( context: Context, mediaItem: MediaItem ) {
+        context.removeDownload<MyDownloadService>(mediaItem.mediaId).exceptionOrNull()?.let {
+            if (it is CancellationException) throw it
+
+            Timber.tag("MyDownloadHelper").e(it.stackTraceToString())
+            Timber.tag("MyDownloadHelper").e("removeDownload exception ${it.stackTraceToString()}")
+        }
+    }
+
+    /**
+     * Refreshes [downloadQualityFormat] whenever the download quality setting changes so
+     * downloads scheduled after the change use the new quality immediately.
+     */
+    private fun registerDownloadQualityPreferenceListener(context: Context) {
+        if (downloadQualityPreferenceListener != null) return
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == downloadQualityFormatKey) {
+                downloadQualityFormat =
+                    context.preferences.getEnum(downloadQualityFormatKey, DownloadQualityFormat.Auto)
+                // URLs cached at the previous download quality are not reusable at the new one
+                songUrlCache.clear()
+                Timber.tag("MyDownloadHelper").d("Download quality changed to $downloadQualityFormat")
+            }
+        }
+        context.preferences.registerOnSharedPreferenceChangeListener(listener)
+        downloadQualityPreferenceListener = listener
+    }
+
+    /**
+     * @return the ids of completed downloads that already have a [Format] row, i.e. the ones
+     * whose download quality is tracked.
+     */
+    private suspend fun trackedCompletedSongIds(): List<String> =
+        withContext( NzikDispatchers.DATA ) {
+            val completedIds = downloads.value.values
+                .filter { it.state == Download.STATE_COMPLETED }
+                .map { it.request.id }
+            if ( completedIds.isEmpty() ) return@withContext emptyList()
+
+            Database.formatTable.findSongIdsWithFormat( completedIds )
+        }
+
+    /**
+     * @return the ids of completed downloads whose recorded download quality (see
+     * [app.it.fast4x.rimusic.models.Format.downloadQuality]) does not match the current
+     * [downloadQualityFormat]. A NULL tracking value (download made before quality tracking
+     * existed) counts as non-compliant.
+     */
+    private suspend fun nonCompliantDownloadedSongIds(): List<String> =
+        withContext( NzikDispatchers.DATA ) {
+            val trackedIds = trackedCompletedSongIds()
+            if ( trackedIds.isEmpty() ) return@withContext emptyList()
+
+            Database.formatTable.findNonCompliantSongIds( trackedIds, downloadQualityFormat.name )
+        }
+
+    /**
+     * @return the number of completed downloads that [updateDownloads] would re-download.
+     */
+    suspend fun countNonCompliantDownloads(): Int =
+        withContext( NzikDispatchers.DATA ) {
+            val trackedIds = trackedCompletedSongIds()
+            if ( trackedIds.isEmpty() ) return@withContext 0
+
+            Database.formatTable.countNonCompliantDownloaded( trackedIds, downloadQualityFormat.name )
+        }
+
+    /**
+     * Re-downloads every completed download that does not match [downloadQualityFormat].
+     *
+     * Each target is removed then re-added sequentially in the same coroutine: the remove
+     * intent must reach [MyDownloadService] before the add intent for the same id, because
+     * media3 rejects an add targeting a download that is not in
+     * [Download.STATE_REMOVING] or [Download.STATE_FAILED]. Batch counters drive the
+     * existing progress notification, and the download path records the new quality on
+     * each re-downloaded song.
+     */
+    suspend fun updateDownloads(context: Context) {
+        val targets = nonCompliantDownloadedSongIds()
+        if ( targets.isEmpty() ) return
+
+        Timber.tag("MyDownloadHelper").i("updateDownloads: re-downloading ${targets.size} downloads with $downloadQualityFormat")
+        startBatchDownload( targets.size )
+
+        targets.forEach { songId ->
+            // A stream URL cached under the previous quality must not be reused by the re-download
+            songUrlCache.invalidate( songId )
+
+            val mediaItem = withContext( NzikDispatchers.DATA ) { Database.songTable.findByIdDirect( songId ) }
+                ?.asMediaItem
+                ?: MediaItem.Builder()
+                    .setMediaId(songId)
+                    .setUri(Uri.parse(ExternalUris.youtubeMusic(songId)))
+                    .build()
+
+            runCatching {
+                removeDownloadInternal( context, mediaItem )
+            }.onFailure { e ->
+                Timber.tag("MyDownloadHelper").e(e, "updateDownloads: remove failed for $songId, attempting the add anyway")
+            }
+            addDownloadInternal( context, mediaItem )
+        }
+    }
+
+    fun resumeDownloads(context: Context) {
+        DownloadService.sendResumeDownloads(
+            context,
+            MyDownloadService::class.java,
+            false
+        )
+    }
+
+    fun autoDownload(context: Context, mediaItem: MediaItem) {
+        if (context.preferences.getBoolean(autoDownloadSongKey, false)) {
+            if (downloads.value[mediaItem.mediaId]?.state != Download.STATE_COMPLETED)
+                addDownload(context, mediaItem)
+        }
+    }
+
+    fun autoDownloadWhenLiked(context: Context, mediaItem: MediaItem) {
+        if (context.preferences.getBoolean(autoDownloadSongWhenLikedKey, false)) {
+            Database.asyncQuery {
+                if( songTable.isLikedDirect( mediaItem.mediaId ) )
+                    autoDownload(context, mediaItem)
+                else
+                    removeDownload(context, mediaItem)
+            }
+        }
+    }
+
+    fun downloadOnLike( mediaItem: MediaItem, likeState: Boolean?, context: Context ) {
+        // Only continues when this setting is enabled
+        val isSettingEnabled = context.preferences.getBoolean( autoDownloadSongWhenLikedKey, false )
+        if( !isSettingEnabled || !isNetworkConnected( context ) )
+            return
+
+        // [likeState] is a tri-state value,
+        // only `true` represents like, so
+        // `true` must be value set to download
+        if( likeState == true )
+            autoDownload( context, mediaItem )
+        else
+            removeDownload( context, mediaItem )
+    }
+
+    fun autoDownloadWhenAlbumBookmarked(context: Context, mediaItems: List<MediaItem>) {
+        if (context.preferences.getBoolean(autoDownloadSongWhenAlbumBookmarkedKey, false)) {
+            mediaItems.forEach { mediaItem ->
+                autoDownload(context, mediaItem)
+            }
+        }
+    }
+
+    fun handleDownload(context: Context, song: Song, removeIfDownloaded: Boolean = false ) {
+        if( song.isLocal ) return
+
+        val download = downloads.value.values.firstOrNull { it.request.id == song.id }
+        val isDownloaded = download?.state == Download.STATE_COMPLETED
+        val isDownloading = download?.state == Download.STATE_DOWNLOADING || 
+                           download?.state == Download.STATE_QUEUED ||
+                           download?.state == Download.STATE_RESTARTING
+
+        when {
+            // If currently downloading/queued → stop and remove
+            isDownloading -> {
+                removeDownload( context, song.asMediaItem )
+            }
+            // If completed and removeIfDownloaded → remove
+            isDownloaded && removeIfDownloaded -> {
+                removeDownload( context, song.asMediaItem )
+            }
+            // If not downloaded and not downloading → start download
+            !isDownloaded && !isDownloading -> {
+                addDownload( context, song.asMediaItem )
+            }
+        }
+    }
+
+    /**
+     * Cancel the coroutine scope tracking download-preparation jobs.
+     * Call this when the download system is being torn down.
+     */
+    fun release() {
+        coroutineScope.cancel()
+        downloadQualityPreferenceListener?.let {
+            appContext().preferences.unregisterOnSharedPreferenceChangeListener(it)
+        }
+        downloadQualityPreferenceListener = null
+        // NzikDispatchers.DATA is a shared, process-lifetime dispatcher - nothing to shut down here.
+    }
+}
+
+/**
+ * Off-Main initialization of the shared download manager (issue #606 N1).
+ *
+ * Callers must dispatch this on [NzikDispatchers.DATA] — it performs disk I/O (temp dir, cache,
+ * database). Initialization failures are logged, never propagated: the composition must not
+ * crash over a failed one-time init, and the `downloads` map simply stays unpopulated until a
+ * later init attempt succeeds.
+ */
+internal suspend fun initDownloadManagerOffMain(context: Context) {
+    runCatching {
+        MyDownloadHelper.getDownloadManager(context)
+    }.onFailure { e ->
+        Timber.tag("MyDownloadHelper").e(e, "Download manager init failed")
+    }
+}
+
+
+

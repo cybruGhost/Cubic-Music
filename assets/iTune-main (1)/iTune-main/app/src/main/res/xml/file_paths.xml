@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path name="shared_images" path="shared_images/" />
+    <cache-path name="images" path="images/" />
+    <cache-path name="wrap_shares" path="wrap_shares/" />
+    <cache-path name="replay_shares" path="replay/" />
+    <cache-path name="update_apks" path="updates/" />
+    <cache-path name="crash_reports" path="crash-reports/" />
+</paths>

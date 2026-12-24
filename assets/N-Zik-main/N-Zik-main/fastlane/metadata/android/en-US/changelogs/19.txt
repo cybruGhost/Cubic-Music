@@ -1,0 +1,19 @@
+New:
+- New Logo (added N-Zik name)
+- New Settings UI, Changelogs UI, Update UI
+- New Network Settings categorization
+- BETA build check; BETA builds auto-update to latest BETA or FULL
+
+Changed:
+- Moved Update section to About
+- Quickpicks renamed to AI recommendations
+- Renamed RiMusic logs/interface to N-Zik
+
+Improved:
+- Default purple slightly lighter for dark areas
+
+Fixed:
+- Known bugs
+- Discord RPC not working for some users
+- Division by 0 in data tabs
+- Crash logs working now

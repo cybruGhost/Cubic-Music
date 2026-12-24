@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +48,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.it.fast4x.rimusic.ui.screens.rewind.components.RewindMotionCanvas
+import app.it.fast4x.rimusic.ui.screens.rewind.components.RewindRibbonMode
 import app.it.fast4x.rimusic.cleanPrefix
 import app.it.fast4x.rimusic.ui.screens.rewind.RewindData
 import app.kreate.android.R
@@ -74,6 +77,30 @@ internal val RewindBlue = Color(0xFF2369EB)
 internal val RewindYellow = Color(0xFFFFD72E)
 internal val RewindMuted = Color(0xFFB7B0C1)
 
+internal data class RewindMotionContext(
+    val activePage: Int = -1,
+    val seed: Long = 2026L,
+    val frozen: Boolean = false,
+    val pageModes: Map<Int, RewindRibbonMode?> = emptyMap(),
+)
+
+internal val LocalRewindMotionContext = staticCompositionLocalOf { RewindMotionContext() }
+
+private fun motionModeForPage(page: Int): RewindRibbonMode? = when (page) {
+    0, 13, 20 -> null // Intro, peak-hour sky and finale supply their own full-bleed scenes.
+    1 -> RewindRibbonMode.Portal
+    2 -> RewindRibbonMode.CubicEngine
+    3, 14 -> RewindRibbonMode.SoundEngine
+    4, 5, 16, 18 -> RewindRibbonMode.KineticType
+    6, 19 -> RewindRibbonMode.Bloom
+    7, 10, 15, 17 -> RewindRibbonMode.CoverCascade
+    8 -> RewindRibbonMode.Shatter
+    9 -> RewindRibbonMode.CubicEngine
+    11 -> RewindRibbonMode.Eclipse
+    12 -> RewindRibbonMode.Opening
+    else -> null
+}
+
 internal enum class RewindRevealDirection {
     Up,
     Down,
@@ -100,12 +127,21 @@ internal fun RewindStoryShell(
     backgroundArt: @Composable () -> Unit = {},
     content: @Composable () -> Unit
 ) {
+    val motion = LocalRewindMotionContext.current
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(background)
             .clickable(enabled = onNext != null) { onNext?.invoke() }
     ) {
+        (if (motion.pageModes.isNotEmpty()) motion.pageModes[page] else motionModeForPage(page))?.let { mode ->
+            RewindMotionCanvas(
+                mode = mode,
+                active = motion.activePage == page && !motion.frozen,
+                seed = motion.seed + page,
+                freeze = motion.frozen,
+            )
+        }
         backgroundArt()
 
         Column(

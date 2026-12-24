@@ -1,6 +1,16 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(
+    androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class,
+    androidx.media3.common.util.UnstableApi::class,
+)
 package app.it.fast4x.rimusic.ui.screens.player
 
+import android.os.SystemClock
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDp
@@ -39,8 +49,10 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -48,9 +60,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -74,6 +86,9 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavController
 import app.it.fast4x.rimusic.Database
 import app.it.fast4x.rimusic.LocalPlayerServiceBinder
@@ -83,6 +98,8 @@ import app.it.fast4x.rimusic.enums.BackgroundProgress
 import app.it.fast4x.rimusic.enums.MiniPlayerType
 import app.it.fast4x.rimusic.enums.NavRoutes
 import app.it.fast4x.rimusic.enums.ThumbnailRoundness
+import app.it.fast4x.rimusic.radio.OnlineRadioController
+import app.it.fast4x.rimusic.radio.RADIO_MEDIA_ID_PREFIX
 import app.it.fast4x.rimusic.service.modern.CrossfadePhase
 import app.it.fast4x.rimusic.service.modern.CrossfadeState
 import app.it.fast4x.rimusic.service.modern.PlayerServiceModern
@@ -91,7 +108,6 @@ import app.it.fast4x.rimusic.typography
 import app.it.fast4x.rimusic.ui.components.themed.NowPlayingSongIndicator
 import app.it.fast4x.rimusic.ui.styling.Dimensions
 import app.it.fast4x.rimusic.ui.styling.favoritesIcon
-import app.it.fast4x.rimusic.ui.styling.favoritesOverlay
 import app.it.fast4x.rimusic.utils.DisposableListener
 import app.it.fast4x.rimusic.utils.backgroundProgressKey
 import app.it.fast4x.rimusic.utils.conditional
@@ -108,6 +124,7 @@ import app.it.fast4x.rimusic.utils.playNext
 import app.it.fast4x.rimusic.utils.playPrevious
 import app.it.fast4x.rimusic.utils.rememberPreference
 import app.it.fast4x.rimusic.utils.semiBold
+import app.it.fast4x.rimusic.utils.bold
 import app.it.fast4x.rimusic.utils.thumbnailRoundnessKey
 import app.kreate.android.R
 import app.kreate.android.me.knighthat.coil.ImageCacheFactory
@@ -191,6 +208,17 @@ fun MiniPlayer(
 
     val context       = LocalContext.current
     val hapticFeedback = LocalHapticFeedback.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var lastResumeMs by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                lastResumeMs = SystemClock.elapsedRealtime()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val displayedPlayerState = rememberDisplayedPlayerState(binder)
     val fallbackCrossfadeState = remember { mutableStateOf(CrossfadeState(CrossfadePhase.DISABLED)) }
@@ -198,7 +226,7 @@ fun MiniPlayer(
     val isCrossfading = crossfadeState.isActive
 
     // ── Error state ───────────────────────────────────────────────────────────
-    var playerError by remember { mutableStateOf<PlaybackException?>(binder.player.playerError) }
+    var playerError by remember(binder.player) { mutableStateOf<PlaybackException?>(binder.player.playerError) }
     binder.player.DisposableListener {
         object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -211,18 +239,36 @@ fun MiniPlayer(
     }
 
     val mediaItem       = displayedPlayerState.mediaItem ?: return
+    val isOnlineRadio = mediaItem.mediaId.startsWith(RADIO_MEDIA_ID_PREFIX)
+    val radioState by OnlineRadioController.state.collectAsState()
     val shouldBePlaying = displayedPlayerState.shouldBePlaying && playerError == null
     val isBuffering     = displayedPlayerState.isBuffering
     playerError?.let { PlayerError(error = it) }
 
     // ── Like state ────────────────────────────────────────────────────────────
     val isSongLiked by remember(mediaItem.mediaId) {
-        Database.songTable.isLiked(mediaItem.mediaId).distinctUntilChanged()
+        if (isOnlineRadio) kotlinx.coroutines.flow.flowOf(false)
+        else Database.songTable.isLiked(mediaItem.mediaId).distinctUntilChanged()
     }.collectAsState(false, Dispatchers.IO)
+    val isFavorite = if (isOnlineRadio) mediaItem.mediaId.removePrefix(RADIO_MEDIA_ID_PREFIX) in radioState.favoriteIds else isSongLiked
 
     var miniPlayerType by rememberPreference(miniPlayerTypeKey, MiniPlayerType.Modern)
+    val showCastButton by rememberPreference("show_cast_button", true)
+    var showCastDialog by remember { mutableStateOf(false) }
+    if (showCastDialog) {
+        app.cubic.android.cast.CubicCastDialog(
+            mediaItem = mediaItem,
+            startPositionMs = displayedPlayerState.position,
+            onDismiss = { showCastDialog = false },
+        )
+    }
 
     fun toggleLike() {
+        if (isOnlineRadio) {
+            radioState.currentStation?.takeIf { it.uuid == mediaItem.mediaId.removePrefix(RADIO_MEDIA_ID_PREFIX) }
+                ?.let(OnlineRadioController::toggleFavorite)
+            return
+        }
         CoroutineScope(Dispatchers.IO).launch { YouTubeSync.toggleSongLike(context, mediaItem) }
     }
 
@@ -239,19 +285,25 @@ fun MiniPlayer(
 
     // ── Swipe-to-dismiss ──────────────────────────────────────────────────────
     @Suppress("DEPRECATION")
-    val dismissState = rememberSwipeToDismissBoxState(
+    // A drag animation can be interrupted when the screen turns off. Recreate its
+    // offset after resume or a track change so the controls cannot stay offscreen.
+    val dismissState = key(lastResumeMs, mediaItem.mediaId) { rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.Settled) return@rememberSwipeToDismissBoxState true
+            // A screen-unlock gesture can land on the mini-player as the Activity
+            // resumes. Ignore that gesture rather than skipping the current song.
+            if (SystemClock.elapsedRealtime() - lastResumeMs < 1_000L) return@rememberSwipeToDismissBoxState false
             when (value) {
                 SwipeToDismissBoxValue.StartToEnd ->
                     if (miniPlayerType == MiniPlayerType.Essential) toggleLike()
-                    else binder.player.seekToPrevious()
+                    else binder.playPreviousOrReplay()
                 SwipeToDismissBoxValue.EndToStart -> binder.player.seekToNext()
                 else -> Unit
             }
             hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
             false
         }
-    )
+    ) }
 
     // ── Preferences ───────────────────────────────────────────────────────────
     val backgroundProgress              by rememberPreference(backgroundProgressKey, BackgroundProgress.MiniPlayer)
@@ -266,7 +318,7 @@ fun MiniPlayer(
     val playPauseRoundness by shouldBePlayingTransition.animateDp(
         transitionSpec = { tween(100, easing = LinearEasing) },
         label = "playPauseRoundness",
-        targetValueByState = { if (it) 24.dp else 12.dp }
+        targetValueByState = { if (it) 14.dp else 22.dp }
     )
 
     // ── Icon spin ─────────────────────────────────────────────────────────────
@@ -281,54 +333,59 @@ fun MiniPlayer(
     val density        = LocalDensity.current
     val strokeWidthPx  = with(density) { 2.dp.toPx()  }
     val cornerRadiusPx = with(density) { 12.dp.toPx() }
+    val closeSwipeThresholdPx = with(density) { 96.dp.toPx() }
 
     // ── Liquid crossfade glow animation ───────────────────────────────────────
-    // rememberInfiniteTransition always runs but the Modifier extension
-    // short-circuits immediately (returns `this`) when isCrossfading == false,
-    // so the actual drawing never happens during normal playback.
-    val glowTransition = rememberInfiniteTransition(label = "miniPlayerCrossfadeGlow")
-
-    val glowShift by glowTransition.animateFloat(
-        initialValue = -1f,
-        targetValue  =  1f,
-        animationSpec = infiniteRepeatable(
-            animation  = tween(2200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "glowShift"
-    )
-    val glowPulse by glowTransition.animateFloat(
-        initialValue = 0.78f,
-        targetValue  = 1f,
-        animationSpec = infiniteRepeatable(
-            animation  = tween(1400, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "glowPulse"
-    )
+    // The glow's infinite animation must not run throughout ordinary playback.
+    val glowShift: Float
+    val glowPulse: Float
+    if (isCrossfading) {
+        val glowTransition = rememberInfiniteTransition(label = "miniPlayerCrossfadeGlow")
+        glowShift = glowTransition.animateFloat(
+            initialValue = -1f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(2200, easing = LinearEasing)),
+            label = "glowShift"
+        ).value
+        glowPulse = glowTransition.animateFloat(
+            initialValue = 0.78f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1400, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "glowPulse"
+        ).value
+    } else {
+        glowShift = 0f
+        glowPulse = 1f
+    }
 
     // ── Shapes & brushes ──────────────────────────────────────────────────────
-    val glassShape          = RoundedCornerShape(12.dp)
+    val glassShape          = RoundedCornerShape(18.dp)
     val colorPaletteSnap    = colorPalette()
-
-    val glassBrush = Brush.linearGradient(
-        colors = listOf(
-            colorPaletteSnap.background2.copy(alpha = 0.72f),
-            colorPaletteSnap.background1.copy(alpha = 0.55f),
-        ),
-        start = Offset(0f, 0f),
-        end   = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+    // Cubic Deck look: a dark card tinted by the artwork, filled from the left as the song plays.
+    val miniTones = rememberArtworkTones(
+        mediaItem.mediaMetadata.artworkUri?.toString().orEmpty(),
+        colorPaletteSnap.accent,
     )
-    val glassHighlightBrush = Brush.linearGradient(
-        colors = listOf(Color.White.copy(alpha = 0.10f), Color.Transparent),
-        start  = Offset(0f, 0f),
-        end    = Offset(0f, Float.POSITIVE_INFINITY)
+    val miniInk = Color(0xFF111114)
+
+    val glassBrush = Brush.horizontalGradient(
+        colors = listOf(
+            androidx.compose.ui.graphics.lerp(miniTones.deep, miniInk, 0.25f),
+            miniInk,
+        )
+    )
+    val glassHighlightBrush = Brush.verticalGradient(
+        colors = listOf(Color.White.copy(alpha = 0.06f), Color.Transparent)
     )
 
     // ── Root container ────────────────────────────────────────────────────────
     SwipeToDismissBox(
         modifier = Modifier
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .shadow(12.dp, glassShape)
             .clip(glassShape),
         state = dismissState,
         backgroundContent = {
@@ -374,40 +431,44 @@ fun MiniPlayer(
                     },
                     onClick = { showPlayer() }
                 )
-                .pointerInput(Unit) {
-                    detectVerticalDragGestures { _, dragAmount ->
-                        when {
-                            dragAmount < 0  -> showPlayer()
-                            dragAmount > 20 ->
-                                if (!disableClosingPlayerSwipingDown) {
-                                    binder.stopRadio()
-                                    binder.player.clearMediaItems()
-                                    hidePlayer()
-                                    runCatching {
-                                        context.stopService(context.intent<PlayerServiceModern>())
+                .pointerInput(binder, disableClosingPlayerSwipingDown, closeSwipeThresholdPx) {
+                    var verticalDistance = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { verticalDistance = 0f },
+                        onVerticalDrag = { change, dragAmount ->
+                            verticalDistance += dragAmount
+                            change.consume()
+                        },
+                        onDragEnd = {
+                            if (SystemClock.elapsedRealtime() - lastResumeMs >= 1_000L) {
+                                when {
+                                    verticalDistance < -closeSwipeThresholdPx -> showPlayer()
+                                    verticalDistance > closeSwipeThresholdPx -> {
+                                        if (disableClosingPlayerSwipingDown) {
+                                            Toaster.i(R.string.player_swiping_down_is_disabled)
+                                        } else {
+                                            binder.stopRadio()
+                                            binder.player.clearMediaItems()
+                                            hidePlayer()
+                                            runCatching {
+                                                context.stopService(context.intent<PlayerServiceModern>())
+                                            }
+                                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        }
                                     }
-                                    hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                                } else {
-                                    Toaster.i(R.string.player_swiping_down_is_disabled)
                                 }
-                        }
-                    }
+                            }
+                            verticalDistance = 0f
+                        },
+                        onDragCancel = { verticalDistance = 0f },
+                    )
                 }
                 // Frosted glass base
                 .background(brush = glassBrush, shape = glassShape)
                 // Top-edge light shimmer
                 .background(brush = glassHighlightBrush, shape = glassShape)
                 // Static glass border — always visible
-                .border(
-                    width = 0.8.dp,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.18f),
-                            Color.White.copy(alpha = 0.04f),
-                        )
-                    ),
-                    shape = glassShape
-                )
+                .border(width = 1.dp, color = Color.White.copy(alpha = 0.08f), shape = glassShape)
                 // ✦ Liquid rainbow crossfade glow — only draws during crossfade ✦
                 .crossfadeGlowBorder(
                     isActive  = isCrossfading,
@@ -417,20 +478,23 @@ fun MiniPlayer(
                     strokePx  = strokeWidthPx,
                 )
                 .fillMaxWidth()
-                // Progress fill underlay
-                .drawBehind {
+                // Progress fills the card from the left, with a bright leading edge.
+                .drawWithContent {
                     if (backgroundProgress == BackgroundProgress.Both ||
                         backgroundProgress == BackgroundProgress.MiniPlayer
                     ) {
+                        val filled = progressFraction * size.width
                         drawRect(
-                            color    = colorPaletteSnap.favoritesOverlay,
-                            topLeft  = Offset.Zero,
-                            size     = Size(
-                                width  = progressFraction * size.width,
-                                height = size.maxDimension
-                            )
+                            color = miniTones.glow.copy(alpha = 0.16f),
+                            size  = Size(width = filled, height = size.height)
+                        )
+                        drawRect(
+                            color   = miniTones.glow,
+                            topLeft = Offset((filled - 2.dp.toPx()).coerceAtLeast(0f), size.height * 0.2f),
+                            size    = Size(width = 2.dp.toPx(), height = size.height * 0.6f)
                         )
                     }
+                    drawContent()
                 }
         ) {
 
@@ -519,25 +583,35 @@ fun MiniPlayer(
             }
 
             // ── Song info ─────────────────────────────────────────────────
-            Column(
-                verticalArrangement = Arrangement.Center,
+            AnimatedContent(
+                targetState = Triple(
+                    mediaItem.mediaId,
+                    cleanPrefix(mediaItem.mediaMetadata.title?.toString()?.takeUnless { it.equals("null", true) }.orEmpty()),
+                    cleanPrefix(mediaItem.mediaMetadata.artist?.toString()?.takeUnless { it.equals("null", true) }.orEmpty())
+                ),
+                transitionSpec = {
+                    (slideInVertically(tween(220)) { it / 3 } + fadeIn(tween(220)))
+                        .togetherWith(slideOutVertically(tween(160)) { -it / 3 } + fadeOut(tween(160)))
+                },
+                label = "miniPlayerTrack",
                 modifier = Modifier
                     .height(Dimensions.miniPlayerHeight)
                     .weight(1f)
-            ) {
+            ) { (_, title, artist) ->
+              Column(verticalArrangement = Arrangement.Center, modifier = Modifier.fillMaxSize()) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment     = Alignment.CenterVertically
                 ) {
                     if (mediaItem.isExplicit)
                         app.it.fast4x.rimusic.ui.components.themed.IconButton(
-                            icon = R.drawable.explicit, color = colorPalette().text,
+                            icon = R.drawable.explicit, color = Color.White,
                             enabled = true, onClick = {},
                             modifier = Modifier.size(14.dp)
                         )
                     BasicText(
-                        text     = cleanPrefix(mediaItem.mediaMetadata.title?.toString()?.takeUnless { it.equals("null", true) }.orEmpty()),
-                        style    = typography().xxs.semiBold,
+                        text     = title,
+                        style    = typography().xs.bold.copy(color = Color.White),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.conditional(!disableScrollingText) {
@@ -546,30 +620,45 @@ fun MiniPlayer(
                     )
                 }
                 BasicText(
-                    text     = cleanPrefix(mediaItem.mediaMetadata.artist?.toString()?.takeUnless { it.equals("null", true) }.orEmpty()),
-                    style    = typography().xxs.semiBold,
+                    text     = artist,
+                    style    = typography().xxs.semiBold.copy(color = miniTones.glow),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.conditional(!disableScrollingText) {
                         basicMarquee(iterations = Int.MAX_VALUE)
                     }
                 )
+              }
             }
 
             Spacer(Modifier.width(2.dp))
 
             // ── Playback controls ─────────────────────────────────────────
             Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (showCastButton) 8.dp else 12.dp),
                 verticalAlignment     = Alignment.CenterVertically,
                 modifier = Modifier.height(Dimensions.miniPlayerHeight)
             ) {
+                if (showCastButton) {
+                    androidx.compose.material3.IconButton(
+                        onClick = { showCastDialog = true },
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        androidx.compose.material3.Icon(
+                            painter = painterResource(R.drawable.baseline_cast_24),
+                            contentDescription = androidx.compose.ui.res.stringResource(R.string.cast_title),
+                            tint = Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+
                 if (miniPlayerType == MiniPlayerType.Essential)
                     app.it.fast4x.rimusic.ui.components.themed.IconButton(
                         icon = R.drawable.play_skip_back,
-                        color = colorPalette().iconButtonPlayer,
+                        color = Color.White.copy(alpha = 0.85f),
                         onClick = {
-                            binder.player.playPrevious()
+                            binder.playPreviousOrReplay()
                             if (effectRotationEnabled) isRotated = !isRotated
                         },
                         modifier = Modifier
@@ -587,25 +676,13 @@ fun MiniPlayer(
                             else binder.gracefulPlay()
                             if (effectRotationEnabled) isRotated = !isRotated
                         }
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    colorPalette().accent.copy(alpha = 0.25f),
-                                    colorPalette().background2.copy(alpha = 0.80f),
-                                )
-                            )
-                        )
-                        .border(
-                            width = 0.6.dp,
-                            color = Color.White.copy(alpha = 0.14f),
-                            shape = RoundedCornerShape(playPauseRoundness)
-                        )
-                        .size(42.dp)
+                        .background(miniTones.glow)
+                        .size(44.dp)
                 ) {
                     if (isBuffering && shouldBePlaying) {
                         CircularWavyProgressIndicator(
-                            color       = colorPalette().accent,
-                            trackColor  = colorPalette().text,
+                            color       = miniInk,
+                            trackColor  = miniInk.copy(alpha = 0.3f),
                             modifier    = Modifier
                                 .rotate(rotationAngle)
                                 .align(Alignment.Center)
@@ -619,11 +696,11 @@ fun MiniPlayer(
                                 if (shouldBePlaying) R.drawable.pause else R.drawable.play
                             ),
                             contentDescription = null,
-                            colorFilter = ColorFilter.tint(colorPalette().iconButtonPlayer),
+                            colorFilter = ColorFilter.tint(miniInk),
                             modifier    = Modifier
                                 .rotate(rotationAngle)
                                 .align(Alignment.Center)
-                                .size(24.dp)
+                                .size(22.dp)
                         )
                     }
                 }
@@ -631,7 +708,7 @@ fun MiniPlayer(
                 if (miniPlayerType == MiniPlayerType.Essential)
                     app.it.fast4x.rimusic.ui.components.themed.IconButton(
                         icon = R.drawable.play_skip_forward,
-                        color = colorPalette().iconButtonPlayer,
+                        color = Color.White.copy(alpha = 0.85f),
                         onClick = {
                             binder.player.playNext()
                             if (effectRotationEnabled) isRotated = !isRotated
@@ -644,8 +721,8 @@ fun MiniPlayer(
 
                 if (miniPlayerType == MiniPlayerType.Modern)
                     app.it.fast4x.rimusic.ui.components.themed.IconButton(
-                        icon    = if (isSongLiked) getLikedIcon() else getUnlikedIcon(),
-                        color   = colorPalette().favoritesIcon,
+                        icon    = if (isFavorite) getLikedIcon() else getUnlikedIcon(),
+                        color   = if (isFavorite) miniTones.glow else Color.White.copy(alpha = 0.85f),
                         onClick = ::toggleLike,
                         modifier = Modifier
                             .rotate(rotationAngle)

@@ -1,0 +1,7 @@
+diff --git a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
+--- a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
++++ b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
+@@ -468,3 +468 @@
+-                .shadow(elevation = 20.dp, shape = CircleShape)
+                 .clip(CircleShape)
+-                .border(width = 1.dp, color = Color.White.copy(alpha = 0.16f), shape = CircleShape)

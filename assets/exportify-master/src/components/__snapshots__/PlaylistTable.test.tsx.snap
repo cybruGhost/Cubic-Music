@@ -1,0 +1,401 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`playlist loading 1`] = `
+<DocumentFragment>
+  <div
+    id="playlists"
+  >
+    <div
+      id="playlistsHeader"
+    >
+      <nav
+        class="paginator text-end"
+      >
+        <ul
+          class="pagination pagination-sm"
+        >
+          <li
+            class="page-item disabled"
+          >
+            <a
+              aria-label="Previous"
+              class="page-link"
+              href="#"
+            >
+              <span
+                aria-hidden="true"
+              >
+                «
+              </span>
+            </a>
+          </li>
+          <li
+            class="page-item disabled"
+          >
+            <a
+              aria-label="Next"
+              class="page-link"
+              href="#"
+            >
+              <span
+                aria-hidden="true"
+              >
+                »
+              </span>
+            </a>
+          </li>
+        </ul>
+      </nav>
+      <form
+        class="search"
+      >
+        <div
+          class="input-group"
+        >
+          <input
+            class="border-end-0 border form-control form-control-sm"
+            placeholder="Search"
+            role="searchbox"
+            type="text"
+          />
+          <span
+            class="bg-transparent input-group-text"
+          >
+            <svg
+              aria-hidden="true"
+              class="svg-inline--fa fa-magnifying-glass searchIcon fa-sm"
+              data-icon="magnifying-glass"
+              data-prefix="fas"
+              role="img"
+              viewBox="0 0 512 512"
+            >
+              <path
+                d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376C296.3 401.1 253.9 416 208 416 93.1 416 0 322.9 0 208S93.1 0 208 0 416 93.1 416 208zM208 352a144 144 0 1 0 0-288 144 144 0 1 0 0 288z"
+                fill="currentColor"
+              />
+            </svg>
+          </span>
+        </div>
+      </form>
+      <div
+        class="configDropdown dropdown"
+      >
+        <button
+          aria-expanded="false"
+          class="dropdown-toggle btn btn-link"
+          id="react-aria-_r_2_"
+          type="button"
+        >
+          <svg
+            aria-hidden="true"
+            class="svg-inline--fa fa-gear fa-lg"
+            data-icon="gear"
+            data-prefix="fas"
+            role="img"
+            viewBox="0 0 512 512"
+          >
+            <path
+              d="M195.1 9.5C198.1-5.3 211.2-16 226.4-16l59.8 0c15.2 0 28.3 10.7 31.3 25.5L332 79.5c14.1 6 27.3 13.7 39.3 22.8l67.8-22.5c14.4-4.8 30.2 1.2 37.8 14.4l29.9 51.8c7.6 13.2 4.9 29.8-6.5 39.9L447 233.3c.9 7.4 1.3 15 1.3 22.7s-.5 15.3-1.3 22.7l53.4 47.5c11.4 10.1 14 26.8 6.5 39.9l-29.9 51.8c-7.6 13.1-23.4 19.2-37.8 14.4l-67.8-22.5c-12.1 9.1-25.3 16.7-39.3 22.8l-14.4 69.9c-3.1 14.9-16.2 25.5-31.3 25.5l-59.8 0c-15.2 0-28.3-10.7-31.3-25.5l-14.4-69.9c-14.1-6-27.2-13.7-39.3-22.8L73.5 432.3c-14.4 4.8-30.2-1.2-37.8-14.4L5.8 366.1c-7.6-13.2-4.9-29.8 6.5-39.9l53.4-47.5c-.9-7.4-1.3-15-1.3-22.7s.5-15.3 1.3-22.7L12.3 185.8c-11.4-10.1-14-26.8-6.5-39.9L35.7 94.1c7.6-13.2 23.4-19.2 37.8-14.4l67.8 22.5c12.1-9.1 25.3-16.7 39.3-22.8L195.1 9.5zM256.3 336a80 80 0 1 0 -.6-160 80 80 0 1 0 .6 160z"
+              fill="currentColor"
+            />
+          </svg>
+        </button>
+      </div>
+    </div>
+    <div
+      class="table-responsive-sm"
+    >
+      <table
+        class="table table-hover table-sm"
+      >
+        <thead>
+          <tr>
+            <th
+              class="icon"
+            />
+            <th
+              class="name"
+            >
+              Name
+            </th>
+            <th
+              class="owner"
+            >
+              Owner
+            </th>
+            <th
+              class="tracks d-none d-sm-table-cell"
+            >
+              Tracks
+            </th>
+            <th
+              class="public d-none d-sm-table-cell"
+            >
+              Public?
+            </th>
+            <th
+              class="collaborative d-none d-md-table-cell"
+            >
+              Collaborative?
+            </th>
+            <th
+              class="export text-end"
+            >
+              <button
+                class="text-nowrap btn-xs btn btn-outline-secondary"
+                type="submit"
+              >
+                <svg
+                  aria-hidden="true"
+                  class="svg-inline--fa fa-file-zipper"
+                  data-icon="file-zipper"
+                  data-prefix="far"
+                  role="img"
+                  viewBox="0 0 384 512"
+                >
+                  <path
+                    d="M64 48l112 0 0 88c0 39.8 32.2 72 72 72l88 0 0 240c0 8.8-7.2 16-16 16L64 464c-8.8 0-16-7.2-16-16L48 64c0-8.8 7.2-16 16-16zM224 67.9l92.1 92.1-68.1 0c-13.3 0-24-10.7-24-24l0-68.1zM64 0C28.7 0 0 28.7 0 64L0 448c0 35.3 28.7 64 64 64l256 0c35.3 0 64-28.7 64-64l0-261.5c0-17-6.7-33.3-18.7-45.3L242.7 18.7C230.7 6.7 214.5 0 197.5 0L64 0zM80 104c0 13.3 10.7 24 24 24l16 0c13.3 0 24-10.7 24-24s-10.7-24-24-24l-16 0c-13.3 0-24 10.7-24 24zm0 80c0 13.3 10.7 24 24 24l32 0c13.3 0 24-10.7 24-24s-10.7-24-24-24l-32 0c-13.3 0-24 10.7-24 24zm64 56l-32 0c-17.7 0-32 14.3-32 32l0 48c0 26.5 21.5 48 48 48s48-21.5 48-48l0-48c0-17.7-14.3-32-32-32zm-16 64a16 16 0 1 1 0 32 16 16 0 1 1 0-32z"
+                    fill="currentColor"
+                  />
+                </svg>
+                 Export All
+              </button>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>
+              <svg
+                aria-hidden="true"
+                class="svg-inline--fa fa-heart"
+                data-icon="heart"
+                data-prefix="far"
+                role="img"
+                style="color: red;"
+                viewBox="0 0 512 512"
+              >
+                <path
+                  d="M378.9 80c-27.3 0-53 13.1-69 35.2l-34.4 47.6c-4.5 6.2-11.7 9.9-19.4 9.9s-14.9-3.7-19.4-9.9l-34.4-47.6c-16-22.1-41.7-35.2-69-35.2-47 0-85.1 38.1-85.1 85.1 0 49.9 32 98.4 68.1 142.3 41.1 50 91.4 94 125.9 120.3 3.2 2.4 7.9 4.2 14 4.2s10.8-1.8 14-4.2c34.5-26.3 84.8-70.4 125.9-120.3 36.2-43.9 68.1-92.4 68.1-142.3 0-47-38.1-85.1-85.1-85.1zM271 87.1c25-34.6 65.2-55.1 107.9-55.1 73.5 0 133.1 59.6 133.1 133.1 0 68.6-42.9 128.9-79.1 172.8-44.1 53.6-97.3 100.1-133.8 127.9-12.3 9.4-27.5 14.1-43.1 14.1s-30.8-4.7-43.1-14.1C176.4 438 123.2 391.5 79.1 338 42.9 294.1 0 233.7 0 165.1 0 91.6 59.6 32 133.1 32 175.8 32 216 52.5 241 87.1l15 20.7 15-20.7z"
+                  fill="currentColor"
+                />
+              </svg>
+            </td>
+            <td>
+              <a
+                href="spotify:user:watsonbox:saved"
+              >
+                Liked
+              </a>
+            </td>
+            <td>
+              <a
+                href="spotify:user:watsonbox"
+              >
+                watsonbox
+              </a>
+            </td>
+            <td
+              class="d-none d-sm-table-cell"
+            >
+              1
+            </td>
+            <td
+              class="d-none d-sm-table-cell"
+            >
+              <svg
+                aria-hidden="true"
+                class="svg-inline--fa fa-circle-xmark opacity-25 fa-sm"
+                data-icon="circle-xmark"
+                data-prefix="far"
+                role="img"
+                viewBox="0 0 512 512"
+              >
+                <path
+                  d="M256 48a208 208 0 1 1 0 416 208 208 0 1 1 0-416zm0 464a256 256 0 1 0 0-512 256 256 0 1 0 0 512zM167 167c-9.4 9.4-9.4 24.6 0 33.9l55 55-55 55c-9.4 9.4-9.4 24.6 0 33.9s24.6 9.4 33.9 0l55-55 55 55c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-55-55 55-55c9.4-9.4 9.4-24.6 0-33.9s-24.6-9.4-33.9 0l-55 55-55-55c-9.4-9.4-24.6-9.4-33.9 0z"
+                  fill="currentColor"
+                />
+              </svg>
+            </td>
+            <td
+              class="d-none d-md-table-cell"
+            >
+              <svg
+                aria-hidden="true"
+                class="svg-inline--fa fa-circle-xmark opacity-25 fa-sm"
+                data-icon="circle-xmark"
+                data-prefix="far"
+                role="img"
+                viewBox="0 0 512 512"
+              >
+                <path
+                  d="M256 48a208 208 0 1 1 0 416 208 208 0 1 1 0-416zm0 464a256 256 0 1 0 0-512 256 256 0 1 0 0 512zM167 167c-9.4 9.4-9.4 24.6 0 33.9l55 55-55 55c-9.4 9.4-9.4 24.6 0 33.9s24.6 9.4 33.9 0l55-55 55 55c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-55-55 55-55c9.4-9.4 9.4-24.6 0-33.9s-24.6-9.4-33.9 0l-55 55-55-55c-9.4-9.4-24.6-9.4-33.9 0z"
+                  fill="currentColor"
+                />
+              </svg>
+            </td>
+            <td
+              class="text-end"
+            >
+              <button
+                class="text-nowrap btn-xs btn btn-primary"
+                type="submit"
+              >
+                <svg
+                  aria-hidden="true"
+                  class="svg-inline--fa fa-download fa-sm"
+                  data-icon="download"
+                  data-prefix="fas"
+                  role="img"
+                  viewBox="0 0 448 512"
+                >
+                  <path
+                    d="M256 32c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 210.7-41.4-41.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l96 96c12.5 12.5 32.8 12.5 45.3 0l96-96c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L256 242.7 256 32zM64 320c-35.3 0-64 28.7-64 64l0 32c0 35.3 28.7 64 64 64l320 0c35.3 0 64-28.7 64-64l0-32c0-35.3-28.7-64-64-64l-46.9 0-56.6 56.6c-31.2 31.2-81.9 31.2-113.1 0L110.9 320 64 320zm304 56a24 24 0 1 1 0 48 24 24 0 1 1 0-48z"
+                    fill="currentColor"
+                  />
+                </svg>
+                 Export
+              </button>
+            </td>
+          </tr>
+          <tr>
+            <td>
+              <svg
+                aria-hidden="true"
+                class="svg-inline--fa fa-music"
+                data-icon="music"
+                data-prefix="fas"
+                role="img"
+                viewBox="0 0 512 512"
+              >
+                <path
+                  d="M468 7c7.6 6.1 12 15.3 12 25l0 304c0 44.2-43 80-96 80s-96-35.8-96-80 43-80 96-80c11.2 0 22 1.6 32 4.6l0-116.7-224 49.8 0 206.3c0 44.2-43 80-96 80s-96-35.8-96-80 43-80 96-80c11.2 0 22 1.6 32 4.6L128 96c0-15 10.4-28 25.1-31.2l288-64c9.5-2.1 19.4 .2 27 6.3z"
+                  fill="currentColor"
+                />
+              </svg>
+            </td>
+            <td>
+              <a
+                href="spotify:playlist:4XOGDpHMrVoH33uJEwHWU5"
+              >
+                Ghostpoet – Peanut Butter Blues and Melancholy Jam
+              </a>
+            </td>
+            <td>
+              <a
+                href="spotify:user:watsonbox"
+              >
+                watsonbox
+              </a>
+            </td>
+            <td
+              class="d-none d-sm-table-cell"
+            >
+              10
+            </td>
+            <td
+              class="d-none d-sm-table-cell"
+            >
+              <svg
+                aria-hidden="true"
+                class="svg-inline--fa fa-circle-xmark opacity-25 fa-sm"
+                data-icon="circle-xmark"
+                data-prefix="far"
+                role="img"
+                viewBox="0 0 512 512"
+              >
+                <path
+                  d="M256 48a208 208 0 1 1 0 416 208 208 0 1 1 0-416zm0 464a256 256 0 1 0 0-512 256 256 0 1 0 0 512zM167 167c-9.4 9.4-9.4 24.6 0 33.9l55 55-55 55c-9.4 9.4-9.4 24.6 0 33.9s24.6 9.4 33.9 0l55-55 55 55c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-55-55 55-55c9.4-9.4 9.4-24.6 0-33.9s-24.6-9.4-33.9 0l-55 55-55-55c-9.4-9.4-24.6-9.4-33.9 0z"
+                  fill="currentColor"
+                />
+              </svg>
+            </td>
+            <td
+              class="d-none d-md-table-cell"
+            >
+              <svg
+                aria-hidden="true"
+                class="svg-inline--fa fa-circle-xmark opacity-25 fa-sm"
+                data-icon="circle-xmark"
+                data-prefix="far"
+                role="img"
+                viewBox="0 0 512 512"
+              >
+                <path
+                  d="M256 48a208 208 0 1 1 0 416 208 208 0 1 1 0-416zm0 464a256 256 0 1 0 0-512 256 256 0 1 0 0 512zM167 167c-9.4 9.4-9.4 24.6 0 33.9l55 55-55 55c-9.4 9.4-9.4 24.6 0 33.9s24.6 9.4 33.9 0l55-55 55 55c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-55-55 55-55c9.4-9.4 9.4-24.6 0-33.9s-24.6-9.4-33.9 0l-55 55-55-55c-9.4-9.4-24.6-9.4-33.9 0z"
+                  fill="currentColor"
+                />
+              </svg>
+            </td>
+            <td
+              class="text-end"
+            >
+              <button
+                class="text-nowrap btn-xs btn btn-primary"
+                type="submit"
+              >
+                <svg
+                  aria-hidden="true"
+                  class="svg-inline--fa fa-download fa-sm"
+                  data-icon="download"
+                  data-prefix="fas"
+                  role="img"
+                  viewBox="0 0 448 512"
+                >
+                  <path
+                    d="M256 32c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 210.7-41.4-41.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l96 96c12.5 12.5 32.8 12.5 45.3 0l96-96c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L256 242.7 256 32zM64 320c-35.3 0-64 28.7-64 64l0 32c0 35.3 28.7 64 64 64l320 0c35.3 0 64-28.7 64-64l0-32c0-35.3-28.7-64-64-64l-46.9 0-56.6 56.6c-31.2 31.2-81.9 31.2-113.1 0L110.9 320 64 320zm304 56a24 24 0 1 1 0 48 24 24 0 1 1 0-48z"
+                    fill="currentColor"
+                  />
+                </svg>
+                 Export
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div
+      id="playlistsFooter"
+    >
+      <nav
+        class="paginator text-end"
+      >
+        <ul
+          class="pagination pagination-sm"
+        >
+          <li
+            class="page-item disabled"
+          >
+            <a
+              aria-label="Previous"
+              class="page-link"
+              href="#"
+            >
+              <span
+                aria-hidden="true"
+              >
+                «
+              </span>
+            </a>
+          </li>
+          <li
+            class="page-item disabled"
+          >
+            <a
+              aria-label="Next"
+              class="page-link"
+              href="#"
+            >
+              <span
+                aria-hidden="true"
+              >
+                »
+              </span>
+            </a>
+          </li>
+        </ul>
+      </nav>
+    </div>
+  </div>
+</DocumentFragment>
+`;

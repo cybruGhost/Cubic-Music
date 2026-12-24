@@ -48,6 +48,7 @@ fun RewindTopSongCard(
 ) {
     val contenders = remember(songs) { songs.take(10).shuffled() }
     val winner = songs.firstOrNull()
+    val coverPhase = rewindChapterPhase(active, 8000)
     var phase by remember { mutableStateOf(0) }
     var teaserIndex by remember { mutableStateOf(0) }
 
@@ -198,7 +199,7 @@ fun RewindTopSongCard(
 
                 RewindReveal(active, 0, direction = RewindRevealDirection.Left) {
                     Text(
-                        text = "YOUR MOST-PLAYED\nSONG.",
+                        text = "YOUR TOP\nSONG.",
                         color = RewindInk,
                         fontSize = if (compact) 34.sp else 40.sp,
                         lineHeight = if (compact) 32.sp else 37.sp,
@@ -219,8 +220,9 @@ fun RewindTopSongCard(
                             year = year,
                             frameWidth = frameWidth,
                             modifier = Modifier.graphicsLayer {
-                                rotationZ = -2.4f
-                                rotationY = 5.5f
+                                rotationZ = -2.4f + kotlin.math.sin(coverPhase.value) * 1.4f
+                                rotationY = 5.5f + kotlin.math.cos(coverPhase.value) * 2.0f
+                                translationY = kotlin.math.sin(coverPhase.value) * 3.dp.toPx()
                                 cameraDistance = 18f * density
                             }
                         )
@@ -327,7 +329,7 @@ private fun TopSongWallFrame(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "MOST PLAYED",
+                        text = "MOST LISTENED",
                         color = RewindLime,
                         fontSize = 7.sp,
                         fontWeight = FontWeight.Black,

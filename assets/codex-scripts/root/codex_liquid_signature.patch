@@ -1,0 +1,24 @@
+diff --git a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
+--- a/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
++++ b/composeApp/src/androidMain/kotlin/app/it/fast4x/rimusic/ui/screens/player/LiquidPlayerSurface.kt
+@@ -106,18 +106,23 @@ internal fun LiquidPlayerSurface(
+     canSkipPrevious: Boolean,
+     canSkipNext: Boolean,
+     shuffleEnabled: Boolean,
+     repeatIconRes: Int,
++    repeatEnabled: Boolean,
+     isLiked: Boolean,
+     crossfadeEnabled: Boolean,
+     onSeek: (Long) -> Unit,
+     onPrevious: () -> Unit,
+     onPlayPause: () -> Unit,
+     onNext: () -> Unit,
+     onShuffle: () -> Unit,
+     onQueue: () -> Unit,
++    onMore: () -> Unit,
++    onDismiss: () -> Unit,
++    onAppearance: () -> Unit,
++    onSleepTimer: () -> Unit,
+     onLyrics: () -> Unit,
+     onLike: () -> Unit,
+     onRepeat: () -> Unit,
