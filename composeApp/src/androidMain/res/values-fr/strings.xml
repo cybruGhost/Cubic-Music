@@ -25,7 +25,7 @@
     <string name="hidesong">Voulez-vous vraiment masquer ce titre ? Son temps de lecture et son cache seront effacés. Cette action est irréversible.</string>
     <string name="new_playlist">Nouvelle playlist</string>
     <string name="start_radio">Écouter la radio</string>
-    <string name="online_radio">Radio en ligne</string>
+    <string name="online_radio">Radio en Ligne</string>
     <string name="equalizer">Égaliseur</string>
     <string name="stop_sleep_timer">Voulez-vous désactiver la minuterie de mise en veille ?</string>
     <string name="set_sleep_timer">Régler la minuterie de mise en veille</string>
@@ -1099,8 +1099,8 @@ Volume BAS : titre précédent</string>
     <string name="appearance_changes_message">Si vous modifiez les paramètres du Lecteur ou de l’UI,\nil est fortement recommandé de redémarrer l’application.</string>
     <string name="title_import_settings_migration">Importer un fichier de migration.</string>
     <string name="description_import_settings_migration">Pour les anciens utilisateurs avant la conversion.\nUtilisez l’ancienne application pour faire une sauvegarde pour la migration.</string>
-    <string name="log_in_to_ytm">Connectez-vous à votre compte YTM pour voir plus de contenu</string>
-    <string name="home_quick_picks_footer">Streaming optimise. Les bugs seront corriges dans une prochaine version. &#x00A9; 2026 par CyberGhost</string>
+    <string name="log_in_to_ytm">Optimisé pour le streaming. Les bugs seront corrigés lors de la prochaine sortie. &#x00A9; 2026 par CyberGhost</string>
+    <string name="home_quick_picks_footer">Optimisé pour le streaming. Les bugs seront corrigés lors de la prochaine sortie. &#x00A9; 2026 par CyberGhost</string>
     <string name="close">Fermer</string>
     <string name="view_changelog">Voir le journal des modifications de la version %s</string>
     <string name="no_changelog_available">Aucun changelog disponible</string>
@@ -1153,7 +1153,7 @@ Volume BAS : titre précédent</string>
     <string name="about_description">La section À propos affiche des informations sur l’application, les développeurs, le dépannage et les options de mise à jour</string>
     <string name="other_settings_description">La section Divers contient divers paramètres et utilitaires optionnels</string>
     <string name="data_settings_description">La section données contient des paramètres qui modifient la façon dont l’application gère les données localement et à distance</string>
-    <string name="accounts_settings_description">La section Comptes contient les paramètres de synchronisation Youtube, les paramètres de streaming conduits et les paramètres Rpc Discord</string>
+    <string name="accounts_settings_description">Associez musique et services sociaux sans encombrer le reste de Cubic Music.</string>
     <string name="quick_picks_description">La section « Cubic Picks » contient les paramètres de la page d\'accueil ainsi que les recommandations générées par l\'IA</string>
     <string name="smart_recommendations_description">La section recommandations intelligentes contient les paramètres des recommandations alimentées par une IA</string>
     <string name="ai_recommendations">Recommandations AI</string>
@@ -1177,7 +1177,7 @@ Volume BAS : titre précédent</string>
     <string name="new_releases_notifications">Notifications de nouvelles versions</string>
     <string name="new_releases_notifications_description">Tenez-moi au courant des nouvelles sorties musicales, au maximum une fois par jour.</string>
     <string name="playback">Lecture</string>
-    <string name="player_controls">Contrôles du joueur</string>
+    <string name="player_controls">Commandes du lecteur</string>
     <string name="queue_management">Gestion de la file d’attente</string>
     <string name="app_behavior">Comportement de l’application</string>
     <string name="audio_effects">Effets Audio</string>
@@ -1510,7 +1510,7 @@ Volume BAS : titre précédent</string>
     <string name="rewind_slide_top_artists">Artistes dans votre orbite</string>
     <string name="rewind_slide_top_albums">Des albums qui sont restés dans les mémoires</string>
     <string name="rewind_slide_months">Votre année, mois par mois</string>
-    <string name="rewind_slide_recap">Récapitulatif de Cubic Music</string>
+    <string name="rewind_slide_recap">Rétrospective de Cubic Music</string>
     <string name="rewind_slide_finale">C’était votre son</string>
     <string name="rewind_donate_button">Soutenez Cubic Music</string>
     <string name="rewind_total_minutes">Nombre total de minutes</string>
